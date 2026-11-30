@@ -327,8 +327,9 @@ sets or clears it without opening the record. Under the status pill a record say
 was last downloaded (`downloaded_at`).
 
 "Upload records" (`ReceivedFilesDialog` in `received-files-dialog.tsx`) is the one upload button
-(the office's answer of 2026-11-26), in the list's heading, on the first-run screen and, for an
-admin, on another reviewer's records. It uploads a record that came as one file, or puts one record
+(the office's answer of 2026-11-26), at the top of My documents (2026-11-30) - the only one, also
+over the first-run screen, whose drop area has no button of its own, and, for an admin, over
+another reviewer's records. It uploads a record that came as one file, or puts one record
 together from the files it arrived in - the step the office did in Adobe Acrobat - so every record
 has its patient, its dates and its billing sheet. Files dropped anywhere on My documents open it
 with every file dropped (`dropped`); while it or a billing sheet is already open, a drop on the page

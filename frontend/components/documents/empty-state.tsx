@@ -3,14 +3,10 @@ import { cn } from "@/lib/utils";
 
 /** First-run empty state (DS .hd-empty): dropzone + 3-step explainer. Drag-drop is handled by
  *  the parent (which wraps the whole area and opens the upload form with the files dropped); this
- *  shows the visual dragging state and the "Upload records" button. */
-export function EmptyState({
-  dragging,
-  onUpload,
-}: Readonly<{
-  dragging: boolean;
-  onUpload: () => void;
-}>) {
+ *  shows the visual dragging state. It has no upload button of its own: the page's one, at the top
+ *  (`TopBar` in documents-view.tsx), is right above it - two identical buttons on one screen leave
+ *  the reviewer wondering which to use. */
+export function EmptyState({ dragging }: Readonly<{ dragging: boolean }>) {
   return (
     <section className="hd-empty">
       <h2>Start your first review</h2>
@@ -19,16 +15,15 @@ export function EmptyState({
         the result before anything is summarized.
       </p>
       {/* Where files are dropped. The drop itself is the page's (it opens the upload form with the
-          files); the button is the one control, and opens the form empty. */}
+          files). */}
       <div className={cn("hd-drop", dragging && "dragging")}>
         <span className="hd-drop-icon">
           <UploadCloud width={26} height={26} aria-hidden />
         </span>
-        <div className="hd-drop-title">Drag the record&apos;s files here, or</div>
-        <div className="hd-drop-sub">One PDF, or every file the records came in</div>
-        <button className="ev-btn ev-btn-primary" type="button" onClick={onUpload}>
-          Upload records
-        </button>
+        <div className="hd-drop-title">Drag the record&apos;s files here</div>
+        <div className="hd-drop-sub">
+          or use Upload records at the top - one PDF, or every file the records came in
+        </div>
       </div>
       <div className="hd-steps">
         <div className="hd-step">

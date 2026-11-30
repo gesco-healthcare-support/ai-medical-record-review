@@ -303,12 +303,14 @@ describe("DocumentsView upload (one button, the office's answer, 2026-11-26)", (
     expect(stageReceivedFile).not.toHaveBeenCalled();
   });
 
-  it("opens it from the first-run screen too", async () => {
+  it("has exactly one upload button on the first-run screen too, the one at the top", async () => {
+    // Two identical buttons on one screen leave a reviewer - and the end-to-end test - guessing.
     const user = userEvent.setup();
     render(<DocumentsView />);
     const firstRun = screen.getByText(/start your first review/i).closest("section") as HTMLElement;
+    expect(within(firstRun).queryByRole("button")).toBeNull();
 
-    await user.click(within(firstRun).getByRole("button", { name: "Upload records" }));
+    await user.click(screen.getByRole("button", { name: "Upload records" }));
 
     expect(screen.getByRole("heading", { name: "Upload records" })).toBeInTheDocument();
   });
@@ -703,7 +705,7 @@ describe("DocumentsView top of the page (the office's answer, 2026-11-30)", () =
     render(<DocumentsView />);
 
     expect(screen.getByRole("searchbox")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Upload records" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Upload records" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Start your first review" })).toBeInTheDocument();
   });
 });

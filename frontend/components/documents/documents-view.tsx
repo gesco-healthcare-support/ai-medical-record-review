@@ -154,13 +154,10 @@ function UploadButton({ onUpload }: Readonly<{ onUpload: () => void }>) {
   );
 }
 
-/** An empty list: the first-run upload screen for one's own records; for someone else's, a plain
- *  line (the upload button at the top puts a record in that reviewer's account). */
-function NoRecords({
-  owner,
-  dragging,
-  onUpload,
-}: Readonly<{ owner: RecordsOwner; dragging: boolean; onUpload: () => void }>) {
+/** An empty list: the first-run screen for one's own records; for someone else's, a plain line.
+ *  Either way the upload button is the one at the top (it puts a record in that reviewer's account
+ *  when an admin views theirs). */
+function NoRecords({ owner, dragging }: Readonly<{ owner: RecordsOwner; dragging: boolean }>) {
   if (owner.viewingOther) {
     return (
       <section className="hd-column">
@@ -168,7 +165,7 @@ function NoRecords({
       </section>
     );
   }
-  return <EmptyState dragging={dragging} onUpload={onUpload} />;
+  return <EmptyState dragging={dragging} />;
 }
 
 /** The top of the page (the office's answer, 2026-11-30): its title, "Upload records" and right
@@ -396,7 +393,7 @@ export function DocumentsView() {
         </div>
       ) : null}
       {!isLoading && !isError && docs.length === 0 ? (
-        <NoRecords owner={owner} dragging={dragging} onUpload={() => openUpload()} />
+        <NoRecords owner={owner} dragging={dragging} />
       ) : null}
       {!isLoading && docs.length > 0 ? (
         <section className="hd-column">
