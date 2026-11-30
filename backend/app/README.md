@@ -12,7 +12,7 @@ Everything that runs in the backend containers. The same package serves the `api
 | `db.py` | The sync and async engines and session factories, cached per process. |
 | `models.py` | The SQLAlchemy models for all 14 tables. |
 | `errors.py` | The pipeline error types and the user-facing sentence for each. |
-| `cli.py` | `python -m app.cli admin grant|revoke|list <email>` - the only way to make an admin. |
+| `cli.py` | `python -m app.cli admin grant|revoke|list <email>` - the only way to make an admin; `python -m app.cli queue unstarted [--owner ID] [--apply --by <admin email>]` - puts the records nobody has started into the team queue (lists only, without `--apply`). |
 | [`api/`](api/README.md) | The documents, downloads and admin routers. |
 | [`auth/`](auth/README.md) | Login, sessions, registration, password hashing (FastAPI-Users). |
 | [`schemas/`](schemas/README.md) | Pydantic request and response bodies. |

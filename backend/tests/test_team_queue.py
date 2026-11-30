@@ -19,11 +19,15 @@ from fastapi import HTTPException
 from rq import Queue
 from sqlalchemy import select
 
+import uuid
+
 from app.api.documents import _take_from_team_queue
+from app.cli import main as cli
 from app.config import get_settings
 from app.db import get_sessionmaker
-from app.models import AuditLog, Document, User
-from app.services import received_files
+from app.models import AuditLog, Document, Job, ReviewRow, User
+from app.services import received_files, team_queue
+from app.services.audit import audit
 from app.worker.queues import OCR_QUEUE, get_redis, queue_for
 from tests.conftest import lanes
 from tests.test_received_files import _combine, _document, _login, _pdf, _user
@@ -297,3 +301,174 @@ async def test_assigning_a_record_to_its_uploader_takes_it_out_of_the_queue_too(
     assert resp.status_code == 200, resp.text
     assert (_document(doc_id).user_id, _document(doc_id).team_queue_since) == (uploader, None)
     assert _audit(doc_id, "assign")[0][1] == f"team queue -> {uploader}"
+
+
+# --- records nobody started, put into the queue (python -m app.cli queue unstarted) ---------------
+
+
+def _record(owner: int, **fields) -> str:
+    """A record in `owner`'s list, as the upload before the team queue left it: no rows, no job."""
+    with get_sessionmaker()() as session:
+        document = Document(
+            id=str(uuid.uuid4()),
+            user_id=owner,
+            original_filename="synthetic.pdf",
+            stored_path="synthetic.pdf",
+            sha256=uuid.uuid4().hex * 2,
+            page_count=3,
+            **fields,
+        )
+        session.add(document)
+        session.commit()
+        return document.id
+
+
+def _queue_since(doc_id: str):
+    with get_sessionmaker()() as session:
+        document = session.get(Document, doc_id)
+        assert document is not None
+        return document.team_queue_since, document.created_at
+
+
+def _with_job(doc_id: str, kind: str, state: str = "error") -> None:
+    with get_sessionmaker()() as session:
+        session.add(Job(document_id=doc_id, kind=kind, state=state, model="m", prompt_version="p"))
+        session.commit()
+
+
+def _unstarted_ids(owners: list[int]) -> set[str]:
+    with get_sessionmaker()() as session:
+        return {document.id for document in team_queue.never_started(session, owners)}
+
+
+def test_only_records_nobody_started_or_placed_are_listed():
+    """DEMONSTRATES the office's answer (2026-11-30): a record nobody has started goes into the queue;
+    GUARDS everything someone started, finished or an admin placed."""
+    owner, _ = _user()
+    admin, _ = _user(is_admin=True)
+    fresh = _record(owner)
+    with_rows = _record(owner)
+    with get_sessionmaker()() as session:
+        session.add(ReviewRow(document_id=with_rows, idx=0, start=1, end=3, category="1"))
+        session.commit()
+    failed_identify = _record(owner)
+    _with_job(failed_identify, "segment")
+    old_split_upload = _record(owner)
+    _with_job(old_split_upload, "classify", "done")
+    in_queue = _record(owner)
+    with get_sessionmaker()() as session:
+        session.get(Document, in_queue).team_queue_since = session.get(
+            Document, in_queue
+        ).created_at
+        session.commit()
+    completed = _record(owner)
+    with get_sessionmaker()() as session:
+        session.get(Document, completed).completed_at = session.get(Document, completed).created_at
+        session.commit()
+    _record(owner, status="error")  # a failed upload, not new work
+    uploaded_for = _record(owner)
+    assigned = _record(owner)
+    own_upload = _record(owner)
+    with get_sessionmaker()() as session:
+        audit(session, "combine_upload", admin, uploaded_for, detail=f"1 file, for user {owner}")
+        audit(session, "assign", admin, assigned, detail=f"{admin} -> {owner}")
+        audit(session, "combine_upload", owner, own_upload, detail="1 file")
+        audit(session, "download_raw", owner, own_upload)
+
+    assert _unstarted_ids([owner]) == {fresh, own_upload}
+
+
+def test_the_command_lists_and_moves_nothing_without_apply(capsys):
+    owner, _ = _user()
+    doc_id = _record(owner)
+
+    assert cli(["queue", "unstarted", "--owner", str(owner)]) == 0
+
+    out = capsys.readouterr().out
+    assert "1 record(s) never identified, outside the team queue:" in out
+    assert f"{doc_id[:8]}  owner {owner}" in out
+    assert "Dry run: nothing moved." in out
+    assert "synthetic" not in out  # never a file name
+    assert _queue_since(doc_id)[0] is None
+
+
+async def test_apply_puts_them_in_the_queue_at_their_upload_time(client, capsys):
+    """DEMONSTRATES: moved, each at its upload time, audited under the admin who ran it - and out of
+    its uploader's own list, into the queue every reviewer sees."""
+    owner, owner_email = _user()
+    admin, admin_email = _user(is_admin=True)
+    first, second = _record(owner), _record(owner)
+
+    assert cli(["queue", "unstarted", "--owner", str(owner), "--apply", "--by", admin_email]) == 0
+
+    assert "Moved 2 record(s) to the team queue." in capsys.readouterr().out
+    for doc_id in (first, second):
+        since, uploaded = _queue_since(doc_id)
+        assert since == uploaded
+        assert _audit(doc_id, "team_queue.put") == [(admin, "never identified")]
+    await _login(client, owner_email)
+    mine = {doc["id"] for doc in (await client.get("/api/documents")).json()}
+    queued = {doc["id"] for doc in (await client.get("/api/documents/queue")).json()}
+    assert {first, second} <= queued
+    assert not {first, second} & mine
+
+
+def test_a_second_run_moves_nothing_more(capsys):
+    owner, _ = _user()
+    _, admin_email = _user(is_admin=True)
+    _record(owner)
+    args = ["queue", "unstarted", "--owner", str(owner), "--apply", "--by", admin_email]
+
+    assert cli(args) == 0
+    assert cli(args) == 0
+
+    assert capsys.readouterr().out.count("Moved 0 record(s)") == 1
+
+
+def test_only_the_owners_named_are_moved():
+    owner, other = _user()[0], _user()[0]
+    _, admin_email = _user(is_admin=True)
+    mine, theirs = _record(owner), _record(other)
+
+    assert cli(["queue", "unstarted", "--owner", str(owner), "--apply", "--by", admin_email]) == 0
+
+    assert _queue_since(mine)[0] is not None
+    assert _queue_since(theirs)[0] is None
+
+
+def test_a_record_started_since_it_was_listed_stays_where_it_is():
+    """GUARD: each record is checked again as it is moved."""
+    owner, _ = _user()
+    admin, _ = _user(is_admin=True)
+    doc_id = _record(owner)
+    with get_sessionmaker()() as session:
+        listed = team_queue.never_started(session, [owner])
+        _with_job(doc_id, "segment", "running")
+        by = session.get(User, admin)
+        assert by is not None
+        assert team_queue.put_in_queue(session, listed, by) == 0
+
+    assert _queue_since(doc_id)[0] is None
+    assert _audit(doc_id, "team_queue.put") == []
+
+
+@pytest.mark.parametrize("admin", [False, True])
+def test_apply_needs_an_active_admin(capsys, admin):
+    owner, _ = _user()
+    who, email = _user(is_admin=admin)
+    if admin:
+        with get_sessionmaker()() as session:
+            session.get(User, who).active = False
+            session.commit()
+    doc_id = _record(owner)
+
+    assert cli(["queue", "unstarted", "--apply", "--by", email]) == 1
+
+    assert "is not an active admin account; nothing moved." in capsys.readouterr().err
+    assert _queue_since(doc_id)[0] is None
+
+
+def test_apply_without_by_is_refused():
+    with pytest.raises(SystemExit) as stopped:
+        cli(["queue", "unstarted", "--apply"])
+    assert stopped.value.code == 2
