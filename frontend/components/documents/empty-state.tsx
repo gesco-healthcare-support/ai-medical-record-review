@@ -13,7 +13,7 @@ export function EmptyState({
 }>) {
   return (
     <section className="hd-empty">
-      <h1>Start your first review</h1>
+      <h2>Start your first review</h2>
       <p className="hd-empty-sub">
         Upload a medical record and MRR identifies the documents inside it. You review and correct
         the result before anything is summarized.

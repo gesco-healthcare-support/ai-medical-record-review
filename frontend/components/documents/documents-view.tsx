@@ -155,7 +155,7 @@ function UploadButton({ onUpload }: Readonly<{ onUpload: () => void }>) {
 }
 
 /** An empty list: the first-run upload screen for one's own records; for someone else's, a plain
- *  line and the upload button (an admin can upload into that reviewer's account). */
+ *  line (the upload button at the top puts a record in that reviewer's account). */
 function NoRecords({
   owner,
   dragging,
@@ -164,22 +164,52 @@ function NoRecords({
   if (owner.viewingOther) {
     return (
       <section className="hd-column">
-        <div className="hd-header">
-          <p>{owner.ownerName} has no records.</p>
-          <UploadButton onUpload={onUpload} />
-        </div>
+        <p>{owner.ownerName} has no records.</p>
       </section>
     );
   }
   return <EmptyState dragging={dragging} onUpload={onUpload} />;
 }
 
-/** The list heading, with the upload button. */
-function ListHeader({ owner, onUpload }: Readonly<{ owner: RecordsOwner; onUpload: () => void }>) {
+/** The top of the page (the office's answer, 2026-11-30): its title, "Upload records" and right
+ *  below it the search, which looks in the team queue and in the records listed under it alike -
+ *  so a record just uploaded is found wherever it waits. */
+function TopBar({
+  owner,
+  search,
+  onSearch,
+  onUpload,
+}: Readonly<{
+  owner: RecordsOwner;
+  search: string;
+  onSearch: (value: string) => void;
+  onUpload: () => void;
+}>) {
+  return (
+    <section className="hd-column hd-top">
+      <div className="hd-header">
+        <h1>{owner.viewingOther ? `${owner.ownerName}'s documents` : "My documents"}</h1>
+        <UploadButton onUpload={onUpload} />
+      </div>
+      <div className="hd-toolbar hd-top-search">
+        <input
+          className="ev-inp hd-search"
+          type="search"
+          placeholder="Search by file name or patient..."
+          aria-label="Search the team queue and the records"
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+        />
+      </div>
+    </section>
+  );
+}
+
+/** The heading over the reviewer's own records, under the team queue. */
+function OwnRecordsHeader({ owner }: Readonly<{ owner: RecordsOwner }>) {
   return (
     <div className="hd-header">
-      <h1>{owner.viewingOther ? `${owner.ownerName}'s documents` : "My documents"}</h1>
-      <UploadButton onUpload={onUpload} />
+      <h2>{owner.viewingOther ? `${owner.ownerName}'s records` : "My records"}</h2>
     </div>
   );
 }
@@ -227,6 +257,8 @@ export function DocumentsView() {
   const complete = useSetCompleted();
 
   const [dragging, setDragging] = useState(false);
+  // The page's search: it filters the team queue and the records below alike.
+  const [search, setSearch] = useState("");
   const [combineOpen, setCombineOpen] = useState(false);
   // Files dropped on the page, for the upload form it opens. A new list for every drop.
   const [dropped, setDropped] = useState<File[] | null>(null);
@@ -338,11 +370,13 @@ export function DocumentsView() {
         if (!dialogOpen && files.length > 0) openUpload(files);
       }}
     >
+      <TopBar owner={owner} search={search} onSearch={setSearch} onUpload={() => openUpload()} />
 
       <OwnerBar owner={owner} />
 
       <TeamQueue
         docs={queueDocs}
+        search={search}
         onOpen={(id) => router.push(`/records/${id}`)}
         onIdentify={onIdentify}
         onAssign={owner.isAdmin ? setAssignTarget : undefined}
@@ -366,9 +400,10 @@ export function DocumentsView() {
       ) : null}
       {!isLoading && docs.length > 0 ? (
         <section className="hd-column">
-          <ListHeader owner={owner} onUpload={() => openUpload()} />
+          <OwnRecordsHeader owner={owner} />
           <DocumentsTable
             docs={docs}
+            search={search}
             onOpen={(id) => router.push(`/records/${id}`)}
             onIdentify={onIdentify}
             onAssign={owner.isAdmin ? setAssignTarget : undefined}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -306,9 +306,9 @@ describe("DocumentsView upload (one button, the office's answer, 2026-11-26)", (
   it("opens it from the first-run screen too", async () => {
     const user = userEvent.setup();
     render(<DocumentsView />);
-    expect(screen.getByText(/start your first review/i)).toBeInTheDocument();
+    const firstRun = screen.getByText(/start your first review/i).closest("section") as HTMLElement;
 
-    await user.click(screen.getByRole("button", { name: "Upload records" }));
+    await user.click(within(firstRun).getByRole("button", { name: "Upload records" }));
 
     expect(screen.getByRole("heading", { name: "Upload records" })).toBeInTheDocument();
   });
@@ -647,5 +647,63 @@ describe("the team queue: a record already taken", () => {
         "Another reviewer has already taken this record. Refresh the list.",
       ),
     );
+  });
+});
+
+describe("DocumentsView top of the page (the office's answer, 2026-11-30)", () => {
+  const waiting = (over: Record<string, unknown> = {}) =>
+    doc({
+      id: "q1",
+      original_filename: "waiting alpha.pdf",
+      in_team_queue: true,
+      uploaded_by: "Reviewer B",
+      uploaded_by_me: false,
+      ...over,
+    });
+
+  function rowNames(region: HTMLElement): string[] {
+    return Array.from(region.querySelectorAll("tbody .hd-name")).map((n) => n.textContent ?? "");
+  }
+
+  it("puts Upload records and right below it the search above the team queue", () => {
+    docsState.data = [doc()];
+    queueState.data = [waiting()];
+    render(<DocumentsView />);
+
+    const upload = screen.getByRole("button", { name: "Upload records" });
+    const search = screen.getByRole("searchbox", { name: "Search the team queue and the records" });
+    const queue = screen.getByRole("region", { name: "Team queue" });
+    expect(upload.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(search.compareDocumentPosition(queue)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "My records" })).toBeInTheDocument();
+  });
+
+  it("searches the team queue and one's own records alike", () => {
+    docsState.data = [
+      doc({ id: "m1", original_filename: "mine alpha.pdf" }),
+      doc({ id: "m2", original_filename: "mine beta.pdf" }),
+    ];
+    queueState.data = [
+      waiting(),
+      waiting({ id: "q2", original_filename: "waiting beta.pdf" }),
+    ];
+    const { container } = render(<DocumentsView />);
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "alpha" } });
+
+    const queue = screen.getByRole("region", { name: "Team queue" });
+    expect(rowNames(queue)).toEqual(["waiting alpha.pdf"]);
+    const all = Array.from(container.querySelectorAll("tbody .hd-name")).map((n) => n.textContent);
+    expect(all).toEqual(["waiting alpha.pdf", "mine alpha.pdf"]);
+  });
+
+  it("keeps the search and the upload at the top while the own list is empty", () => {
+    queueState.data = [waiting()];
+    render(<DocumentsView />);
+
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Upload records" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Start your first review" })).toBeInTheDocument();
   });
 });

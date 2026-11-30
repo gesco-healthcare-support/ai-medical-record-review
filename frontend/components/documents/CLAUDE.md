@@ -33,7 +33,8 @@
 - A drop on the page reaches the upload form through its `dropped` prop, added once per list (an
   effect guarded by the list's identity; strict mode runs effects twice). Pass a NEW array for
   every drop.
-- The search placeholder says "filename"; the filter also matches the patient name.
+- The search box belongs to the page (`TopBar` in `documents-view.tsx`), not to a table: both
+  tables get it as `search`, so the team queue and the own records always filter together.
 
 ## Commands
 

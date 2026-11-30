@@ -255,9 +255,16 @@ describe("DocumentsTable search", () => {
         doc(`b${i}`, `beta ${String(i).padStart(2, "0")}.pdf`, 5, "2026-01-01T00:00:00Z"),
       ),
     ];
-    const { container } = render(
-      <DocumentsTable docs={many} onOpen={vi.fn()} onIdentify={vi.fn()} onDelete={vi.fn()} />,
+    const table = (search: string) => (
+      <DocumentsTable
+        docs={many}
+        search={search}
+        onOpen={vi.fn()}
+        onIdentify={vi.fn()}
+        onDelete={vi.fn()}
+      />
     );
+    const { container, rerender } = render(table(""));
     const next = () =>
       [...container.querySelectorAll("button")].find((b) => b.textContent === "Next")!;
 
@@ -265,11 +272,28 @@ describe("DocumentsTable search", () => {
     fireEvent.click(next()); // page 3 of 3
     expect(names(container)).not.toContain("alpha 00.pdf");
 
-    fireEvent.change(container.querySelector('input[type="search"]')!, {
-      target: { value: "alpha" },
-    });
+    // The search box is the page's (DocumentsView); the table is given what it holds.
+    rerender(table("alpha"));
 
     expect(names(container)).toContain("alpha 00.pdf");
+  });
+
+  it("matches the file name or the patient's name, in any case", () => {
+    const { container, rerender } = render(
+      <DocumentsTable docs={DOCS} search="BRAVO" onOpen={vi.fn()} />,
+    );
+    expect(names(container)).toEqual(["Bravo record.pdf"]);
+
+    rerender(<DocumentsTable docs={DOCS} search="synthetic a" onOpen={vi.fn()} />);
+    expect(names(container)).toEqual(["Charlie record.pdf"]);
+
+    rerender(<DocumentsTable docs={DOCS} search="nothing like it" onOpen={vi.fn()} />);
+    expect(screen.getByText("No documents match this view.")).toBeInTheDocument();
+  });
+
+  it("has no search box of its own", () => {
+    const { container } = renderTable();
+    expect(container.querySelector('input[type="search"]')).toBeNull();
   });
 });
 
@@ -495,6 +519,13 @@ describe("the team queue (the office's answer, 2026-11-25)", () => {
     return { ...view, actions };
   }
 
+  it("is filtered by the page's search too", () => {
+    const { container } = render(
+      <DocumentsTable queue docs={WAITING} search="theirs" onOpen={vi.fn()} />,
+    );
+    expect(names(container)).toEqual(["Theirs.pdf"]);
+  });
+
   async function menuOf(user: ReturnType<typeof userEvent.setup>, name: string) {
     const row = [...document.querySelectorAll("tbody tr")].find((tr) =>
       tr.textContent?.includes(name),
@@ -502,7 +533,7 @@ describe("the team queue (the office's answer, 2026-11-25)", () => {
     await user.click(row.querySelector('button[aria-label="Actions"]') as HTMLElement);
   }
 
-  it("has no filter chips, search or Completed mark, and says who uploaded each record", () => {
+  it("has no filter chips or Completed mark, and says who uploaded each record", () => {
     const { container } = renderQueue();
     expect(container.querySelector(".hd-toolbar")).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark as completed" })).toBeNull();
