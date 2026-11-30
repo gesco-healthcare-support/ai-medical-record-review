@@ -342,8 +342,8 @@ def _unstarted_ids(owners: list[int]) -> set[str]:
 
 
 def test_only_records_nobody_started_or_placed_are_listed():
-    """DEMONSTRATES the office's answer (2026-11-30): a record nobody has started goes into the queue;
-    GUARDS everything someone started, finished or an admin placed."""
+    """DEMONSTRATES the office's answer (2026-11-30): a record nobody has started goes into the
+    queue; GUARDS everything someone started, finished or an admin placed."""
     owner, _ = _user()
     admin, _ = _user(is_admin=True)
     fresh = _record(owner)

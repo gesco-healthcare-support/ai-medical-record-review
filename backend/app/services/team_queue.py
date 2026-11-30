@@ -1,11 +1,11 @@
 """Records nobody has started, put into the team queue (the office's answer, 2026-11-30).
 
-Since 2026-11-25 a record uploaded with "Upload records" goes into the TEAM QUEUE: it belongs to nobody
-until a reviewer starts Identify on it, and every reviewer sees the queue, closest deadline first
-(`Document.team_queue_since`, `GET /api/documents/queue`). Records uploaded before that stayed in their
-uploader's own list, where - now that lists sort by deadline - new work is hard to tell from work under
-way. So the ones nobody has started go into the queue too, once, by an admin's command
-(`python -m app.cli queue unstarted`).
+Since 2026-11-25 a record uploaded with "Upload records" goes into the TEAM QUEUE: it belongs to
+nobody until a reviewer starts Identify on it, and every reviewer sees the queue, closest deadline
+first (`Document.team_queue_since`, `GET /api/documents/queue`). Records uploaded before that stayed
+in their uploader's own list, where - now that lists sort by deadline - new work is hard to tell
+from work under way. So the ones nobody has started go into the queue too, once, by an admin's
+command (`python -m app.cli queue unstarted`).
 
 A record is moved only when nobody has started it and nobody chose its account for it
 (`_never_started`): it is outside the queue, still `uploaded`, Identify never ran on it (no segment
@@ -55,7 +55,8 @@ def _never_started() -> ColumnElement[bool]:
 
 
 def never_started(session: Session, owners: Collection[int] = ()) -> list[Document]:
-    """The records that may go into the team queue, oldest upload first; only `owners`' when given."""
+    """The records that may go into the team queue, oldest upload first; only `owners`' when
+    given."""
     query = select(Document).where(_never_started())
     if owners:
         query = query.where(Document.user_id.in_(owners))
@@ -66,8 +67,8 @@ def put_in_queue(session: Session, documents: Iterable[Document], by: User) -> i
     """Put each record into the team queue, at its upload time; return how many went.
 
     Each is checked again as it is moved, so a record a reviewer started (or an admin assigned)
-    since it was listed stays where it is. Every record moved gets an audit row under `by`, the admin
-    who ran the command, committed with the move."""
+    since it was listed stays where it is. Every record moved gets an audit row under `by`, the
+    admin who ran the command, committed with the move."""
     moved = 0
     for document_id in [document.id for document in documents]:
         changed = session.execute(

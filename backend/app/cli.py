@@ -13,10 +13,10 @@ Usage (from backend/, with the DB env set):
     python -m app.cli queue unstarted [--owner ID ...]                   # lists, moves nothing
     python -m app.cli queue unstarted --apply --by admin@example.com    # moves them
 
-`queue unstarted` (the office's answer, 2026-11-30): every record nobody has started goes into the team
-queue, as a new upload does (`services/team_queue.py` says which records qualify). It lists ids, owners,
-dates and page counts - never a file name - and moves nothing without `--apply`; each record moved is
-audited under the admin named by `--by`.
+`queue unstarted` (the office's answer, 2026-11-30): every record nobody has started goes into the
+team queue, as a new upload does (`services/team_queue.py` says which records qualify). It lists
+ids, owners, dates and page counts - never a file name - and moves nothing without `--apply`; each
+record moved is audited under the admin named by `--by`.
 """
 
 import argparse
@@ -74,9 +74,10 @@ def _queue_unstarted(owners: list[int], apply: bool, by: str | None) -> int:
         records = team_queue.never_started(session, owners)
         print(f"{len(records)} record(s) never identified, outside the team queue:")
         for document in records:
+            uploaded, due = _day(document.created_at), _day(document.due_on())
             print(
-                f"  {document.id[:8]}  owner {document.user_id}  uploaded {_day(document.created_at)}"
-                f"  {document.page_count} pages  due {_day(document.due_on())}"
+                f"  {document.id[:8]}  owner {document.user_id}  uploaded {uploaded}"
+                f"  {document.page_count} pages  due {due}"
             )
         if admin is None:
             print("Dry run: nothing moved. Add --apply --by <admin email> to move them.")
