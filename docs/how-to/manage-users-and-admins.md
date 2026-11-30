@@ -186,6 +186,46 @@ module docstring), so a user created after the workers started has jobs that no 
 - To remove the records, the owner deletes each one from the documents list while the account is
   active (`DELETE /api/documents/{document_id}` removes the database rows and the stored PDF).
 
+## Move records nobody started into the team queue
+
+Since 2026-11-25 every upload goes into the team queue, where every reviewer finds new work by
+deadline. Records uploaded before that sit in their uploader's own list. To put the ones nobody has
+started into the queue too (the office's answer, 2026-11-30), use the CLI's `queue unstarted`
+command (`backend/app/services/team_queue.py`).
+
+A record qualifies only when nobody has started it and nobody chose its account for it:
+
+- it is outside the queue and its status is still `uploaded`;
+- Identify never ran on it (no `segment` or `classify` job, whatever became of it), and it has no
+  rows;
+- it is not marked Completed;
+- no admin uploaded it for that account or assigned it there.
+
+1. List what would move. Nothing is changed:
+
+    ```bash
+    docker compose exec api python -m app.cli queue unstarted
+    ```
+
+    Expected: `<N> record(s) never identified, outside the team queue:`, one line per record (the
+    first 8 characters of its id, the owner's account id, the upload day, its pages and its due
+    date - never a file name), then `Dry run: nothing moved.`. Add `--owner <USER_ID>` (repeatable)
+    to list one account's only.
+
+2. Move them, recorded under your admin account:
+
+    ```bash
+    docker compose exec api python -m app.cli queue unstarted --apply --by <ADMIN_EMAIL>
+    ```
+
+    Expected: the same list, then `Moved <N> record(s) to the team queue.` Each record goes into
+    the queue at its upload time, and gets a `team_queue.put` audit row under `<ADMIN_EMAIL>` with
+    the detail `never identified`. A record someone started since it was listed is left where it
+    is. Running it again moves nothing more.
+
+`--apply` without `--by` exits 2; a `--by` that is not an active admin account exits 1 with
+`<ADMIN_EMAIL> is not an active admin account; nothing moved.`
+
 ## Verify it worked
 
 - Admin changes: `docker compose exec api python -m app.cli admin list` shows the expected emails.
@@ -193,6 +233,8 @@ module docstring), so a user created after the workers started has jobs that no 
 - Deactivation: the user list query shows `active` as `f`, and signing in as that user shows
   "We couldn't sign you in".
 - New user: their next job leaves `queued` within seconds.
+- Records moved to the queue: `python -m app.cli queue unstarted` lists `0 record(s)`, and the
+  records show in the Team queue on My documents.
 
 ## If it fails, or to undo
 
