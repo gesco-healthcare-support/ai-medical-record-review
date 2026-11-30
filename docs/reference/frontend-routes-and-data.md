@@ -296,8 +296,17 @@ What the job and document states mean on the server is in the
 While a job with a non-zero total is active, the pill appends "(current/total)"
 (`frontend/components/documents/status-pill.tsx` `StatusPill()`).
 
-My documents filter chips (`frontend/components/documents/documents-table.tsx` `FILTERS`), each with a
-count:
+The top of My documents (`TopBar` in `documents-view.tsx`, the office's answer of 2026-11-30): the
+page's title ("My documents", or "<name>'s documents" for an admin viewing another reviewer),
+"Upload records", and right below it the search box. The search matches the file name or the
+patient's name, in any case, and filters the team queue and the reviewer's own records alike (the
+box is the page's; each `DocumentsTable` is given what it holds, and a new search goes back to the
+first page). Under it come the admin's "Show records for", the team queue, and the reviewer's own
+records under the heading "My records" ("<name>'s records" for an admin viewing another
+reviewer).
+
+My documents filter chips (`frontend/components/documents/documents-table.tsx` `FILTERS`), over the
+reviewer's own records only, each with a count:
 
 | Chip | Matches |
 | --- | --- |
@@ -318,8 +327,9 @@ sets or clears it without opening the record. Under the status pill a record say
 was last downloaded (`downloaded_at`).
 
 "Upload records" (`ReceivedFilesDialog` in `received-files-dialog.tsx`) is the one upload button
-(the office's answer of 2026-11-26), in the list's heading, on the first-run screen and, for an
-admin, on another reviewer's records. It uploads a record that came as one file, or puts one record
+(the office's answer of 2026-11-26), at the top of My documents (2026-11-30) - the only one, also
+over the first-run screen, whose drop area has no button of its own, and, for an admin, over
+another reviewer's records. It uploads a record that came as one file, or puts one record
 together from the files it arrived in - the step the office did in Adobe Acrobat - so every record
 has its patient, its dates and its billing sheet. Files dropped anywhere on My documents open it
 with every file dropped (`dropped`); while it or a billing sheet is already open, a drop on the page
@@ -390,14 +400,14 @@ works whenever nothing is left unsaved. Its body scrolls under a fixed
 footer, like the upload's. While either dialog is open, a file dropped on the records page around
 it is ignored.
 
-Other My documents behaviour: search matches the filename or the patient name; sort columns are
-Document, Due (the default), Patient, Pages, Uploaded, Documents found and Last activity; 20
-records per page.
+Other My documents behaviour: sort columns are Document, Due (the default), Patient, Pages,
+Uploaded, Documents found and Last activity; 20 records per page.
 
 The team queue (`TeamQueue` in `documents-view.tsx`, the office's answer of 2026-11-25) sits above
 the reviewer's own records whenever records wait in it: the records uploaded with "Upload
 records" that nobody has taken yet, whoever uploaded them, in the same table (`DocumentsTable` with
-`queue`) without filter chips, search or Completed mark, each saying who uploaded it. Its menu offers
+`queue`) without filter chips or Completed mark, filtered by the page's search like the own
+records, each saying who uploaded it. Its menu offers
 Open, Download raw PDF, Billing sheet, "Take it and start identification" (no confirmation: the
 record has nothing to lose; the toast says it is now in the reviewer's records, and a record another
 reviewer has just taken says so), Assign to... for an admin, and Delete to its uploader alone. A

@@ -201,6 +201,7 @@ function uploaderNote(doc: DocumentListItem): string {
 export function DocumentsTable({
   docs,
   queue = false,
+  search = "",
   onOpen,
   onIdentify,
   onAssign,
@@ -211,18 +212,27 @@ export function DocumentsTable({
 }: Readonly<
   {
     docs: DocumentListItem[];
-    /** The team queue: records nobody has taken yet. No filter chips or search (a short list),
-     *  no Completed mark, who uploaded each record under its status, and a menu whose
+    /** The team queue: records nobody has taken yet. No filter chips (a short list), no
+     *  Completed mark, who uploaded each record under its status, and a menu whose
      *  identification takes the record. */
     queue?: boolean;
+    /** What the page's search box holds (`DocumentsView`): it filters the team queue and the
+     *  reviewer's own records alike, on the file name or the patient's name. */
+    search?: string;
   } & RowActions
 >) {
   const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
   // Closest deadline first (lib/deadlines.ts): what to work on next is at the top.
   const [sortKey, setSortKey] = useState<SortKey>("due");
   const [sortDir, setSortDir] = useState(1);
   const [page, setPage] = useState(0);
+  // A new search goes back to the first page: from page 3, the first matches would sit above the
+  // page shown. The search lives on the page, so the change is noticed here, as it renders.
+  const [searchedFor, setSearchedFor] = useState(search);
+  if (searchedFor !== search) {
+    setSearchedFor(search);
+    setPage(0);
+  }
   // One "today" per render, so every row counts its days from the same day.
   const today = new Date();
 
@@ -285,17 +295,6 @@ export function DocumentsTable({
               </button>
             ))}
           </div>
-          <input
-            className="ev-inp hd-search"
-            type="search"
-            placeholder="Search by filename..."
-            aria-label="Search by filename"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-          />
         </div>
       )}
 
