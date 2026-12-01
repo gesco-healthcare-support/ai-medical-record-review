@@ -19,6 +19,7 @@ import type { AdminAccount, DocumentListItem } from "@/lib/types";
 import { AssignDialog } from "./assign-dialog";
 import { BillingSheetDialog } from "./billing-sheet-dialog";
 import { DocumentsTable } from "./documents-table";
+import { EditUploadDialog } from "./edit-upload-dialog";
 import { EmptyState } from "./empty-state";
 import { ReceivedFilesDialog } from "./received-files-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -263,6 +264,7 @@ export function DocumentsView() {
   const [reidentifyTarget, setReidentifyTarget] = useState<DocumentListItem | null>(null);
   const [assignTarget, setAssignTarget] = useState<DocumentListItem | null>(null);
   const [billingTarget, setBillingTarget] = useState<DocumentListItem | null>(null);
+  const [editTarget, setEditTarget] = useState<DocumentListItem | null>(null);
 
   function openUpload(files: File[] | null = null) {
     setDropped(files);
@@ -341,10 +343,10 @@ export function DocumentsView() {
     }
   }
 
-  // While the upload form or a billing sheet is open, a file dropped on the page around it is not
-  // an upload of its own: the upload form takes the files dropped on it, and anything dropped
-  // beside a dialog is ignored.
-  const dialogOpen = combineOpen || billingTarget !== null;
+  // While the upload form, Edit upload or a billing sheet is open, a file dropped on the page
+  // around it is not an upload of its own: the upload forms take the files dropped on them, and
+  // anything dropped beside a dialog is ignored.
+  const dialogOpen = combineOpen || billingTarget !== null || editTarget !== null;
 
   const combineOwner =
     viewingOther && owner.ownerId !== null
@@ -379,6 +381,9 @@ export function DocumentsView() {
         onAssign={owner.isAdmin ? setAssignTarget : undefined}
         onDelete={(doc) => setDeleteTarget(doc)}
         onBillingSheet={setBillingTarget}
+        onEditUpload={setEditTarget}
+        // In the queue a record is its uploader's to change, or an admin's (as on the server).
+        mayEditUpload={(doc) => owner.isAdmin || Boolean(doc.uploaded_by_me)}
         onDownloadRaw={downloadRaw}
       />
 
@@ -407,6 +412,7 @@ export function DocumentsView() {
             onDelete={viewingOther ? undefined : (doc) => setDeleteTarget(doc)}
             onToggleCompleted={toggleCompleted}
             onBillingSheet={setBillingTarget}
+            onEditUpload={setEditTarget}
             onDownloadRaw={downloadRaw}
           />
         </section>
@@ -420,6 +426,8 @@ export function DocumentsView() {
       />
 
       <BillingSheetDialog doc={billingTarget} onClose={() => setBillingTarget(null)} />
+
+      <EditUploadDialog doc={editTarget} onClose={() => setEditTarget(null)} />
 
       <AssignDialog
         doc={assignTarget}

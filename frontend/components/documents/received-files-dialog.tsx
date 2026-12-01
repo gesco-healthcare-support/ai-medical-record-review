@@ -54,10 +54,18 @@ import { cn } from "@/lib/utils";
  *  kind. ONE file is the record as it came: no kind is asked, and it is sent as the medical
  *  records. `check` marks a reading the system is not sure of (the model unsure or off, or the name
  *  saying otherwise). `sha256` is the file's fingerprint, which names a file added twice;
- *  `uploadedBefore` the records the office already has it in (any account, newest first). */
-type Item = {
+ *  `uploadedBefore` the records the office already has it in (any account, newest first).
+ *
+ *  On Edit upload the list also holds the files the record was already put together from: no
+ *  `file` (nothing to send), `part` - its index, sent back to keep it - and `preview`, the URL of
+ *  its first page in the record. `name` is what the card shows: the file's name, or for one of the
+ *  record's files where its pages are. */
+export type Item = {
   key: number;
-  file: File;
+  name: string;
+  file?: File;
+  part?: number;
+  preview?: string;
   kind: ReceivedKind;
   confirmed: boolean;
   check: boolean;
@@ -76,13 +84,13 @@ function toConfirmLine(count: number): string {
 
 /** For each file that is the same file as one listed above it, that earlier file's name. Joined
  *  twice, its pages would be reviewed twice. */
-function sameFileAs(items: readonly Item[]): Map<number, string> {
+export function sameFileAs(items: readonly Item[]): Map<number, string> {
   const first = new Map<string, string>();
   const repeats = new Map<number, string>();
   for (const item of items) {
     if (!item.sha256) continue;
     const earlier = first.get(item.sha256);
-    if (earlier === undefined) first.set(item.sha256, item.file.name);
+    if (earlier === undefined) first.set(item.sha256, item.name);
     else repeats.set(item.key, earlier);
   }
   return repeats;
@@ -105,11 +113,12 @@ const STAGE_AT_ONCE = 3;
 
 /** The list of received files and their staging on the server. Files are sent `STAGE_AT_ONCE` at
  *  a time, in the order added; a file removed before its turn is never sent, and one removed (or
- *  the dialog closed) before its answer arrives is dropped on the server when the answer comes. */
-function useReceivedFiles() {
-  const [items, setItems] = useState<Item[]>([]);
-  const nextKey = useRef(0);
-  const live = useRef(new Set<number>());
+ *  the dialog closed) before its answer arrives is dropped on the server when the answer comes.
+ *  `initial` starts the list (Edit upload: the files the record was put together from). */
+export function useReceivedFiles(initial: readonly Item[] = []) {
+  const [items, setItems] = useState<Item[]>(() => [...initial]);
+  const nextKey = useRef(initial.length);
+  const live = useRef(new Set<number>(initial.map((item) => item.key)));
   // Each file's token on the server, by key, so removing and clearing drop it there too.
   const tokens = useRef(new Map<number, string>());
   const waiting = useRef<Item[]>([]);
@@ -144,6 +153,7 @@ function useReceivedFiles() {
   }
 
   async function stage(item: Item) {
+    if (!item.file) return; // one of the record's own files: already on the server
     try {
       const staged = await stageReceivedFile(item.file);
       if (!live.current.has(item.key)) {
@@ -154,7 +164,7 @@ function useReceivedFiles() {
       update(item.key, (current) => {
         const shown = current.confirmed
           ? { kind: current.kind, check: false }
-          : shownKind(staged, guessKind(current.file.name));
+          : shownKind(staged, guessKind(current.name));
         return {
           ...current,
           state: "ready",
@@ -176,6 +186,7 @@ function useReceivedFiles() {
   function add(files: File[]) {
     const added: Item[] = files.map((file) => ({
       key: nextKey.current++,
+      name: file.name,
       file,
       kind: guessKind(file.name),
       confirmed: false,
@@ -233,7 +244,7 @@ function useReceivedFiles() {
   return { items, add, setKind, confirm, retry, move, remove, clear };
 }
 
-type Files = ReturnType<typeof useReceivedFiles>;
+export type Files = ReturnType<typeof useReceivedFiles>;
 
 /** Under a file's name: reading, its pages, why it was refused (with Try again), that it is the
  *  same file as another, or - until the uploader confirms its kind with Looks right - a call to
@@ -245,7 +256,7 @@ function FileStatus({
   single,
   files,
 }: Readonly<{ item: Item; sameAs: string | undefined; single: boolean; files: Files }>) {
-  const name = item.file.name;
+  const name = item.name;
   if (item.state === "reading") {
     return <span className="text-muted-foreground">Reading...</span>;
   }
@@ -318,27 +329,39 @@ const ICON_BUTTON =
   "grid size-7 place-items-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900 " +
   "disabled:opacity-30 disabled:hover:bg-transparent";
 
-const SECTION_HEADING = "text-xs font-semibold tracking-wide text-gray-500 uppercase";
+export const SECTION_HEADING = "text-xs font-semibold tracking-wide text-gray-500 uppercase";
 
+/** A file's first page, when there is one to show: a file just added once it is on the server,
+ *  one of the record's own files always. */
+function previewOf(item: Item): string | undefined {
+  return item.token ? receivedFilePreviewUrl(item.token) : item.preview;
+}
+
+/** A file's card. `locked` (Edit upload, once identification has started): its kind, its place and
+ *  the file itself can no longer change, so it only says what it is and shows its first page. */
 function FileRow({
   item,
   index,
   count,
   sameAs,
   files,
+  locked = false,
 }: Readonly<{
   item: Item;
   index: number;
   count: number;
   sameAs: string | undefined;
   files: Files;
+  locked?: boolean;
 }>) {
-  const name = item.file.name;
+  const name = item.name;
   const [showPage, setShowPage] = useState(false);
+  const preview = previewOf(item);
   // A file alone is the record as it came: no kind to choose, no place to move it to.
   const single = count === 1;
+  const fixed = single || locked;
   const earlier = item.state === "ready" ? uploadedBeforeLine(item.uploadedBefore) : "";
-  const tone = rowTone(item, sameAs, single);
+  const tone = rowTone(item, sameAs, fixed);
   return (
     <li className={cn("grid gap-2 rounded-lg border px-3 py-2.5 text-sm", tone)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
@@ -357,12 +380,15 @@ function FileRow({
             {name}
           </span>
           <span className="text-xs">
-            <FileStatus item={item} sameAs={sameAs} single={single} files={files} />
+            <FileStatus item={item} sameAs={sameAs} single={fixed} files={files} />
           </span>
           {earlier ? <span className="text-xs font-medium text-warning">{earlier}</span> : null}
         </span>
         <span className="flex shrink-0 items-center gap-1">
-          {single ? null : (
+          {locked && !single ? (
+            <span className="text-xs text-muted-foreground">{RECEIVED_KIND_LABELS[item.kind]}</span>
+          ) : null}
+          {fixed ? null : (
             <select
               className="ev-inp w-44"
               aria-label={`What ${name} is`}
@@ -376,7 +402,7 @@ function FileRow({
               ))}
             </select>
           )}
-          {item.token ? (
+          {preview ? (
             <button
               type="button"
               className="ev-btn ev-btn-ghost ev-btn-sm"
@@ -387,7 +413,7 @@ function FileRow({
               Page 1
             </button>
           ) : null}
-          {single ? null : (
+          {fixed ? null : (
             <>
               <button
                 type="button"
@@ -409,20 +435,22 @@ function FileRow({
               </button>
             </>
           )}
-          <button
-            type="button"
-            aria-label={`Remove ${name}`}
-            className={cn(ICON_BUTTON, "hover:bg-danger-soft hover:text-danger")}
-            onClick={() => files.remove(item.key)}
-          >
-            <X className="size-4" aria-hidden />
-          </button>
+          {locked ? null : (
+            <button
+              type="button"
+              aria-label={`Remove ${name}`}
+              className={cn(ICON_BUTTON, "hover:bg-danger-soft hover:text-danger")}
+              onClick={() => files.remove(item.key)}
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
         </span>
       </div>
-      {showPage && item.token ? (
+      {showPage && preview ? (
         // eslint-disable-next-line @next/next/no-img-element -- a same-origin PNG, by cookie
         <img
-          src={receivedFilePreviewUrl(item.token)}
+          src={preview}
           alt={`First page of ${name}`}
           className="max-h-[32rem] w-full rounded border border-gray-200 object-contain"
         />
@@ -438,7 +466,7 @@ function FileRow({
  *  (2026-11-20) found it. Dragging from one of the dialog's parts to another enters the new part
  *  before it leaves the old one, so the parts entered are counted and `dragging` stays on until the
  *  last is left. */
-function useFileDrop(onFiles: (list: FileList) => void, paused: boolean) {
+export function useFileDrop(onFiles: (list: FileList) => void, paused: boolean) {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
 
@@ -523,7 +551,7 @@ function FilesTotal({ items, toCheck }: Readonly<{ items: readonly Item[]; toChe
 /** Above the buttons once the uploader asked to upload files the office already has: which files,
  *  where each one is, and whether to upload anyway. Uploading again is the uploader's choice -
  *  re-running a case is legitimate - so nothing is refused. */
-function UploadedBeforeQuestion({ items }: Readonly<{ items: readonly Item[] }>) {
+export function UploadedBeforeQuestion({ items }: Readonly<{ items: readonly Item[] }>) {
   const lead =
     items.length === 1
       ? "This file was uploaded before."
@@ -534,7 +562,7 @@ function UploadedBeforeQuestion({ items }: Readonly<{ items: readonly Item[] }>)
       <ul className="grid gap-1 text-xs text-gray-700">
         {items.map((item) => (
           <li key={item.key}>
-            <span className="font-medium">{item.file.name}</span>:{" "}
+            <span className="font-medium">{item.name}</span>:{" "}
             {uploadedBeforeLine(item.uploadedBefore)}
           </li>
         ))}
@@ -545,7 +573,7 @@ function UploadedBeforeQuestion({ items }: Readonly<{ items: readonly Item[] }>)
 
 /** Over the whole dialog while files are dragged across it: the drop lands wherever it is let go,
  *  and the list may be scrolled out of sight. It lets the drag events through to the dialog. */
-function DropCover() {
+export function DropCover() {
   return (
     <div
       aria-hidden
@@ -567,7 +595,7 @@ type Owner = { id: number; name: string };
 /** How many files the uploader must still look at before the record can be made: with several
  *  files every file's kind is confirmed by a person, and a repeated file is removed. A file alone
  *  has no kind to confirm. */
-function filesToCheck(items: readonly Item[], sameAs: Map<number, string>): number {
+export function filesToCheck(items: readonly Item[], sameAs: Map<number, string>): number {
   if (items.length === 1) return sameAs.size;
   const unconfirmed = items.filter((item) => item.state === "ready" && !item.confirmed);
   return unconfirmed.length + sameAs.size;
@@ -601,7 +629,7 @@ function madeMessage(
 /** The question asked before uploading files the office already has. It is asked once for the
  *  files as they stand: it goes away as soon as that set changes (one removed, another added), and
  *  sending asks again. */
-function useUploadedBeforeQuestion(items: readonly Item[]) {
+export function useUploadedBeforeQuestion(items: readonly Item[]) {
   const [askedAbout, setAskedAbout] = useState<string | null>(null);
   const seenBefore = items.filter(
     (item) => item.state === "ready" && item.uploadedBefore.length > 0,
@@ -634,18 +662,41 @@ function useDroppedFiles(open: boolean, dropped: File[] | null, add: (files: Fil
 
 /** The files, first in the dialog: a drop shows them at once, and they are read while the rest is
  *  typed - the patient ID box fills from their names. Then the totals, and where to add more. */
-function FilesSection({
+/** Add picked or dropped files to the list, saying which could not be added: the files become
+ *  ONE record, so an unnoticed drop is content missing. */
+export function addAcceptedFiles(files: Files, list: FileList | readonly File[] | null) {
+  if (!list) return;
+  const picked = Array.from(list);
+  const accepted = picked.filter(isAcceptedFile);
+  const rejected = picked.length - accepted.length;
+  if (rejected > 0) {
+    const what =
+      "Only PDFs and scanned images (JPG, PNG, TIFF) can be added; save Word or Outlook files " +
+      "as PDF first.";
+    toast.error(
+      rejected === 1
+        ? `${what} One file was not added.`
+        : `${what} ${rejected} files were not added.`,
+    );
+  }
+  files.add(accepted);
+}
+
+export function FilesSection({
   files,
   sameAs,
   toCheck,
   dragging,
   onAdd,
+  locked = false,
 }: Readonly<{
   files: Files;
   sameAs: Map<number, string>;
   toCheck: number;
   dragging: boolean;
   onAdd: (list: FileList | null) => void;
+  /** Edit upload once identification has started: the files are shown, nothing can change. */
+  locked?: boolean;
 }>) {
   const { items } = files;
   const fileInput = useRef<HTMLInputElement>(null);
@@ -666,16 +717,24 @@ function FilesSection({
               count={items.length}
               sameAs={sameAs.get(item.key)}
               files={files}
+              locked={locked}
             />
           ))}
         </ol>
       )}
       {allRead && several ? <FilesTotal items={items} toCheck={toCheck} /> : null}
-      <DropZone
-        dragging={dragging}
-        empty={items.length === 0}
-        onPick={() => fileInput.current?.click()}
-      />
+      {locked ? (
+        <p className="text-sm text-muted-foreground">
+          The files can no longer be changed: identification has started on this record. Everything
+          else can.
+        </p>
+      ) : (
+        <DropZone
+          dragging={dragging}
+          empty={items.length === 0}
+          onPick={() => fileInput.current?.click()}
+        />
+      )}
       <input
         ref={fileInput}
         type="file"
@@ -689,6 +748,164 @@ function FilesSection({
         }}
       />
     </section>
+  );
+}
+
+/** What the uploader types about the patient and the records, as the form holds it. */
+export type RecordForm = {
+  lastName: string;
+  firstName: string;
+  dateReceived: string;
+  recordsFrom: RecordsFrom | "";
+  billing: BillingDraft;
+};
+
+export const EMPTY_RECORD_FORM: RecordForm = {
+  lastName: "",
+  firstName: "",
+  dateReceived: "",
+  recordsFrom: "",
+  billing: EMPTY_BILLING,
+};
+
+/** The record's form and how to change it, one part at a time. */
+export function useRecordForm(initial: RecordForm = EMPTY_RECORD_FORM) {
+  const [value, setValue] = useState<RecordForm>(initial);
+  return {
+    value,
+    set: (patch: Partial<RecordForm>) => setValue((prev) => ({ ...prev, ...patch })),
+    setBilling: (patch: Partial<BillingDraft>) =>
+      setValue((prev) => ({ ...prev, billing: { ...prev.billing, ...patch } })),
+    reset: () => setValue(EMPTY_RECORD_FORM),
+  };
+}
+
+export type RecordFormState = ReturnType<typeof useRecordForm>;
+
+/** Whether the typed fields are enough to make (or save) the record: the patient's names and ID,
+ *  the date received, who sent the records, and the billing sheet's required fields. */
+export function recordFormReady(form: RecordForm, patientId: string, idTooLong: boolean): boolean {
+  return (
+    form.lastName.trim() !== "" &&
+    form.firstName.trim() !== "" &&
+    patientId !== "" &&
+    !idTooLong &&
+    form.dateReceived !== "" &&
+    form.recordsFrom !== "" &&
+    billingReady(form.billing)
+  );
+}
+
+/** "The patient and the records", then "For the billing sheet": the fields an upload asks, and
+ *  Edit upload changes. `idPrefix` keeps the boxes' ids apart between the two forms. */
+export function RecordFields({
+  form,
+  patientId,
+  onPatientId,
+  idTooLong,
+  doctors,
+  idPrefix,
+}: Readonly<{
+  form: RecordFormState;
+  patientId: string;
+  onPatientId: (value: string) => void;
+  idTooLong: boolean;
+  doctors: string[];
+  idPrefix: string;
+}>) {
+  const { value } = form;
+  return (
+    <>
+      <h3 className={cn(SECTION_HEADING, "-mb-1 border-t border-gray-100 pt-4")}>
+        The patient and the records
+      </h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={`${idPrefix}LastName`}>
+            Patient last name
+          </label>
+          <input
+            id={`${idPrefix}LastName`}
+            className="ev-inp"
+            autoComplete="off"
+            value={value.lastName}
+            onChange={(e) => form.set({ lastName: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={`${idPrefix}FirstName`}>
+            Patient first name
+          </label>
+          <input
+            id={`${idPrefix}FirstName`}
+            className="ev-inp"
+            autoComplete="off"
+            value={value.firstName}
+            onChange={(e) => form.set({ firstName: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={`${idPrefix}PatientId`}>
+            Patient ID
+          </label>
+          <input
+            id={`${idPrefix}PatientId`}
+            className="ev-inp"
+            autoComplete="off"
+            placeholder="Read from the file names, or type it"
+            value={patientId}
+            onChange={(e) => onPatientId(e.target.value)}
+          />
+          {idTooLong ? (
+            <output className="rc-hb-warn">
+              A patient ID is at most {PATIENT_ID_MAX_LENGTH} letters and digits.
+            </output>
+          ) : null}
+        </div>
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={`${idPrefix}Date`}>
+            Date received
+          </label>
+          <input
+            id={`${idPrefix}Date`}
+            type="date"
+            className="ev-inp"
+            value={value.dateReceived}
+            onChange={(e) => form.set({ dateReceived: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={`${idPrefix}From`}>
+            Records from
+          </label>
+          <select
+            id={`${idPrefix}From`}
+            className="ev-inp"
+            value={value.recordsFrom}
+            onChange={(e) => form.set({ recordsFrom: e.target.value as RecordsFrom | "" })}
+          >
+            <option value="">Choose...</option>
+            {RECORDS_FROM.map((party) => (
+              <option key={party} value={party}>
+                {RECORDS_FROM_LABELS[party]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="border-t border-gray-100 pt-4">
+        <fieldset className="grid gap-3 sm:grid-cols-2">
+          <legend className={cn(SECTION_HEADING, "mb-3")}>For the billing sheet</legend>
+          <BillingFields
+            value={value.billing}
+            onChange={form.setBilling}
+            doctors={doctors}
+            idPrefix={idPrefix}
+          />
+        </fieldset>
+      </div>
+    </>
   );
 }
 
@@ -709,7 +926,7 @@ function UploadHeader({ owner }: Readonly<{ owner: Owner | null }>) {
 }
 
 /** Cancel and send - or, while asking about files uploaded before, Go back and Upload anyway. */
-function UploadFooter({
+export function UploadFooter({
   asking,
   pending,
   ready,
@@ -780,11 +997,7 @@ export function ReceivedFilesDialog({
   const doctors = useDoctors(open).data ?? [];
   const files = useReceivedFiles();
   const { items } = files;
-  const [lastName, setLastName] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [dateReceived, setDateReceived] = useState("");
-  const [recordsFrom, setRecordsFrom] = useState<RecordsFrom | "">("");
-  const [billing, setBilling] = useState<BillingDraft>(EMPTY_BILLING);
+  const form = useRecordForm();
   // What the uploader typed in the Patient ID box, or null while they have not touched it - the box
   // then shows the ID the files' names agree on.
   const [typedId, setTypedId] = useState<string | null>(null);
@@ -792,32 +1005,19 @@ export function ReceivedFilesDialog({
   const drop = useFileDrop((list) => addFiles(list), combine.isPending);
   useDroppedFiles(open, dropped, (list) => addFiles(list));
 
-  const foundId = agreedPatientId(items.map((item) => item.file.name)) ?? "";
+  const foundId = agreedPatientId(items.map((item) => item.name)) ?? "";
   const patientId = cleanPatientId(typedId ?? foundId);
   const idTooLong = patientId.length > PATIENT_ID_MAX_LENGTH;
   const allRead = items.length > 0 && items.every((item) => item.state === "ready");
   const sameAs = sameFileAs(items);
   const toCheck = filesToCheck(items, sameAs);
-  const ready =
-    allRead &&
-    toCheck === 0 &&
-    lastName.trim() !== "" &&
-    firstName.trim() !== "" &&
-    patientId !== "" &&
-    !idTooLong &&
-    dateReceived !== "" &&
-    recordsFrom !== "" &&
-    billingReady(billing);
+  const ready = allRead && toCheck === 0 && recordFormReady(form.value, patientId, idTooLong);
 
   /** Dismissing clears everything, whichever control did it (one function, so Cancel and Escape
    *  cannot drift apart again - #264's shape). The files already sent are dropped on the server,
    *  unless the record was made from them. */
   function close(recordMade = false) {
-    setLastName("");
-    setFirstName("");
-    setDateReceived("");
-    setRecordsFrom("");
-    setBilling(EMPTY_BILLING);
+    form.reset();
     files.clear(recordMade);
     setTypedId(null);
     question.dismiss();
@@ -826,22 +1026,7 @@ export function ReceivedFilesDialog({
   }
 
   function addFiles(list: FileList | readonly File[] | null) {
-    if (!list) return;
-    // Say what was dropped: these files become ONE record, so an unnoticed drop is content missing.
-    const picked = Array.from(list);
-    const accepted = picked.filter(isAcceptedFile);
-    const rejected = picked.length - accepted.length;
-    if (rejected > 0) {
-      const what =
-        "Only PDFs and scanned images (JPG, PNG, TIFF) can be added; save Word or Outlook files " +
-        "as PDF first.";
-      toast.error(
-        rejected === 1
-          ? `${what} One file was not added.`
-          : `${what} ${rejected} files were not added.`,
-      );
-    }
-    files.add(accepted);
+    addAcceptedFiles(files, list);
   }
 
   /** Upload - but first ask, once, about any file the office already has. */
@@ -853,6 +1038,7 @@ export function ReceivedFilesDialog({
   async function submit() {
     const single = items.length === 1;
     try {
+      const { lastName, firstName, dateReceived, recordsFrom, billing } = form.value;
       const created = await combine.mutateAsync({
         lastName,
         firstName,
@@ -898,95 +1084,14 @@ export function ReceivedFilesDialog({
             onAdd={addFiles}
           />
 
-          <h3 className={cn(SECTION_HEADING, "-mb-1 border-t border-gray-100 pt-4")}>
-            The patient and the records
-          </h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <label className="ev-lbl" htmlFor="receivedLastName">
-                Patient last name
-              </label>
-              <input
-                id="receivedLastName"
-                className="ev-inp"
-                autoComplete="off"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <label className="ev-lbl" htmlFor="receivedFirstName">
-                Patient first name
-              </label>
-              <input
-                id="receivedFirstName"
-                className="ev-inp"
-                autoComplete="off"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <label className="ev-lbl" htmlFor="receivedPatientId">
-                Patient ID
-              </label>
-              <input
-                id="receivedPatientId"
-                className="ev-inp"
-                autoComplete="off"
-                placeholder="Read from the file names, or type it"
-                value={typedId ?? foundId}
-                onChange={(e) => setTypedId(e.target.value)}
-              />
-              {idTooLong ? (
-                <output className="rc-hb-warn">
-                  A patient ID is at most {PATIENT_ID_MAX_LENGTH} letters and digits.
-                </output>
-              ) : null}
-            </div>
-            <div className="grid gap-1.5">
-              <label className="ev-lbl" htmlFor="receivedDate">
-                Date received
-              </label>
-              <input
-                id="receivedDate"
-                type="date"
-                className="ev-inp"
-                value={dateReceived}
-                onChange={(e) => setDateReceived(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <label className="ev-lbl" htmlFor="receivedFrom">
-                Records from
-              </label>
-              <select
-                id="receivedFrom"
-                className="ev-inp"
-                value={recordsFrom}
-                onChange={(e) => setRecordsFrom(e.target.value as RecordsFrom | "")}
-              >
-                <option value="">Choose...</option>
-                {RECORDS_FROM.map((party) => (
-                  <option key={party} value={party}>
-                    {RECORDS_FROM_LABELS[party]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="border-t border-gray-100 pt-4">
-            <fieldset className="grid gap-3 sm:grid-cols-2">
-              <legend className={cn(SECTION_HEADING, "mb-3")}>For the billing sheet</legend>
-              <BillingFields
-                value={billing}
-                onChange={(patch) => setBilling((prev) => ({ ...prev, ...patch }))}
-                doctors={doctors}
-                idPrefix="received"
-              />
-            </fieldset>
-          </div>
+          <RecordFields
+            form={form}
+            patientId={typedId ?? foundId}
+            onPatientId={setTypedId}
+            idTooLong={idTooLong}
+            doctors={doctors}
+            idPrefix="received"
+          />
         </div>
 
         {question.asking ? <UploadedBeforeQuestion items={question.seenBefore} /> : null}

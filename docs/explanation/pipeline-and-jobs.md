@@ -130,6 +130,12 @@ page-text store and needs no model:
 - **Segment workers only.** `ocr` is not a base queue a worker is started with. Every segment worker
   adds it after its lanes (no user lanes: nobody waits on it), and it is not handed to the
   fairness rule below, which counts reviewer lanes only.
+- **It stops when the record's file changes.** Edit upload (D6f in the HTTP API reference) can put a
+  record's PDF together again under a new name while it is being read. Each page is stored only
+  while the record's file is still the one read (`page_text._still_reads`, which holds the record's
+  row shared until the page is stored, so the edit's move of the pages already read and a page
+  stored meanwhile come one after the other); the pass stops at the first page it may not store,
+  and the edit queues a reading of the new file.
 - **It steps aside for a reviewer's job.** Every 20 pages (`tasks._LANE_CHECK_PAGES`) the reading
   asks whether a job waits on a lane its worker serves (`fairness.lane_job_waiting`, one queue
   length per lane). When one does, it stops, queues the rest of itself at the FRONT of the `ocr`

@@ -35,7 +35,9 @@ def _doc(pages: int = 3) -> str:
             id=str(uuid.uuid4()),
             user_id=user.id,
             original_filename="synthetic.pdf",
-            stored_path="/nonexistent/synthetic.pdf",
+            # The path every test here reads: a reading pass stores a page only while the record's
+            # file is the one it reads (page_text._still_reads; tests/test_upload_edit.py).
+            stored_path="/x.pdf",
             sha256="0" * 64,
             page_count=pages,
         )

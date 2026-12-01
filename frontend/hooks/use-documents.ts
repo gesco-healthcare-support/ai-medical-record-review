@@ -110,3 +110,34 @@ export function useSaveBillingSheet(id: string) {
     onSuccess: (sheet) => queryClient.setQueryData(billingKey(id), sheet),
   });
 }
+
+/** What was given when the record was uploaded, for Edit upload (`id` null reads nothing). Read
+ *  once per opening and never again while the form is open - a read in the background would
+ *  refill a form someone is typing in - and kept for no time once it closes (`gcTime: 0`), so the
+ *  form always opens on what the record holds now. */
+export function useUploadEdit(id: string | null) {
+  return useQuery({
+    queryKey: ["upload", id ?? ""],
+    queryFn: () => api.getUploadEdit(id as string),
+    enabled: id !== null,
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** Save Edit upload. Everything shown from the record is read again: the lists (the deadline and
+ *  colour follow the type of visit and the dates), the record itself and its billing sheet. */
+export function useSaveUploadEdit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { id: string; edit: api.UploadEditSave }) =>
+      api.saveUploadEdit(vars.id, vars.edit),
+    onSuccess: (_saved, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: DOCS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["document", id] });
+      void queryClient.invalidateQueries({ queryKey: billingKey(id) });
+    },
+  });
+}
