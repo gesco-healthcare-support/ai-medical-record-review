@@ -171,9 +171,10 @@ def _audit_details(doc_id: str) -> list[str | None]:
     with get_sessionmaker()() as session:
         return list(
             session.scalars(
-                select(AuditLog.detail).where(
-                    AuditLog.document_id == doc_id, AuditLog.action == "patient_id.edit"
-                )
+                select(AuditLog.detail)
+                .where(AuditLog.document_id == doc_id, AuditLog.action == "patient_id.edit")
+                # In the order written: two rows can carry the same instant.
+                .order_by(AuditLog.id)
             ).all()
         )
 

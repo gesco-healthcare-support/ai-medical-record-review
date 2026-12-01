@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.errors import OcrUnavailableError
-from app.models import PageText
+from app.models import Document, PageText
 from app.services.ocr import extract_pages_with_report
 from app.services.pools import drain_pool
 
@@ -80,8 +80,24 @@ def _extract(pdf_path, page: int) -> tuple[str, bool]:
     return (text or ""), page not in report["errored"]
 
 
-def _store(session, document_id: str, page: int, text: str, ok: bool = True) -> None:
-    """Insert one page, tolerating a concurrent writer.
+def _still_reads(session, document_id: str, pdf_path) -> bool:
+    """Whether the record's file is still ``pdf_path``, holding the record's row (FOR SHARE) until
+    the caller's transaction ends.
+
+    An upload's files can be changed after it was made (``services/upload_edit.py``): its PDF is
+    rebuilt under a new path and the pages already read move to their new numbers, under the
+    record's row lock. A reading that began before that reads the OLD file, and its page 12 may be
+    page 30 now. The shared lock orders the two: a page stored first is moved with the others; a
+    page read after the change is not stored at all. A record deleted meanwhile reads False too."""
+    current = session.scalar(
+        select(Document.stored_path).where(Document.id == document_id).with_for_update(read=True)
+    )
+    return current is not None and current == str(pdf_path)
+
+
+def _store(session, document_id: str, page: int, text: str, ok: bool = True, pdf_path=None) -> bool:
+    """Insert one page, tolerating a concurrent writer. False when nothing could be stored because
+    the record's file is no longer ``pdf_path`` (``_still_reads``; checked only when given).
 
     The unique constraint on (document_id, page) is the real guard: two workers can populate the same
     document at once (a re-segment while a dedup is finishing), and losing that race is harmless -
@@ -91,6 +107,9 @@ def _store(session, document_id: str, page: int, text: str, ok: bool = True) -> 
     successful read - which is exactly what a retry of a timed-out page looks like. Discarding that
     would make the failure permanent, so a success replaces an unsuccessful row.
     """
+    if pdf_path is not None and not _still_reads(session, document_id, pdf_path):
+        session.rollback()
+        return False
     session.add(
         PageText(
             document_id=document_id,
@@ -103,17 +122,21 @@ def _store(session, document_id: str, page: int, text: str, ok: bool = True) -> 
     )
     try:
         session.commit()
-        return
+        return True
     except IntegrityError:
         session.rollback()
     if not ok:
-        return  # a failure never overwrites whatever is already stored
+        return True  # a failure never overwrites whatever is already stored
+    if pdf_path is not None and not _still_reads(session, document_id, pdf_path):
+        session.rollback()
+        return False
     existing = session.scalar(
         select(PageText).where(PageText.document_id == document_id, PageText.page == page)
     )
     if existing is not None and not existing.extract_ok:
         existing.text, existing.extract_ok, existing.char_count = text, True, len(text)
-        session.commit()
+    session.commit()
+    return True
 
 
 def get_page_text(session, document_id: str, page: int, pdf_path=None) -> str:
@@ -233,36 +256,55 @@ def populate_document(
     # so the threads must not touch it. This is the same rule the summarize pool follows.
     stored = done = 0
     total = len(missing)
-    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
-        futures = [
-            pool.submit(_read_unless_stored, document_id, pdf_path, page) for page in missing
-        ]
-        try:
-            for future in drain_pool(futures, get_settings().pool_timeout(int(total_pages))):
-                page, text, ok = future.result()
-                if text is not None:  # None: another pass stored this page while this one ran
-                    _store(session, document_id, page, text, ok)
-                    stored += 1
-                done += 1
-                if progress is not None:
-                    # Raises JobCancelled on a stop, and is itself rate-limited by the caller.
-                    progress("reading", done, total)
-        except BaseException:
-            # WITHOUT THIS THE STOP DOES NOT STOP. Every page is submitted up front, and leaving the
-            # `with` block calls shutdown(wait=True) - cancel_futures defaults to False - so the
-            # exception is raised promptly and then blocks until the ENTIRE remaining pass has OCR'd
-            # anyway. Measured on 200 pages at 0.25s each over 4 workers: a full pass took 12.6s, and
-            # a stop after 2 pages also returned in 12.6s having stored 2. Scaled to a real record
-            # that is the whole ~700s pass, which is exactly what making this interruptible was for.
-            #
-            # Cancelling drops only the QUEUED pages. The few already running on the workers still
-            # finish, which is right - their work is real and the pass is idempotent, so a later run
-            # picks up whatever was not reached.
-            for pending in futures:
-                pending.cancel()
-            raise
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+            futures = [
+                pool.submit(_read_unless_stored, document_id, pdf_path, page) for page in missing
+            ]
+            try:
+                for future in drain_pool(futures, get_settings().pool_timeout(int(total_pages))):
+                    page, text, ok = future.result()
+                    # None: another pass stored this page while this one ran.
+                    if text is not None:
+                        if not _store(session, document_id, page, text, ok, pdf_path=pdf_path):
+                            raise _FileReplaced
+                        stored += 1
+                    done += 1
+                    if progress is not None:
+                        # Raises JobCancelled on a stop, and is itself rate-limited by the caller.
+                        progress("reading", done, total)
+            except BaseException:
+                # WITHOUT THIS THE STOP DOES NOT STOP. Every page is submitted up front, and leaving
+                # the `with` block calls shutdown(wait=True) - cancel_futures defaults to False - so
+                # the exception is raised promptly and then blocks until the ENTIRE remaining pass
+                # has OCR'd anyway. Measured on 200 pages at 0.25s each over 4 workers: a full pass
+                # took 12.6s, and a stop after 2 pages also returned in 12.6s having stored 2.
+                # Scaled to a real record that is the whole ~700s pass, which is exactly what making
+                # this interruptible was for.
+                #
+                # Cancelling drops only the QUEUED pages. The few already running on the workers
+                # still finish, which is right - their work is real and the pass is idempotent, so a
+                # later run picks up whatever was not reached.
+                for pending in futures:
+                    pending.cancel()
+                raise
+    except _FileReplaced:
+        # The record's files were changed (services/upload_edit.py) while this pass read the old
+        # file: what it reads now is not the record's. The reading queued with the change reads
+        # the new file.
+        logger.info(
+            "document %s: its file changed while its pages were read; this pass stopped after "
+            "%d page(s)",
+            document_id,
+            stored,
+        )
+        return stored
     logger.info("stored OCR text for %d page(s) of document %s", stored, document_id)
     return stored
+
+
+class _FileReplaced(Exception):
+    """Raised out of a reading pass when the record's file is no longer the one it reads."""
 
 
 def _reading_order(pages: list[int]) -> list[int]:

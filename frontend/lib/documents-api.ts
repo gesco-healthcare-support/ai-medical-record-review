@@ -129,6 +129,83 @@ export function combineReceivedFiles(upload: ReceivedFilesUpload) {
   >("/documents/combine", { method: "POST", body: form });
 }
 
+/** One of the files a record was put together from, as Edit upload lists it: its index (`part`,
+ *  sent back to keep it), its kind, its pages in the record and its fingerprint ("" for a record
+ *  made before fingerprints were kept). */
+export type UploadedFile = {
+  part: number;
+  kind: ReceivedKind;
+  start: number;
+  end: number;
+  pages: number;
+  sha256: string;
+};
+
+/** What was given when the record was uploaded (GET /api/documents/{id}/upload), as Edit upload
+ *  fills its form: the fields as the upload form holds them, the record's files in their order,
+ *  `files_version` (sent back with a change of files), whether the files can still change
+ *  (`files_locked`: not once identification has started) and the doctors to offer. */
+export type UploadEdit = BillingDraft & {
+  last_name: string;
+  first_name: string;
+  patient_id: string;
+  date_received: string;
+  records_from: RecordsFrom | "";
+  files: UploadedFile[];
+  files_version: string;
+  files_locked: boolean;
+  doctors: string[];
+};
+
+export function getUploadEdit(id: string) {
+  return apiFetch<UploadEdit>(`/documents/${encodeURIComponent(id)}/upload`);
+}
+
+/** GET /api/documents/{id}/upload/files/{part}/preview - a small PNG of the first page of one of
+ *  the files the record was put together from. */
+export function uploadedFilePreviewUrl(id: string, part: number) {
+  return `/api/documents/${encodeURIComponent(id)}/upload/files/${part}/preview`;
+}
+
+/** A file of the edited record in its new place: one it was put together from (`part`), or one
+ *  added now (`token`, staged like an upload's). */
+export type EditedFile =
+  | { part: number; kind: ReceivedKind }
+  | { token: string; kind: ReceivedKind };
+
+/** The form's fields and files, saved by `saveUploadEdit`. */
+export type UploadEditSave = Omit<ReceivedFilesUpload, "files" | "owner"> & {
+  files: EditedFile[];
+  filesVersion: string;
+};
+
+/** PUT /api/documents/{id}/upload - change what was given at upload. The fields change at once;
+ *  a change of files puts the record's PDF together again (refused once identification has
+ *  started). Answers as GET, plus the record's pages and whether its PDF was rebuilt. */
+export function saveUploadEdit(id: string, edit: UploadEditSave) {
+  const visit = edit.billing.visit_type;
+  return apiFetch<
+    UploadEdit & { page_count: number; rebuilt: boolean; in_team_queue: boolean } & PatientFields
+  >(`/documents/${encodeURIComponent(id)}/upload`, {
+    method: "PUT",
+    body: JSON.stringify({
+      last_name: edit.lastName.trim(),
+      first_name: edit.firstName.trim(),
+      patient_id: edit.patientId,
+      date_received: edit.dateReceived,
+      records_from: edit.recordsFrom,
+      ...edit.billing,
+      // A visit with no appointment (a supplemental report, late meds) has no date.
+      appointment_date: takesAppointment(visit) ? edit.billing.appointment_date : "",
+      claim_numbers: edit.billing.claim_numbers.trim(),
+      location: edit.billing.location.trim(),
+      declared_pages: edit.billing.declared_pages.trim(),
+      files: edit.files,
+      files_version: edit.filesVersion,
+    }),
+  });
+}
+
 /** GET /api/documents/{id}/raw - the record's PDF as uploaded (for a record put together from
  *  several files, the joined file), saved under the record's own file name. Handed to the browser's
  *  download manager as an ordinary link, which streams it to disk (see lib/download.ts, #389). */

@@ -9,7 +9,7 @@ check that the pieces work together. There is deliberately no `webServer` in
 | --- | --- |
 | `support.ts` | Helpers: `uniqueEmail()` (a fresh address on the reserved `example.com` domain), `PASSWORD` (a synthetic password that meets the rules), `userMenuTrigger()`, `registerAndLogin()` |
 | `auth.spec.ts` | Register, sign out, and sign back in |
-| `documents.spec.ts` | Upload the sample PDF with "Upload records" (the patient, dates and billing fields typed in the form), find it in the team queue under the office's file name, open it (the identify start panel and the typed patient ID show), then delete it from the queue |
+| `documents.spec.ts` | Upload the sample PDF with "Upload records" (the patient, dates and billing fields typed in the form), find it in the team queue under the office's file name, open it (the identify start panel and the typed patient ID show), then delete it from the queue; and fix an upload with Edit upload - the form filled in as typed, a regular visit turned into Late Meds (its appointment date gone) and the name corrected, the same record renamed and its row light blue |
 | `navigation.spec.ts` | A non-admin has no Admin menu item; both bundle pages are reachable |
 | `fixtures/sample.pdf` | A synthetic PDF with no patient data, committed through an exception in `frontend/.gitignore` |
 

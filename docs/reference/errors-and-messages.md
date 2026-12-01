@@ -52,29 +52,34 @@ Route numbers (D1 to D27, A1 to A10) are those of the [HTTP API reference](http-
 | 400 | `file is not a readable PDF` | D1 |
 | 400 | `no PDFs uploaded` | D2, D2a, D2b |
 | 400 | `no readable PDFs uploaded` | D2 |
-| 400 | `Choose what each file is.` | D2a |
-| 400 | `Enter the patient's last and first name.` | D2a |
-| 400 | `Enter the patient ID.` | D2a |
-| 400 | `Enter the date the records were received.` | D2a |
+| 400 | `Choose what each file is.` | D2a, D6f |
+| 400 | `Enter the patient's last and first name.` | D2a, D6f |
+| 400 | `A record needs at least one file.` | D6f |
+| 400 | `Enter the patient ID.` | D2a, D6f |
+| 400 | `Enter the date the records were received.` | D2a, D6f |
 | 409 | `<name> has just taken this record from the team queue. Refresh the page.` | D15, a reviewer pressing Identify on a record in the team queue at the moment another took it |
-| 400 | `Enter the appointment date.` | D2a (not for `SUPP` or `LATE`), D6d (a date that is not one) |
-| 400 | `Choose who sent the records.` | D2a, D6d |
-| 400 | `Choose the type of visit.` | D2a, D6d |
-| 400 | `Choose whether an interpreter is needed.` | D2a, D6d |
-| 400 | `Choose the doctor from the list.` | D2a, D6d |
-| 400 | `The claim numbers are at most 255 characters.` | D2a, D6d |
-| 400 | `The location is at most 255 characters.` | D2a, D6d |
-| 400 | `Enter the previous office visit as a date.` | D2a, D6d |
-| 400 | `Enter the pages the declaration states as a whole number.` | D2a, D6d |
+| 400 | `Enter the appointment date.` | D2a and D6f (not for `SUPP` or `LATE`), D6d (a date that is not one) |
+| 400 | `Choose who sent the records.` | D2a, D6d, D6f |
+| 400 | `Choose the type of visit.` | D2a, D6d, D6f |
+| 400 | `Choose whether an interpreter is needed.` | D2a, D6d, D6f |
+| 400 | `Choose the doctor from the list.` | D2a, D6d, D6f |
+| 400 | `The claim numbers are at most 255 characters.` | D2a, D6d, D6f |
+| 400 | `The location is at most 255 characters.` | D2a, D6d, D6f |
+| 400 | `Enter the previous office visit as a date.` | D2a, D6d, D6f |
+| 400 | `Enter the pages the declaration states as a whole number.` | D2a, D6d, D6f |
 | 400 | `The reason for the discrepancy is at most 255 characters.` | D6d |
 | 400 | `Enter the office count as a whole number.` | D6d |
 | 400 | `Enter the deposition pages as whole numbers, separated by commas when there are several.` | D6d (a count that is not a whole number, or more than 255 characters in all) |
 | 400 | `File <n> is not a readable PDF. Nothing was uploaded.` | D2a |
-| 400 | `File <n> is no longer on the server. Add it again.` | D2a |
+| 400 | `File <n> is not a readable PDF. Nothing was changed.` | D6f (a file added) |
+| 409 | `Only a record made with Upload records can be edited this way.` | D6e, D6f, D6g |
+| 409 | `This record's files were changed a moment ago. Close this and open Edit upload again.` | D6f (the record's files changed since the form was opened) |
+| 409 | `The files can no longer be changed: identification has started on this record. Everything else can.` | D6f |
+| 400 | `File <n> is no longer on the server. Add it again.` | D2a, D6f |
 | 400 | `This file is not a readable PDF or image.` | D2b |
 | 400 | `This PDF needs a password to open. Save it without the password and add it again.` | D2b |
-| 400 | `File <n> is the same file as file <m>. Remove one of them.` | D2a |
-| 400 | `A patient ID is at most 32 letters and digits.` | D1, D2, D2a, D6b |
+| 400 | `File <n> is the same file as file <m>. Remove one of them.` | D2a, D6f |
+| 400 | `A patient ID is at most 32 letters and digits.` | D1, D2, D2a, D6b, D6f |
 | 400 | `primary_idx is not in this cluster` | D12 (`keep_one`) |
 | 400 | `idx is not in this cluster` | D12 (`keep_another`, `remove_member`) |
 | 400 | `keep one copy first, then keep another` | D12 (`keep_another`) |
