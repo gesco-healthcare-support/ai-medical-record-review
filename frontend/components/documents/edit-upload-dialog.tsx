@@ -157,50 +157,54 @@ function EditUploadForm({
     }
   }
 
+  // Its own window, so that every way of closing it - Cancel, Escape, a click beside it - drops the
+  // files added and not saved, as the upload form does.
   return (
-    <DialogContent className={cn(DIALOG_FRAME, "sm:max-w-3xl")} {...drop.handlers}>
-      <DialogHeader className="shrink-0">
-        <DialogTitle>Edit upload</DialogTitle>
-        <DialogDescription>
-          Change what was given when the record was uploaded. Changed fields are saved at once.
-          {locked
-            ? null
-            : " Files can be moved, added or removed, and their kind changed: the record is then " +
-              "put together again from its own pages, without reading them again."}
-        </DialogDescription>
-      </DialogHeader>
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent className={cn(DIALOG_FRAME, "sm:max-w-3xl")} {...drop.handlers}>
+        <DialogHeader className="shrink-0">
+          <DialogTitle>Edit upload</DialogTitle>
+          <DialogDescription>
+            Change what was given when the record was uploaded. Changed fields are saved at once.
+            {locked
+              ? null
+              : " Files can be moved, added or removed, and their kind changed: the record is " +
+                "then put together again from its own pages, without reading them again."}
+          </DialogDescription>
+        </DialogHeader>
 
-      <div className={DIALOG_BODY}>
-        <FilesSection
-          files={files}
-          sameAs={sameAs}
-          toCheck={toCheck}
-          dragging={drop.dragging}
-          onAdd={(list) => addAcceptedFiles(files, list)}
-          locked={locked}
-        />
-        <RecordFields
-          form={form}
-          patientId={typedId}
-          onPatientId={setTypedId}
-          idTooLong={idTooLong}
-          doctors={upload.doctors}
-          idPrefix="edit"
-        />
-      </div>
+        <div className={DIALOG_BODY}>
+          <FilesSection
+            files={files}
+            sameAs={sameAs}
+            toCheck={toCheck}
+            dragging={drop.dragging}
+            onAdd={(list) => addAcceptedFiles(files, list)}
+            locked={locked}
+          />
+          <RecordFields
+            form={form}
+            patientId={typedId}
+            onPatientId={setTypedId}
+            idTooLong={idTooLong}
+            doctors={upload.doctors}
+            idPrefix="edit"
+          />
+        </div>
 
-      {question.asking ? <UploadedBeforeQuestion items={question.seenBefore} /> : null}
-      <UploadFooter
-        asking={question.asking}
-        pending={save.isPending}
-        ready={ready}
-        label={saveLabel(save.isPending, question.asking)}
-        onBack={question.dismiss}
-        onCancel={() => close()}
-        onSend={send}
-      />
-      {drop.dragging ? <DropCover /> : null}
-    </DialogContent>
+        {question.asking ? <UploadedBeforeQuestion items={question.seenBefore} /> : null}
+        <UploadFooter
+          asking={question.asking}
+          pending={save.isPending}
+          ready={ready}
+          label={saveLabel(save.isPending, question.asking)}
+          onBack={question.dismiss}
+          onCancel={() => close()}
+          onSend={send}
+        />
+        {drop.dragging ? <DropCover /> : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -223,27 +227,28 @@ export function EditUploadDialog({
 }: Readonly<{ doc: DocumentListItem | null; onClose: () => void }>) {
   const query = useUploadEdit(doc?.id ?? null);
   const upload = query.data;
+  if (doc && upload) {
+    return (
+      <EditUploadForm
+        key={`${doc.id}:${upload.files_version}:${query.dataUpdatedAt}`}
+        documentId={doc.id}
+        upload={upload}
+        onClose={onClose}
+      />
+    );
+  }
   return (
     <Dialog open={doc !== null} onOpenChange={(open) => !open && onClose()}>
-      {doc && upload ? (
-        <EditUploadForm
-          key={`${doc.id}:${upload.files_version}:${query.dataUpdatedAt}`}
-          documentId={doc.id}
-          upload={upload}
-          onClose={onClose}
-        />
-      ) : (
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit upload</DialogTitle>
-            <DialogDescription>
-              {query.isError
-                ? humanizeError(query.error, { fallback: "Could not open this record's upload." })
-                : "Opening the record's upload..."}
-            </DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      )}
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Edit upload</DialogTitle>
+          <DialogDescription>
+            {query.isError
+              ? humanizeError(query.error, { fallback: "Could not open this record's upload." })
+              : "Opening the record's upload..."}
+          </DialogDescription>
+        </DialogHeader>
+      </DialogContent>
     </Dialog>
   );
 }

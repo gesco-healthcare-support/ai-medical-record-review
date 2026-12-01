@@ -142,7 +142,7 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
     ).toBeInTheDocument();
   });
 
-  it("turns a record entered as a regular visit into Late Meds, its files as they were", async () => {
+  it("turns a record entered as a regular visit into Late Meds, files as they were", async () => {
     // The case that started it: late meds entered with an old appointment date, listed yellow.
     const user = userEvent.setup();
     const onClose = open();
@@ -194,7 +194,7 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
     );
   });
 
-  it("adds a forgotten file, read and confirmed like an upload's, and removes a wrong one", async () => {
+  it("adds a forgotten file, read and confirmed like an upload's, removes another", async () => {
     const user = userEvent.setup();
     open();
 
@@ -253,7 +253,7 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
     expect(sent().edit.files).toEqual([{ part: 1, kind: "records" }]);
   });
 
-  it("once identification has started, shows the files but lets only the fields change", async () => {
+  it("once identification has started, shows the files, lets only the fields change", async () => {
     const user = userEvent.setup();
     uploadState.data = { ...structuredClone(UPLOAD), files_locked: true };
     open();
@@ -277,10 +277,8 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
       screen.getByRole("button", { name: "Show the first page of Pages 2-4 of the record" }),
     );
 
-    expect(screen.getByRole("img", { name: "First page of Pages 2-4 of the record" })).toHaveAttribute(
-      "src",
-      "/api/documents/d1/upload/files/1/preview",
-    );
+    const page = screen.getByRole("img", { name: "First page of Pages 2-4 of the record" });
+    expect(page).toHaveAttribute("src", "/api/documents/d1/upload/files/1/preview");
   });
 
   it("cannot be saved without a required field", () => {
@@ -300,6 +298,21 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
     await waitFor(() => expect(screen.queryByText("Reading...")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(save.mutateAsync).not.toHaveBeenCalled();
+    expect(unstage).toHaveBeenCalledWith("tok-extra.pdf");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Escape, like Cancel, saves nothing and drops the files added from the server", async () => {
+    const user = userEvent.setup();
+    const onClose = open();
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [new File([new Uint8Array([1])], "extra.pdf")] },
+    });
+    await waitFor(() => expect(screen.queryByText("Reading...")).toBeNull());
+
+    await user.keyboard("{Escape}");
 
     expect(save.mutateAsync).not.toHaveBeenCalled();
     expect(unstage).toHaveBeenCalledWith("tok-extra.pdf");
