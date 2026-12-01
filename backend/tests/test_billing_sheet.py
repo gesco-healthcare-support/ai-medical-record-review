@@ -481,6 +481,11 @@ def test_a_record_a_reader_must_repair_is_written_whole_with_the_sheet_on_top(tm
 # --- POST /api/documents/combine: the billing fields ----------------------------------------------
 
 
+_DEPO_DETAIL = (
+    "Enter the deposition pages as whole numbers, separated by commas when there are several."
+)
+_REASON_DETAIL = "The reason for the discrepancy is at most 255 characters."
+
 _BILLING = {
     "visit_type": "AME",
     "doctor": DOCTORS[1],
@@ -541,6 +546,26 @@ async def test_the_optional_billing_fields_may_be_left_blank(client):
     assert document.previous_visit is None
     assert document.declared_pages is None
     assert document.interpreter is False
+    assert (document.office_count, document.depo_pages) == (None, None)
+    assert document.discrepancy_reason is None
+
+
+async def test_the_counts_and_the_reason_typed_at_upload_are_on_the_sheet(client):
+    """DEMONSTRATES the uploader's ask (2026-12-01): the office count, the deposition pages and
+    the reason the counts differ, typed at upload, are what the billing sheet holds - nothing
+    to type on the sheet afterwards."""
+    doc_id = await _record(
+        client, office_count="4", depo_pages="120,85", discrepancy_reason="Email left out"
+    )
+
+    got = (await client.get(f"/api/documents/{doc_id}/billing")).json()
+
+    document = _document(doc_id)
+    assert (document.office_count, document.depo_pages) == (4, "120, 85")
+    assert document.discrepancy_reason == "Email left out"
+    assert (got["office_count"], got["depo_pages"]) == (4, "120, 85")
+    assert got["discrepancy_reason"] == "Email left out"
+    assert got["counted"]["office"] == 5
 
 
 @pytest.mark.parametrize(
@@ -556,6 +581,9 @@ async def test_the_optional_billing_fields_may_be_left_blank(client):
         ({"declared_pages": "-3"}, "Enter the pages the declaration states as a whole number."),
         ({"claim_numbers": "A" * 256}, "The claim numbers are at most 255 characters."),
         ({"location": "A" * 256}, "The location is at most 255 characters."),
+        ({"office_count": "four"}, "Enter the office count as a whole number."),
+        ({"depo_pages": "120; 85"}, _DEPO_DETAIL),
+        ({"discrepancy_reason": "A" * 256}, _REASON_DETAIL),
     ],
 )
 async def test_a_billing_field_the_sheet_cannot_hold_is_refused(client, overrides, detail):
@@ -764,6 +792,43 @@ async def test_the_sheet_is_edited_and_the_change_audited_by_name(client):
     ]
 
 
+async def test_saving_the_sheet_again_audits_no_change(client):
+    """GUARD: "no interpreter" and a count of 0 are answers, not blanks - saving the sheet again
+    as it stands names no field (it named the interpreter on every save before)."""
+    doc_id = await _record(client, interpreter="no", office_count="0")
+    sheet = (await client.get(f"/api/documents/{doc_id}/billing")).json()
+    payload = {
+        key: str(sheet[key])
+        for key in (
+            "visit_type",
+            "appointment_date",
+            "doctor",
+            "interpreter",
+            "claim_numbers",
+            "location",
+            "previous_visit",
+            "declared_pages",
+            "discrepancy_reason",
+            "records_from",
+            "office_count",
+            "depo_pages",
+        )
+    }
+
+    resp = await client.put(f"/api/documents/{doc_id}/billing", json=payload)
+
+    assert resp.status_code == 200, resp.text
+    document = _document(doc_id)
+    assert (document.interpreter, document.office_count) == (False, 0)
+    with get_sessionmaker()() as session:
+        details = session.scalars(
+            select(AuditLog.detail).where(
+                AuditLog.document_id == doc_id, AuditLog.action == "billing.edit"
+            )
+        ).all()
+    assert details == ["changed="]
+
+
 @pytest.mark.parametrize("visit", ["SUPP", "LATE"])
 async def test_a_visit_with_no_appointment_on_the_sheet_drops_the_date(client, visit):
     doc_id = await _record(client)
@@ -790,11 +855,6 @@ async def test_a_doctor_stored_before_the_list_changed_is_kept(client):
     assert kept.status_code == 200, kept.text
     assert other.status_code == 400
     assert other.json()["detail"] == "Choose the doctor from the list."
-
-
-_DEPO_DETAIL = (
-    "Enter the deposition pages as whole numbers, separated by commas when there are several."
-)
 
 
 @pytest.mark.parametrize(

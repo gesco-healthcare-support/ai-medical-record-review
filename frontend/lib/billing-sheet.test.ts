@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type BillingSheet,
   billingReady,
+  countsDiffer,
   depoPending,
   EMPTY_BILLING,
   editValid,
@@ -90,6 +91,36 @@ describe("billingReady", () => {
     expect(billingReady({ ...READY, declared_pages: "6", claim_numbers: "x".repeat(255) })).toBe(
       true,
     );
+  });
+
+  it("takes the counts and the reason typed at upload, checked as on the sheet", () => {
+    // The uploader's ask (2026-12-01): nothing left to type on the sheet after the upload.
+    expect(billingReady({ ...READY, office_count: "40", depo_pages: "120, 85" })).toBe(true);
+    expect(billingReady({ ...READY, office_count: "forty" })).toBe(false);
+    expect(billingReady({ ...READY, depo_pages: "120 85" })).toBe(false);
+    expect(billingReady({ ...READY, discrepancy_reason: "x".repeat(256) })).toBe(false);
+    expect(billingReady({ ...READY, discrepancy_reason: "x".repeat(255) })).toBe(true);
+  });
+});
+
+describe("countsDiffer", () => {
+  const draft = (declared_pages: string, office_count = "") => ({ declared_pages, office_count });
+
+  it("names the two counts when the declaration's and the office's differ", () => {
+    expect(countsDiffer(draft("40"), 42)).toEqual({ declared: 40, office: 42 });
+    expect(countsDiffer(draft("40", "39"), 42)).toEqual({ declared: 40, office: 39 });
+  });
+
+  it("compares the typed office count before the worked-out one", () => {
+    expect(countsDiffer(draft("40", "40"), 42)).toBeNull();
+    expect(countsDiffer(draft("040"), 40)).toBeNull();
+  });
+
+  it("says nothing while a count is missing, not known or not a number", () => {
+    expect(countsDiffer(draft(""), 42)).toBeNull();
+    expect(countsDiffer(draft("40"), null)).toBeNull();
+    expect(countsDiffer(draft("forty"), 42)).toBeNull();
+    expect(countsDiffer(draft("40", "many"), 42)).toBeNull();
   });
 });
 

@@ -70,7 +70,11 @@ printed on one) counts four in both. Measured on the live box (2026-11-19) again
 deposition rows of 740 finished records: the count matched exactly on 732 and was off by more than
 5 pages on 6. The sheet never waits for the reading: the office count is the pages received,
 known at once, and the deposition pages print blank until every counted page has been read
-(a count typed on the sheet prints instead). Reading the PDF's own text to count sooner was
+(a count typed on the sheet prints instead). The uploader may type both counts and the reason
+they differ in the upload form itself (2026-12-01: on the live box they typed them on the sheet
+after 72 of 79 uploads - the office count on 70, the deposition pages on 44, a reason on 43); the
+form shows the office count of the files as they are read, and asks the reason when the
+declaration's count differs. Reading the PDF's own text to count sooner was
 measured and dropped (2026-11-24, 784 records): only 3 of 28 records put together from received
 files carry such text on every page, and where it exists it missed about a quarter of the pages
 of testimony our reading finds.

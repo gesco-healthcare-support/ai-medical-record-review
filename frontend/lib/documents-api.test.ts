@@ -19,6 +19,7 @@ import {
   listTeamQueue,
   rawPdfUrl,
   saveBillingSheet,
+  saveUploadEdit,
   stageReceivedFile,
   unstageReceivedFile,
   startIdentification,
@@ -137,6 +138,9 @@ describe("uploading", () => {
       "location",
       "previous_visit",
       "declared_pages",
+      "office_count",
+      "depo_pages",
+      "discrepancy_reason",
     ]) {
       expect(body.has(name)).toBe(false);
     }
@@ -159,6 +163,43 @@ describe("uploading", () => {
     expect(body.get("location")).toBe("Main office");
     expect(body.get("previous_visit")).toBe("2026-06-14");
     expect(body.get("declared_pages")).toBe("40");
+  });
+
+  it("sends the office count, the deposition pages and the reason when typed", async () => {
+    // The uploader's ask (2026-12-01): typed once, at upload.
+    await combineReceivedFiles({
+      ...UPLOAD,
+      billing: {
+        ...BILLING,
+        office_count: " 41 ",
+        depo_pages: " 120, 85 ",
+        discrepancy_reason: " One page short ",
+      },
+    });
+
+    const body = lastCall().init.body as FormData;
+    expect(body.get("office_count")).toBe("41");
+    expect(body.get("depo_pages")).toBe("120, 85");
+    expect(body.get("discrepancy_reason")).toBe("One page short");
+  });
+
+  it("saves an edited upload with its counts and reason trimmed", async () => {
+    await saveUploadEdit("d 1", {
+      ...UPLOAD,
+      billing: { ...BILLING, office_count: " 41 ", depo_pages: " 7 ", discrepancy_reason: " x " },
+      files: [{ part: 0, kind: "records" }],
+      filesVersion: "v1",
+    });
+
+    const { url, init } = lastCall();
+    expect(url).toContain("/documents/d%201/upload");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      office_count: "41",
+      depo_pages: "7",
+      discrepancy_reason: "x",
+      files_version: "v1",
+    });
   });
 
   it("sends no appointment date for a supplemental report", async () => {

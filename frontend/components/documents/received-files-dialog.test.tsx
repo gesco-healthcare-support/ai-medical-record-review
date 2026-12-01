@@ -344,6 +344,9 @@ describe("ReceivedFilesDialog sending", () => {
         location: "",
         previous_visit: "",
         declared_pages: "",
+        office_count: "",
+        depo_pages: "",
+        discrepancy_reason: "",
       },
       files: [
         { token: "tok-scan.pdf", kind: "advocacy_letter" },
@@ -565,6 +568,108 @@ describe("ReceivedFilesDialog sending", () => {
     addFiles([pdf("letter.pdf"), pdf("records.pdf")]);
     await allRead(2);
     expect(screen.getByRole("button", { name: "Combining..." })).toBeDisabled();
+  });
+});
+
+describe("ReceivedFilesDialog the billing sheet's counts (the uploader's ask, 2026-12-01)", () => {
+  // They typed the office count, the deposition pages and the reason on the sheet after nearly
+  // every upload: the form asks them now, so nothing is typed twice.
+  const office = () => screen.getByLabelText("Office count");
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("works out the office count from the files, the email and the envelope left out", async () => {
+    readings = {
+      "letter.pdf": { kind: "advocacy_letter", pages: 2 },
+      "records.pdf": { kind: "records", pages: 10 },
+      "email.pdf": { kind: "email", pages: 3 },
+    };
+    const slow = deferredStage();
+    render(<ReceivedFilesDialog open onOpenChange={vi.fn()} />);
+    addFiles([pdf("slow.pdf")]);
+    expect(office()).toHaveAccessibleDescription(
+      "Worked out once the files are read. Type a number to give it yourself.",
+    );
+    await act(async () => slow.answer({ token: "slow", pages: 5, kind: "envelope" }));
+
+    addFiles([pdf("letter.pdf"), pdf("records.pdf"), pdf("email.pdf")]);
+    await allRead(4);
+
+    expect(office()).toHaveValue("");
+    expect(office()).toHaveAccessibleDescription(
+      "Worked out: 12. Type a number only to change it.",
+    );
+    expect(screen.getByLabelText("Deposition pages")).toHaveAccessibleDescription(
+      "Left blank, counted from the record once its pages are read. Several depositions: one " +
+        "count each, separated by commas (120, 85).",
+    );
+  });
+
+  it("asks why when the declaration's count differs, and sends the counts and the reason", async () => {
+    const user = userEvent.setup();
+    combine.mutateAsync.mockResolvedValue({ id: "d1", page_count: 4, patient_records: 0 });
+    readings = { "scan.pdf": { kind: "advocacy_letter" } };
+    render(<ReceivedFilesDialog open onOpenChange={vi.fn()} />);
+    addFiles([pdf("records.pdf"), pdf("scan.pdf")]);
+    await allRead(2);
+    await fillPatient(user);
+    await confirmAll(user);
+    expect(screen.queryByLabelText("Reason for discrepancy")).toBeNull();
+
+    set("Pages on the declaration", "5");
+    expect(
+      screen.getByText("The declaration states 5 pages; the office count is 4. Say why in the reason."),
+    ).toBeInTheDocument();
+    set("Reason for discrepancy", "One page short");
+    set("Deposition pages", "120, 85");
+    await user.click(screen.getByRole("button", { name: "Combine & upload" }));
+
+    await waitFor(() => expect(combine.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(combine.mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        billing: expect.objectContaining({
+          declared_pages: "5",
+          office_count: "",
+          depo_pages: "120, 85",
+          discrepancy_reason: "One page short",
+        }),
+      }),
+    );
+  });
+
+  it("compares the office count typed over the worked-out one", async () => {
+    render(<ReceivedFilesDialog open onOpenChange={vi.fn()} />);
+    addFiles([pdf("records.pdf")]);
+    await allRead(1);
+
+    set("Pages on the declaration", "5");
+    set("Office count", "5");
+
+    expect(screen.queryByText(/The declaration states/)).toBeNull();
+    expect(screen.queryByLabelText("Reason for discrepancy")).toBeNull();
+  });
+
+  it("will not make the record with a count the sheet cannot hold", async () => {
+    const user = userEvent.setup();
+    render(<ReceivedFilesDialog open onOpenChange={vi.fn()} />);
+    addFiles([pdf("records.pdf")]);
+    await allRead(1);
+    await fillPatient(user);
+    const send = () => screen.getByRole("button", { name: "Upload" });
+    expect(send()).toBeEnabled();
+
+    set("Deposition pages", "120 85");
+    expect(send()).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Enter the deposition pages as whole numbers, separated by commas when there are several.",
+      ),
+    ).toBeInTheDocument();
+
+    set("Deposition pages", "");
+    set("Office count", "many");
+    expect(send()).toBeDisabled();
+    expect(screen.getByText("Enter the office count as a whole number.")).toBeInTheDocument();
   });
 });
 

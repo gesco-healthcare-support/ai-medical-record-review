@@ -182,7 +182,9 @@ class UploadEditPayload(BaseModel):
     there - a plain 400 for a value the record cannot hold. `files` is the record's files in their
     new order; omitted, they stay as they are. `files_version` is the record's file as the form saw
     it (GET .../upload's `files_version`): a change to the files is refused when the record's file
-    has changed since."""
+    has changed since. `office_count`, `depo_pages` and `discrepancy_reason` - the billing sheet's
+    counts and reason, asked at upload too - stay as they are when NOT SENT (null); an empty
+    string clears them, a count going back to the one worked out from the record."""
 
     last_name: str = ""
     first_name: str = ""
@@ -197,6 +199,9 @@ class UploadEditPayload(BaseModel):
     location: str = ""
     previous_visit: str = ""
     declared_pages: str = ""
+    office_count: str | None = None
+    depo_pages: str | None = None
+    discrepancy_reason: str | None = None
     files: list[UploadEditFile] | None = None
     files_version: str = ""
 
