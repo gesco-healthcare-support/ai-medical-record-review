@@ -343,7 +343,11 @@ Applicant, Insurance or Copy service), fills the billing sheet's fields (`Billin
 `SUPP`, and for late meds, "Late Meds" (stored `LATE`) - and the interpreter are required; who
 reviews the records is not asked, since the sheet always says IN-HOUSE; the doctor, the claim
 numbers, the location, the previous office visit and the pages the declaration states may stay
-blank), and adds the file or files in any order - dragged onto the dialog anywhere (a cover says
+blank; so may the office count and the deposition pages - worked out from the record when left
+blank, the office count of the files shown under its box as they are read (`officePages`: every
+page but the internal email's and the envelope's) - and the reason for the discrepancy, asked
+when the declaration's count and the office count differ (`countsDiffer`), so nothing is left
+to type on the billing sheet after the upload), and adds the file or files in any order - dragged onto the dialog anywhere (a cover says
 "Drop the files to add them" while they are dragged; the drop never reaches the records page
 underneath) or picked with Add files. The files come first in the dialog, so a drop shows them at
 once and they are read while the rest is typed. Only the body scrolls: the dialog stays inside the
@@ -407,11 +411,12 @@ server.
 
 "Billing sheet" in the row menu of such a record (one with `received_on`) opens `BillingSheetDialog`
 (`billing-sheet-dialog.tsx`): the office's billing sheet - the fields typed at upload, editable,
-who sent the records, the office count and the deposition pages worked out from the record, a count
+who sent the records, the office count and the deposition pages worked out from the record -
+shown as text under their boxes, which stay empty until a count is typed over one -, a count
 typed over either (blank goes back to the worked-out one; the deposition pages may be several
 counts separated by commas, one per deposition, printed as typed - `isPageCountList`), and the
-reason the counts differ, with a
-note when the declared page count and the office count differ. While the record's pages are still
+reason the counts differ, asked (with a note) when the declared page count and the office count
+differ, or once one is typed. While the record's pages are still
 being read it shows the office count, says the deposition pages are worked out once the pages
 are read and print blank until then, and reads the sheet again every 5 seconds; "Download PDF"
 works whenever nothing is left unsaved. Its body scrolls under a fixed

@@ -427,6 +427,48 @@ async def test_the_form_opens_with_everything_typed_at_upload(client):
     assert got["files_version"] == _document(doc_id).sha256
 
 
+async def test_the_counts_typed_at_upload_are_edited_kept_or_cleared(client):
+    """DEMONSTRATES: Edit upload shows the billing sheet's counts and reason as typed, changes
+    them, and a blank one goes back to the count worked out from the record. GUARD: a form that
+    does not send them - a page opened before the upload asked for them - leaves them as they
+    are."""
+    _, email = _user()
+    await _login(client, email)
+    doc_id = await _upload(
+        client, office_count="5", depo_pages="40", discrepancy_reason="One page short"
+    )
+    got = (await client.get(f"/api/documents/{doc_id}/upload")).json()
+
+    kept = await _edit(client, doc_id)
+    after_kept = _document(doc_id)
+    changed = await client.put(
+        f"/api/documents/{doc_id}/upload",
+        json=_edit_body(got, office_count="4", depo_pages="40, 12", discrepancy_reason=""),
+    )
+    after_changed = _document(doc_id)
+    got = (await client.get(f"/api/documents/{doc_id}/upload")).json()
+    cleared = await client.put(
+        f"/api/documents/{doc_id}/upload", json=_edit_body(got, office_count="")
+    )
+
+    assert (kept.status_code, changed.status_code, cleared.status_code) == (200, 200, 200)
+    assert (after_kept.office_count, after_kept.depo_pages) == (5, "40")
+    assert after_kept.discrepancy_reason == "One page short"
+    assert (after_changed.office_count, after_changed.depo_pages) == (4, "40, 12")
+    assert after_changed.discrepancy_reason is None
+    assert (got["office_count"], got["depo_pages"], got["discrepancy_reason"]) == (
+        "4",
+        "40, 12",
+        "",
+    )
+    assert _document(doc_id).office_count is None
+    assert _audit(doc_id) == [
+        "unchanged",
+        "changed=depo_pages,discrepancy_reason,office_count",
+        "changed=office_count",
+    ]
+
+
 async def test_a_files_first_page_is_shown(client):
     """The preview of the record's second file is ITS first page: 600 wide, the page's shape."""
     _, email = _user()
@@ -535,6 +577,16 @@ async def test_a_changed_patient_id_reads_earlier_reviews_again(client, monkeypa
         ({"interpreter": ""}, "Choose whether an interpreter is needed."),
         ({"records_from": ""}, "Choose who sent the records."),
         ({"doctor": "Dr. Nobody"}, "Choose the doctor from the list."),
+        ({"office_count": "4.5"}, "Enter the office count as a whole number."),
+        (
+            {"depo_pages": "forty"},
+            "Enter the deposition pages as whole numbers, separated by commas when there are "
+            "several.",
+        ),
+        (
+            {"discrepancy_reason": "A" * 256},
+            "The reason for the discrepancy is at most 255 characters.",
+        ),
     ],
 )
 async def test_a_field_the_record_cannot_hold_changes_nothing(client, changes, detail):

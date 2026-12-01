@@ -67,9 +67,9 @@ Route numbers (D1 to D27, A1 to A10) are those of the [HTTP API reference](http-
 | 400 | `The location is at most 255 characters.` | D2a, D6d, D6f |
 | 400 | `Enter the previous office visit as a date.` | D2a, D6d, D6f |
 | 400 | `Enter the pages the declaration states as a whole number.` | D2a, D6d, D6f |
-| 400 | `The reason for the discrepancy is at most 255 characters.` | D6d |
-| 400 | `Enter the office count as a whole number.` | D6d |
-| 400 | `Enter the deposition pages as whole numbers, separated by commas when there are several.` | D6d (a count that is not a whole number, or more than 255 characters in all) |
+| 400 | `The reason for the discrepancy is at most 255 characters.` | D2a, D6d, D6f |
+| 400 | `Enter the office count as a whole number.` | D2a, D6d, D6f |
+| 400 | `Enter the deposition pages as whole numbers, separated by commas when there are several.` | D2a, D6d, D6f (a count that is not a whole number, or more than 255 characters in all) |
 | 400 | `File <n> is not a readable PDF. Nothing was uploaded.` | D2a |
 | 400 | `File <n> is not a readable PDF. Nothing was changed.` | D6f (a file added) |
 | 409 | `Only a record made with Upload records can be edited this way.` | D6e, D6f, D6g |

@@ -5,6 +5,7 @@ import {
   guessKind,
   inReceivedOrder,
   isAcceptedFile,
+  officePages,
   RECEIVED_KIND_LABELS,
   RECEIVED_KINDS,
   RECORDS_FROM,
@@ -13,6 +14,31 @@ import {
   type UploadedBefore,
   uploadedBeforeLine,
 } from "@/lib/received-files";
+
+describe("officePages", () => {
+  it("counts every page but the internal email's and the envelope's", () => {
+    // The office's answer (2026-11-19), as the billing sheet counts a record.
+    const files = [
+      { kind: "advocacy_letter" as const, pages: 2 },
+      { kind: "records" as const, pages: 10 },
+      { kind: "email" as const, pages: 3 },
+      { kind: "envelope" as const, pages: 1 },
+    ];
+
+    expect(officePages(files)).toBe(12);
+  });
+
+  it("counts one file alone whole: it is the records, whatever its first page reads as", () => {
+    expect(officePages([{ kind: "email" as const, pages: 3 }])).toBe(3);
+  });
+
+  it("is not known while a file is still being read, or with no file", () => {
+    expect(officePages([{ kind: "records" as const, pages: 4 }, { kind: "records" as const }])).toBe(
+      null,
+    );
+    expect(officePages([])).toBe(null);
+  });
+});
 
 describe("guessKind", () => {
   it.each([
