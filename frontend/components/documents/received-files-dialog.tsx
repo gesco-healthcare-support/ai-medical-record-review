@@ -33,6 +33,7 @@ import {
   guessKind,
   inReceivedOrder,
   isAcceptedFile,
+  officePages,
   RECEIVED_KIND_LABELS,
   RECEIVED_KINDS,
   RECORDS_FROM,
@@ -797,13 +798,16 @@ export function recordFormReady(form: RecordForm, patientId: string, idTooLong: 
 }
 
 /** "The patient and the records", then "For the billing sheet": the fields an upload asks, and
- *  Edit upload changes. `idPrefix` keeps the boxes' ids apart between the two forms. */
+ *  Edit upload changes. `officeWorked` is the office count of the files as they stand
+ *  (`officePages`), null while not known. `idPrefix` keeps the boxes' ids apart between the two
+ *  forms. */
 export function RecordFields({
   form,
   patientId,
   onPatientId,
   idTooLong,
   doctors,
+  officeWorked,
   idPrefix,
 }: Readonly<{
   form: RecordFormState;
@@ -811,6 +815,7 @@ export function RecordFields({
   onPatientId: (value: string) => void;
   idTooLong: boolean;
   doctors: string[];
+  officeWorked: number | null;
   idPrefix: string;
 }>) {
   const { value } = form;
@@ -901,6 +906,8 @@ export function RecordFields({
             value={value.billing}
             onChange={form.setBilling}
             doctors={doctors}
+            officeWorked={officeWorked}
+            depoWorked={null}
             idPrefix={idPrefix}
           />
         </fieldset>
@@ -1090,6 +1097,7 @@ export function ReceivedFilesDialog({
             onPatientId={setTypedId}
             idTooLong={idTooLong}
             doctors={doctors}
+            officeWorked={officePages(items)}
             idPrefix="received"
           />
         </div>

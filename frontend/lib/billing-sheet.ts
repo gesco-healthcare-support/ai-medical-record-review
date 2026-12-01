@@ -92,8 +92,10 @@ export type BillingSheetEdit = {
 };
 
 /** The billing fields typed at upload (and shown again on the sheet's dialog), as the form holds
- *  them: dates `YYYY-MM-DD` (the browser's date box), the declared page count as typed, `""` for
- *  not given. */
+ *  them: dates `YYYY-MM-DD` (the browser's date box), the counts as typed, `""` for not given.
+ *  The office count, the deposition pages and the reason the counts differ are asked at upload
+ *  too (the uploader's ask, 2026-12-01: they typed them on the sheet after nearly every upload);
+ *  a count left blank is worked out from the record. */
 export type BillingDraft = Pick<
   BillingSheetEdit,
   | "visit_type"
@@ -104,6 +106,9 @@ export type BillingDraft = Pick<
   | "location"
   | "previous_visit"
   | "declared_pages"
+  | "office_count"
+  | "depo_pages"
+  | "discrepancy_reason"
 >;
 
 export const EMPTY_BILLING: BillingDraft = {
@@ -115,21 +120,42 @@ export const EMPTY_BILLING: BillingDraft = {
   location: "",
   previous_visit: "",
   declared_pages: "",
+  office_count: "",
+  depo_pages: "",
+  discrepancy_reason: "",
 };
 
-/** Whether the billing fields typed at upload are enough to make the record: the type of visit,
- *  who reviews the records and the interpreter are required, and the appointment date unless the
- *  visit has none (a supplemental report, late meds); a declared page count, when given, is a whole number, and the
- *  claim numbers and the location fit the sheet. */
+/** Whether the billing fields typed at upload are enough to make the record: the type of visit
+ *  and the interpreter are required, and the appointment date unless the visit has none (a
+ *  supplemental report, late meds); the counts, when given, are whole numbers (the deposition
+ *  pages may be several, separated by commas), and the texts fit the sheet. */
 export function billingReady(draft: BillingDraft): boolean {
   return (
     draft.visit_type !== "" &&
     (!takesAppointment(draft.visit_type) || draft.appointment_date !== "") &&
     draft.interpreter !== "" &&
     isPageCount(draft.declared_pages) &&
+    isPageCount(draft.office_count) &&
+    isPageCountList(draft.depo_pages) &&
     draft.claim_numbers.length <= BILLING_TEXT_MAX &&
-    draft.location.length <= BILLING_TEXT_MAX
+    draft.location.length <= BILLING_TEXT_MAX &&
+    draft.discrepancy_reason.length <= BILLING_TEXT_MAX
   );
+}
+
+/** The declaration's page count and the office count, when both are known and they differ - the
+ *  office then says why (the reason for the discrepancy). The office count is the one typed, else
+ *  `officeWorked`, worked out from the files or the record (null while not known). */
+export function countsDiffer(
+  draft: Pick<BillingDraft, "declared_pages" | "office_count">,
+  officeWorked: number | null,
+): { declared: number; office: number } | null {
+  const declared = draft.declared_pages.trim();
+  const typed = draft.office_count.trim();
+  if (declared === "" || !isPageCount(declared) || !isPageCount(typed)) return null;
+  const office = typed === "" ? officeWorked : Number(typed);
+  if (office === null || Number(declared) === office) return null;
+  return { declared: Number(declared), office };
 }
 
 /** The editable part of a sheet the server sent, as the form holds it. */

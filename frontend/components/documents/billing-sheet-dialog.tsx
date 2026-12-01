@@ -18,8 +18,6 @@ import {
   type BillingSheetEdit,
   depoPending,
   editValid,
-  isPageCount,
-  shownCounts,
   toEdit,
 } from "@/lib/billing-sheet";
 import { downloadBillingSheet } from "@/lib/documents-api";
@@ -34,39 +32,19 @@ function same(a: BillingSheetEdit, b: BillingSheetEdit): boolean {
   return (Object.keys(a) as (keyof BillingSheetEdit)[]).every((key) => a[key] === b[key]);
 }
 
-/** Where the counts stand: what was worked out from the record, and - while its pages are still
- *  being read - that the deposition pages are not known yet. */
-function CountsLine({ sheet }: Readonly<{ sheet: BillingSheet }>) {
+/** While the record's pages are still being read: the deposition pages are not known yet. Once
+ *  they are, each count is shown under its own box. */
+function ReadingLine({ sheet }: Readonly<{ sheet: BillingSheet }>) {
+  if (sheet.counted?.depo != null) return null;
   const office = sheet.counted?.office;
-  const depo = sheet.counted?.depo ?? null;
-  if (depo === null) {
-    const read = sheet.pages_counted - sheet.pages_unread;
-    return (
-      <output className="banner-info block text-sm">
-        {office === undefined ? "" : `Office count ${office}. `}
-        The deposition pages are worked out once the record&apos;s pages are read ({read} of{" "}
-        {sheet.pages_counted} read). Until then that box prints blank - type it, or download again
-        later.
-      </output>
-    );
-  }
+  const read = sheet.pages_counted - sheet.pages_unread;
   return (
-    <output className="block text-sm text-muted-foreground">
-      Worked out from the record: office count {office}, deposition pages {depo}. Type a count only
-      to change it.
+    <output className="banner-info block text-sm">
+      {office === undefined ? "" : `Office count ${office}. `}
+      The deposition pages are worked out once the record&apos;s pages are read ({read} of{" "}
+      {sheet.pages_counted} read). Until then that box prints blank - type it, or download again
+      later.
     </output>
-  );
-}
-
-/** A note when the declared page count and the office count differ, so the reason gets typed. */
-function Discrepancy({ sheet, edit }: Readonly<{ sheet: BillingSheet; edit: BillingSheetEdit }>) {
-  const declared = edit.declared_pages.trim();
-  const office = edit.office_count.trim() || String(shownCounts(sheet).office ?? "");
-  if (!declared || !office || !isPageCount(declared) || declared === office) return null;
-  return (
-    <p className="notice-attention text-sm">
-      The declaration states {declared} pages; the office count is {office}. Say why in the reason.
-    </p>
   );
 }
 
@@ -98,9 +76,8 @@ function BillingForm({
   return (
     <>
       <div className={DIALOG_BODY}>
-        <CountsLine sheet={sheet} />
+        <ReadingLine sheet={sheet} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <BillingFields value={edit} onChange={change} doctors={sheet.doctors} idPrefix="billing" />
           <div className="grid gap-1.5">
             <label className="ev-lbl" htmlFor="billing-from">
               Records from
@@ -119,59 +96,15 @@ function BillingForm({
               ))}
             </select>
           </div>
-          <div className="grid gap-1.5">
-            <label className="ev-lbl" htmlFor="billing-office">
-              Office count
-            </label>
-            <input
-              id="billing-office"
-              className="ev-inp"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder={sheet.counted ? String(sheet.counted.office) : "Not worked out yet"}
-              value={edit.office_count}
-              onChange={(e) => change({ office_count: e.target.value })}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <label className="ev-lbl" htmlFor="billing-depo">
-              Deposition pages
-            </label>
-            <input
-              id="billing-depo"
-              className="ev-inp"
-              aria-describedby="billing-depo-hint"
-              autoComplete="off"
-              placeholder={
-                sheet.counted?.depo == null ? "Not known yet" : String(sheet.counted.depo)
-              }
-              value={edit.depo_pages}
-              onChange={(e) => change({ depo_pages: e.target.value })}
-            />
-            <span id="billing-depo-hint" className="text-xs text-muted-foreground">
-              Several depositions: one count each, separated by commas (120, 85).
-            </span>
-          </div>
-        </div>
-        <div className="grid gap-1.5">
-          <label className="ev-lbl" htmlFor="billing-reason">
-            Reason for discrepancy
-          </label>
-          <input
-            id="billing-reason"
-            className="ev-inp"
-            autoComplete="off"
-            value={edit.discrepancy_reason}
-            onChange={(e) => change({ discrepancy_reason: e.target.value })}
+          <BillingFields
+            value={edit}
+            onChange={change}
+            doctors={sheet.doctors}
+            officeWorked={sheet.counted?.office ?? null}
+            depoWorked={sheet.counted?.depo ?? null}
+            idPrefix="billing"
           />
         </div>
-        <Discrepancy sheet={sheet} edit={edit} />
-        {valid ? null : (
-          <output className="rc-hb-warn">
-            Counts are whole numbers - the deposition pages may be several, separated by commas -
-            and the claim numbers, the location and the reason at most 255 characters.
-          </output>
-        )}
       </div>
       <DialogFooter className="shrink-0">
         <button type="button" className="ev-btn ev-btn-outline" onClick={onClose}>
@@ -200,9 +133,10 @@ function BillingForm({
 }
 
 /** The office's billing sheet for a record put together from received files (GET/PUT
- *  /api/documents/{id}/billing): what the uploader typed, editable, and the office count and the
- *  deposition pages worked out from the record - the deposition pages once its pages are read,
- *  the sheet read again every few seconds until then. A count typed here replaces the
+ *  /api/documents/{id}/billing): what the uploader typed - the counts and the reason included,
+ *  asked at upload since 2026-12-01 - editable, with the office count and the deposition pages
+ *  worked out from the record shown under their boxes (the deposition pages once its pages are
+ *  read, the sheet read again every few seconds until then). A count typed here replaces the
  *  worked-out one; a blank goes back to it. Download PDF gives the one-page sheet as it stands,
  *  any time nothing is left unsaved; a count not known yet prints blank. */
 export function BillingSheetDialog({
@@ -234,8 +168,8 @@ export function BillingSheetDialog({
         <DialogHeader className="shrink-0">
           <DialogTitle>Billing sheet</DialogTitle>
           <DialogDescription>
-            The office&apos;s billing sheet for this record. Change anything typed at upload, and
-            say why the declared page count and the office count differ.
+            The office&apos;s billing sheet for this record: everything typed at upload, which can be
+            changed here, and the counts worked out from the record.
           </DialogDescription>
         </DialogHeader>
         {body}

@@ -28,6 +28,24 @@ export const RECEIVED_KIND_LABELS: Record<ReceivedKind, string> = {
   envelope: "Envelope",
 };
 
+/** The files that are not part of the records sent, so not in the office count (the office's
+ *  answer, 2026-11-19). Mirrors `backend/app/services/billing_sheet.py` `NOT_COUNTED_KINDS`. */
+export const NOT_COUNTED_KINDS: readonly ReceivedKind[] = ["email", "envelope"];
+
+/** The office count of the files as the upload form holds them: every page but the internal
+ *  email's and the envelope's - one file alone is the records, every page of it. Null while a
+ *  file's pages are not known yet (still being read, or refused). A condensed deposition sheet
+ *  counts four once the record is read, which these page counts cannot tell; the billing sheet
+ *  then has the record's own count. */
+export function officePages(
+  files: readonly { kind: ReceivedKind; pages?: number }[],
+): number | null {
+  if (files.length === 0 || files.some((file) => file.pages === undefined)) return null;
+  const counted =
+    files.length === 1 ? files : files.filter((file) => !NOT_COUNTED_KINDS.includes(file.kind));
+  return counted.reduce((sum, file) => sum + (file.pages ?? 0), 0);
+}
+
 /** Who sent the records: the four rows of the office's billing sheet, one party per record. Mirrors
  *  `received_files.PARTIES`; the uploader picks it, as the letter does not always say. */
 export const RECORDS_FROM = ["defense", "applicant", "insurance", "copy_service"] as const;

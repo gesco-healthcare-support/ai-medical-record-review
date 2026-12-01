@@ -77,11 +77,16 @@ describe("BillingSheetDialog", () => {
     expect(screen.getByLabelText("Interpreter")).toHaveValue("yes");
     expect(screen.getByLabelText("Location")).toHaveValue("Main office");
     expect(screen.getByLabelText("Records from")).toHaveValue("defense");
-    expect(screen.getByLabelText("Office count")).toHaveAttribute("placeholder", "42");
-    expect(screen.getByLabelText("Deposition pages")).toHaveAttribute("placeholder", "7");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Worked out from the record: office count 42, deposition pages 7.",
+    // The worked-out counts are text under their boxes, not a placeholder that reads as a box to
+    // fill (the uploader typed them again on 70 of 72 sheets).
+    expect(screen.getByLabelText("Office count")).toHaveValue("");
+    expect(screen.getByLabelText("Office count")).toHaveAccessibleDescription(
+      "Worked out: 42. Type a number only to change it.",
     );
+    expect(screen.getByLabelText("Deposition pages")).toHaveAccessibleDescription(
+      "Worked out: 7. Several depositions: one count each, separated by commas (120, 85).",
+    );
+    expect(screen.queryByRole("status")).toBeNull();
     expect(button("Save")).toBeDisabled();
     expect(button("Download PDF")).toBeEnabled();
   });
@@ -94,10 +99,12 @@ describe("BillingSheetDialog", () => {
       "Office count 42. The deposition pages are worked out once the record's pages are read " +
         "(32 of 42 read). Until then that box prints blank",
     );
-    expect(screen.getByLabelText("Office count")).toHaveAttribute("placeholder", "42");
-    expect(screen.getByLabelText("Deposition pages")).toHaveAttribute(
-      "placeholder",
-      "Not known yet",
+    expect(screen.getByLabelText("Office count")).toHaveAccessibleDescription(
+      "Worked out: 42. Type a number only to change it.",
+    );
+    expect(screen.getByLabelText("Deposition pages")).toHaveAccessibleDescription(
+      "Left blank, counted from the record once its pages are read. Several depositions: one " +
+        "count each, separated by commas (120, 85).",
     );
     expect(button("Download PDF")).toHaveAttribute(
       "title",
@@ -111,9 +118,8 @@ describe("BillingSheetDialog", () => {
   it("from an older server, still downloads while the pages are read", () => {
     show({ counted: null, pages_unread: 10 });
 
-    expect(screen.getByLabelText("Office count")).toHaveAttribute(
-      "placeholder",
-      "Not worked out yet",
+    expect(screen.getByLabelText("Office count")).toHaveAccessibleDescription(
+      "Worked out once the files are read. Type a number to give it yourself.",
     );
     expect(button("Download PDF")).toBeEnabled();
   });
@@ -136,8 +142,12 @@ describe("BillingSheetDialog", () => {
 
   it("saves an edit, and holds the download until it is saved", async () => {
     const user = userEvent.setup();
-    save.mutateAsync.mockResolvedValue({ ...SHEET, discrepancy_reason: "Two pages missing" });
-    show();
+    save.mutateAsync.mockResolvedValue({
+      ...SHEET,
+      declared_pages: 40,
+      discrepancy_reason: "Two pages missing",
+    });
+    show({ declared_pages: 40 });
 
     fireEvent.change(screen.getByLabelText("Reason for discrepancy"), {
       target: { value: "Two pages missing" },
@@ -210,12 +220,26 @@ describe("BillingSheetDialog", () => {
     );
   });
 
-  it("points at a declared count the office count does not match", () => {
+  it("points at a declared count the office count does not match, and asks why", () => {
     show({ declared_pages: 40 });
 
     expect(
       screen.getByText(/The declaration states 40 pages; the office count is 42\./),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Reason for discrepancy")).toHaveValue("");
+  });
+
+  it("asks no reason while the counts agree, comparing a typed office count first", () => {
+    show({ declared_pages: 40, office_count: 40 });
+
+    expect(screen.queryByText(/The declaration states/)).toBeNull();
+    expect(screen.queryByLabelText("Reason for discrepancy")).toBeNull();
+  });
+
+  it("keeps a reason typed before, even once the counts agree", () => {
+    show({ discrepancy_reason: "Copy service count" });
+
+    expect(screen.getByLabelText("Reason for discrepancy")).toHaveValue("Copy service count");
   });
 
   it("asks for whole-number counts before it saves", () => {
@@ -224,7 +248,7 @@ describe("BillingSheetDialog", () => {
     fireEvent.change(screen.getByLabelText("Office count"), { target: { value: "many" } });
 
     expect(button("Save")).toBeDisabled();
-    expect(screen.getByText(/Counts are whole numbers/)).toBeInTheDocument();
+    expect(screen.getByText("Enter the office count as a whole number.")).toBeInTheDocument();
   });
 
   it("takes several deposition counts separated by commas, one per deposition", async () => {
@@ -234,7 +258,7 @@ describe("BillingSheetDialog", () => {
     show();
     const depo = screen.getByLabelText("Deposition pages");
     expect(depo).toHaveAccessibleDescription(
-      "Several depositions: one count each, separated by commas (120, 85).",
+      "Worked out: 7. Several depositions: one count each, separated by commas (120, 85).",
     );
 
     fireEvent.change(depo, { target: { value: "120 85" } });

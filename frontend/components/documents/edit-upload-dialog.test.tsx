@@ -48,6 +48,9 @@ const UPLOAD = {
   location: "",
   previous_visit: "",
   declared_pages: "",
+  office_count: "",
+  depo_pages: "",
+  discrepancy_reason: "",
   files: [
     { part: 0, kind: "advocacy_letter", start: 1, end: 1, pages: 1, sha256: "sha-letter" },
     { part: 1, kind: "records", start: 2, end: 4, pages: 3, sha256: "sha-records" },
@@ -127,6 +130,27 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
       "Pages 2-4 of the record",
       "Pages 5-6 of the record",
     ]);
+  });
+
+  it("shows the counts typed at upload and the office count of its files, and saves a change", async () => {
+    // The uploader's ask (2026-12-01): the billing sheet's counts are part of the upload.
+    const user = userEvent.setup();
+    uploadState.data = { ...structuredClone(UPLOAD), office_count: "3", depo_pages: "40" };
+    open();
+
+    expect(screen.getByLabelText("Office count")).toHaveValue("3");
+    expect(screen.getByLabelText("Office count")).toHaveAccessibleDescription(
+      "Worked out: 4. Type a number only to change it.",
+    );
+    expect(screen.getByLabelText("Deposition pages")).toHaveValue("40");
+    fireEvent.change(screen.getByLabelText("Deposition pages"), { target: { value: "40, 12" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(sent().edit.billing).toMatchObject({
+      office_count: "3",
+      depo_pages: "40, 12",
+      discrepancy_reason: "",
+    });
   });
 
   it("says it is opening, then why it could not", () => {

@@ -752,6 +752,9 @@ def _billing_at_upload(
     location: str,
     previous_visit: str,
     declared_pages: str,
+    office_count: str = "",
+    depo_pages: str = "",
+    discrepancy_reason: str = "",
     known_doctors: tuple[str, ...] = DOCTORS,
 ) -> dict:
     """The billing sheet's fields as the uploader typed them on ``POST .../combine``, checked:
@@ -761,6 +764,11 @@ def _billing_at_upload(
     blank. Who reviews the records is not asked: the sheet always says IN-HOUSE. The doctor is one
     of ``known_doctors``: today's list, and on an edit the record's own doctor too, if no longer
     on it.
+
+    The office count, the deposition pages and the reason the counts differ may be typed here
+    too, so the sheet needs nothing more after the upload (the uploader's ask, 2026-12-01: they
+    typed them on the sheet after 72 of 79 uploads). Blank, a count is worked out from the
+    record, as on the sheet's own edit.
     """
     visit = _choice(visit_type, billing_sheet.VISIT_TYPES, _BILLING_VISIT_DETAIL, required=True)
     appointment = None
@@ -775,6 +783,9 @@ def _billing_at_upload(
         "location": _short_text(location, _BILLING_LOCATION_DETAIL),
         "previous_visit": _optional_date(previous_visit, _BILLING_PREVIOUS_DETAIL),
         "declared_pages": _whole_number(declared_pages, _BILLING_DECLARED_DETAIL),
+        "office_count": _whole_number(office_count, _BILLING_OFFICE_DETAIL),
+        "depo_pages": _page_counts(depo_pages, _BILLING_DEPO_DETAIL),
+        "discrepancy_reason": _short_text(discrepancy_reason, _BILLING_REASON_DETAIL),
     }
 
 
@@ -787,6 +798,9 @@ def _billing_form(
     location: str = Form(default=""),
     previous_visit: str = Form(default=""),
     declared_pages: str = Form(default=""),
+    office_count: str = Form(default=""),
+    depo_pages: str = Form(default=""),
+    discrepancy_reason: str = Form(default=""),
 ) -> dict[str, str]:
     """The billing sheet's form fields on ``POST .../combine``, as sent. Read here so the route
     keeps a short signature; ``_billing_at_upload`` checks them inside the route, after the
@@ -800,6 +814,9 @@ def _billing_form(
         "location": location,
         "previous_visit": previous_visit,
         "declared_pages": declared_pages,
+        "office_count": office_count,
+        "depo_pages": depo_pages,
+        "discrepancy_reason": discrepancy_reason,
     }
 
 
@@ -1021,7 +1038,8 @@ def combine_received_files(
     fields are required): the
     type of visit, the appointment date (none for a supplemental report), the doctor - which is
     also the header's -, the interpreter, the claim numbers, the location, the previous office
-    visit and the page count the sender's declaration states.
+    visit, the page count the sender's declaration states and - optional, worked out from the
+    record when blank - the office count, the deposition pages and the reason they differ.
 
     The record goes into the TEAM QUEUE (the office's answer, 2026-11-25): it belongs to nobody
     until a reviewer starts Identify on it (``segment_start``), and every reviewer sees it,
@@ -1566,9 +1584,12 @@ def _billing_fields(payload: BillingPayload, document: Document) -> dict:
 
 def _store_billing(session: Session, document: Document, user: User, fields: dict) -> None:
     """Store the sheet's fields and audit which changed - by name, never the values, which are the
-    patient's. An unset field and a blank one are the same nothing. `audit` commits both."""
+    patient's. An unset field and a blank one are the same nothing; "no interpreter" (False) and
+    a count of 0 are answers, so saving them again changes nothing. `audit` commits both."""
     changed = sorted(
-        name for name, value in fields.items() if (getattr(document, name) or None) != value
+        name
+        for name, value in fields.items()
+        if _stored_value(getattr(document, name)) != _stored_value(value)
     )
     for name, value in fields.items():
         setattr(document, name, value)
@@ -1658,6 +1679,9 @@ def _upload_response(session: Session, document: Document) -> dict:
         "location": document.location or "",
         "previous_visit": _iso(document.previous_visit),
         "declared_pages": "" if document.declared_pages is None else str(document.declared_pages),
+        "office_count": "" if document.office_count is None else str(document.office_count),
+        "depo_pages": document.depo_pages or "",
+        "discrepancy_reason": document.discrepancy_reason or "",
         "files": [
             {
                 "part": index,
@@ -1685,6 +1709,11 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
     if not typed_id:
         raise HTTPException(status_code=400, detail=_COMBINE_ID_DETAIL)
     received = _form_date(payload.date_received, _COMBINE_DATE_DETAIL)
+    counts = {
+        "office_count": payload.office_count,
+        "depo_pages": payload.depo_pages,
+        "discrepancy_reason": payload.discrepancy_reason,
+    }
     billing = _billing_at_upload(
         visit_type=payload.visit_type,
         appointment_date=payload.appointment_date,
@@ -1694,8 +1723,14 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
         location=payload.location,
         previous_visit=payload.previous_visit,
         declared_pages=payload.declared_pages,
+        **{name: sent or "" for name, sent in counts.items()},
         known_doctors=_known_doctors(document),
     )
+    # A form that does not send them - a page opened before the upload asked for them - leaves
+    # the counts and the reason typed on the billing sheet as they are.
+    for name, sent in counts.items():
+        if sent is None:
+            del billing[name]
     return {
         "patient_last_name": last,
         "patient_first_name": first,

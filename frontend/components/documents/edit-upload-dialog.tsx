@@ -31,7 +31,7 @@ import { useSaveUploadEdit, useUploadEdit } from "@/hooks/use-documents";
 import { type EditedFile, type UploadEdit, uploadedFilePreviewUrl } from "@/lib/documents-api";
 import { humanizeError } from "@/lib/errors";
 import { cleanPatientId, PATIENT_ID_MAX_LENGTH } from "@/lib/patient-id";
-import type { RecordsFrom } from "@/lib/received-files";
+import { officePages, type RecordsFrom } from "@/lib/received-files";
 import type { DocumentListItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +73,9 @@ function recordForm(upload: UploadEdit): RecordForm {
       location: upload.location,
       previous_visit: upload.previous_visit,
       declared_pages: upload.declared_pages,
+      office_count: upload.office_count,
+      depo_pages: upload.depo_pages,
+      discrepancy_reason: upload.discrepancy_reason,
     },
   };
 }
@@ -188,6 +191,7 @@ function EditUploadForm({
             onPatientId={setTypedId}
             idTooLong={idTooLong}
             doctors={upload.doctors}
+            officeWorked={officePages(items)}
             idPrefix="edit"
           />
         </div>
