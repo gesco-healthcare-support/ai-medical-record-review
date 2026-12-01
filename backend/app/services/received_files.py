@@ -330,9 +330,18 @@ def first_page_png(path: str | Path) -> bytes:
     """A small picture of the first page, for the uploader to check what the file is. Its width
     is ``_PREVIEW_WIDTH`` pixels and its height at most ``_PREVIEW_MAX_HEIGHT``, whatever size the
     page declares (some scans declare pages of 150 inches)."""
+    return page_png(path, 1)
+
+
+def page_png(path: str | Path, number: int) -> bytes:
+    """``first_page_png`` for page ``number`` (from 1): the first page of one of the files a
+    record was put together from, inside the record's own PDF. ``UnreadableFile`` for a page the
+    file does not have."""
+    if number < 1:
+        raise UnreadableFile()  # page 0 would read the LAST page: a list counts from its end too
     try:
         with pymupdf.open(path, filetype="pdf") as doc:
-            page = doc[0]
+            page = doc[number - 1]
             width = max(page.rect.width, 1.0)
             height = max(page.rect.height, 1.0)
             zoom = min(_PREVIEW_WIDTH / width, _PREVIEW_MAX_HEIGHT / height)

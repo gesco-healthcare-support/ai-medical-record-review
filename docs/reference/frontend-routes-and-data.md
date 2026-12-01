@@ -87,6 +87,9 @@ behaviour is documented in the [HTTP API reference](http-api.md).
 | `listDoctors()` | `GET /documents/combine/doctors` | - | `{doctors}` | `useDoctors()` in `ReceivedFilesDialog` (the Doctor list), fetched once while the dialog is open |
 | `getBillingSheet()` | `GET /documents/{id}/billing` | - | the billing sheet | `useBillingSheet()` in `BillingSheetDialog`; read again every 5 seconds while `pages_unread` is above 0 |
 | `saveBillingSheet()` | `PUT /documents/{id}/billing` | `BillingSheetEdit` (every field as typed) | the billing sheet | `useSaveBillingSheet()` in `BillingSheetDialog` (the answer replaces the cached sheet) |
+| `getUploadEdit()` | `GET /documents/{id}/upload` | - | what the record was uploaded with, its files in order, `files_version`, `files_locked`, `doctors` | `useUploadEdit()` in `EditUploadDialog` (`["upload", id]`: read once per opening, never again while open, dropped when it closes) |
+| `saveUploadEdit()` | `PUT /documents/{id}/upload` | JSON: the fields as typed (`appointment_date` empty for `SUPP` or `LATE`), `files` (each `{part, kind}` or `{token, kind}`, in the order listed) and `files_version` | as GET, plus `page_count`, `rebuilt`, `in_team_queue`, `patient_records` | `useSaveUploadEdit()` in `EditUploadDialog`; the lists, the record and its billing sheet are read again |
+| `uploadedFilePreviewUrl()` | `GET /documents/{id}/upload/files/{part}/preview` | - | a PNG of the first page of one of the record's files | "Page 1" on a file's card in `EditUploadDialog` |
 | `downloadBillingSheet()` | `GET /documents/{id}/billing-sheet` (`billingSheetUrl()`) | - | the one-page PDF as an attachment, saved by the browser's download manager from a plain link | "Download PDF" in `BillingSheetDialog`, offered whenever nothing is unsaved; a deposition count not known yet prints blank (`depoPending` in `frontend/lib/billing-sheet.ts`) |
 | `downloadRawPdf()` | `GET /documents/{id}/raw` (`rawPdfUrl()`) | - | the record's PDF as an attachment - for a record put together from received files, with its billing sheet as page 1 - saved by the browser's download manager from a plain link | "Download raw PDF" in each record's row menu (`DocumentsTable`, through `DocumentsView`'s `downloadRaw`), handed to the browser at once; for a record with `received_on`, `getBillingSheet()` follows and a toast says when the sheet's deposition pages print blank (`The deposition pages on its billing sheet are blank: the record's pages are still being read. Type them on the billing sheet, or download again later.`) |
 | `setCompleted()` | `PUT /documents/{id}/completed` | `{completed}` | Document listing | `useSetCompleted()` in `DocumentsView` (the list is patched at once, then read again) |
@@ -332,8 +335,8 @@ over the first-run screen, whose drop area has no button of its own, and, for an
 another reviewer's records. It uploads a record that came as one file, or puts one record
 together from the files it arrived in - the step the office did in Adobe Acrobat - so every record
 has its patient, its dates and its billing sheet. Files dropped anywhere on My documents open it
-with every file dropped (`dropped`); while it or a billing sheet is already open, a drop on the page
-around it is ignored. The uploader types the patient's last and first name, the patient ID (filled
+with every file dropped (`dropped`); while it, Edit upload or a billing sheet is already open, a drop
+on the page around it is ignored. The uploader types the patient's last and first name, the patient ID (filled
 when the files' names agree on one), the date received, picks who sent the records (Defense,
 Applicant, Insurance or Copy service), fills the billing sheet's fields (`BillingFields` in
 `billing-fields.tsx`: the type of visit, the appointment date - gone for a supplemental report,
@@ -386,6 +389,21 @@ row menu saves the record's PDF as it was uploaded - for a record uploaded with 
 the file or the joined files with its billing sheet on top as page 1 - for the office's backup.
 It downloads at once; while the record's pages are still being read the sheet's deposition pages
 print blank, and a toast says so.
+
+"Edit upload" in the row menu of such a record (the office's ask of 2026-11-30; in the team queue only
+for its uploader and admins, as the server allows) opens `EditUploadDialog` (`edit-upload-dialog.tsx`):
+the upload form again, filled in with what the record was uploaded with, for a type of visit
+picked wrongly (a late-meds record entered as a regular visit with an old appointment date), a
+mistyped name, or files in the wrong order - instead of deleting the record and uploading it
+again. Every field can be changed; Save changes saves them at once, and the list's deadline and
+colour follow. The record's files are its cards, named by their pages in it ("Pages 2-4 of the
+record"; the files' names are not kept), each showing its first page from the record: they can
+be moved, removed and their kind changed, and a forgotten file added - staged, read and
+confirmed like an upload's -, and the server then puts the record together again from its own
+pages without reading them again ("Changes saved. The record was put together again: <n>
+pages."). Once identification has started the files are shown without those controls and a note
+says only the other fields can change. Closing without saving drops the files added on the
+server.
 
 "Billing sheet" in the row menu of such a record (one with `received_on`) opens `BillingSheetDialog`
 (`billing-sheet-dialog.tsx`): the office's billing sheet - the fields typed at upload, editable,

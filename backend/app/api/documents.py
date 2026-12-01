@@ -59,6 +59,7 @@ from app.schemas.documents import (
     SegmentStartPayload,
     SummarizeStartPayload,
     SummaryEditPayload,
+    UploadEditPayload,
 )
 from app.services import (
     billing_sheet,
@@ -68,6 +69,7 @@ from app.services import (
     patient_ids,
     previous_reviews,
     received_files,
+    upload_edit,
 )
 from app.services.aggregate import merge_pdfs
 from app.services.audit import audit
@@ -748,12 +750,15 @@ def _billing_at_upload(
     location: str,
     previous_visit: str,
     declared_pages: str,
+    known_doctors: tuple[str, ...] = DOCTORS,
 ) -> dict:
     """The billing sheet's fields as the uploader typed them on ``POST .../combine``, checked:
     the type of visit and whether an interpreter is needed are required, and so is the
     appointment date unless the visit has none (a supplemental report, late meds). The doctor, the
     claim numbers, the location, the previous office visit and the declared page count may be
-    blank. Who reviews the records is not asked: the sheet always says IN-HOUSE.
+    blank. Who reviews the records is not asked: the sheet always says IN-HOUSE. The doctor is one
+    of ``known_doctors``: today's list, and on an edit the record's own doctor too, if no longer
+    on it.
     """
     visit = _choice(visit_type, billing_sheet.VISIT_TYPES, _BILLING_VISIT_DETAIL, required=True)
     appointment = None
@@ -762,7 +767,7 @@ def _billing_at_upload(
     return {
         "visit_type": visit,
         "appointment_date": appointment,
-        "doctor": _choice(doctor, DOCTORS, _BILLING_DOCTOR_DETAIL, required=False),
+        "doctor": _choice(doctor, known_doctors, _BILLING_DOCTOR_DETAIL, required=False),
         "interpreter": _yes_no(interpreter, required=True),
         "claim_numbers": _short_text(claim_numbers, _BILLING_CLAIM_DETAIL),
         "location": _short_text(location, _BILLING_LOCATION_DETAIL),
@@ -1038,7 +1043,7 @@ def combine_received_files(
     if not typed_id:
         raise HTTPException(status_code=400, detail=_COMBINE_ID_DETAIL)
     received = _form_date(date_received, _COMBINE_DATE_DETAIL)
-    billing = _billing_at_upload(**billing_form)
+    billing = _billing_at_upload(**billing_form, known_doctors=DOCTORS)
     party = _records_from(records_from)
     reviewer = upload_owner(session, user, owner)
     staged = _staged_files(user, tokens)
@@ -1593,6 +1598,365 @@ def set_billing_sheet(
     Allowed while a job runs - it touches no row. Answers as ``GET``."""
     _store_billing(session, document, user, _billing_fields(payload, document))
     return _billing_response(session, document)
+
+
+_EDIT_NOT_RECEIVED_DETAIL = "Only a record made with Upload records can be edited this way."
+_EDIT_NO_FILES_DETAIL = "A record needs at least one file."
+_EDIT_STALE_DETAIL = (
+    "This record's files were changed a moment ago. Close this and open Edit upload again."
+)
+_EDIT_LOCKED_DETAIL = (
+    "The files can no longer be changed: identification has started on this record. Everything "
+    "else can."
+)
+
+
+def _upload_to_edit(
+    document: Document = Depends(get_owned_document),
+    user: User = Depends(current_active_user),
+) -> Document:
+    """The record whose upload is opened for editing ("Edit upload"; the office's ask,
+    2026-11-30): the caller's own - the uploader's while it waits in the team queue, the
+    reviewer's who took it after - or any record, for an admin. Another reviewer, who may open a
+    record in the queue, cannot change it: 404, as for a record that is not theirs. A record not
+    made with the upload form (``received_on`` unset) has no upload to edit: 409."""
+    if document.user_id != user.id and not user.is_superuser:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND_DETAIL)
+    if document.received_on is None:
+        raise HTTPException(status_code=409, detail=_EDIT_NOT_RECEIVED_DETAIL)
+    return document
+
+
+def _known_doctors(document: Document) -> tuple[str, ...]:
+    """Today's doctors, and the record's own if it is no longer on the list (kept as it is)."""
+    if document.doctor and document.doctor not in DOCTORS:
+        return (*DOCTORS, document.doctor)
+    return DOCTORS
+
+
+def _upload_response(session: Session, document: Document) -> dict:
+    """What was given at upload, as "Edit upload" shows it: the fields as the form sends them
+    (``""`` for unset; ``interpreter`` ``yes``, ``no`` or ``""``; dates ``YYYY-MM-DD``), the
+    files the record was put together from in their order (``part`` is the index the edit sends
+    back), ``files_version`` (the record's file, which a change of files is checked against),
+    whether the files can still change (``files_locked``), and the doctors the form offers."""
+    parts = upload_edit.current_parts(document)
+    return {
+        "last_name": document.patient_last_name or "",
+        "first_name": document.patient_first_name or "",
+        "patient_id": document.patient_id or "",
+        "date_received": _iso(document.received_on),
+        "records_from": document.records_from or "",
+        "visit_type": document.visit_type or "",
+        "appointment_date": _iso(document.appointment_date),
+        "doctor": document.doctor or "",
+        "interpreter": _yes_no_text(document.interpreter),
+        "claim_numbers": document.claim_numbers or "",
+        "location": document.location or "",
+        "previous_visit": _iso(document.previous_visit),
+        "declared_pages": "" if document.declared_pages is None else str(document.declared_pages),
+        "files": [
+            {
+                "part": index,
+                "kind": part.kind,
+                "start": part.start,
+                "end": part.end,
+                "pages": part.end - part.start + 1,
+                "sha256": part.sha256,
+            }
+            for index, part in enumerate(parts)
+        ],
+        "files_version": document.sha256,
+        "files_locked": upload_edit.files_locked(session, document.id),
+        "doctors": list(_known_doctors(document)),
+    }
+
+
+def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
+    """The record's fields as edited, checked as on ``POST .../combine`` - the same 400s, in the
+    same order."""
+    last, first = payload.last_name.strip(), payload.first_name.strip()
+    if not last or not first:
+        raise HTTPException(status_code=400, detail=_COMBINE_NAME_DETAIL)
+    typed_id = _typed_patient_id(payload.patient_id)
+    if not typed_id:
+        raise HTTPException(status_code=400, detail=_COMBINE_ID_DETAIL)
+    received = _form_date(payload.date_received, _COMBINE_DATE_DETAIL)
+    billing = _billing_at_upload(
+        visit_type=payload.visit_type,
+        appointment_date=payload.appointment_date,
+        doctor=payload.doctor,
+        interpreter=payload.interpreter,
+        claim_numbers=payload.claim_numbers,
+        location=payload.location,
+        previous_visit=payload.previous_visit,
+        declared_pages=payload.declared_pages,
+        known_doctors=_known_doctors(document),
+    )
+    return {
+        "patient_last_name": last,
+        "patient_first_name": first,
+        "patient_id": typed_id,
+        "received_on": received,
+        "records_from": _records_from(payload.records_from),
+        **billing,
+    }
+
+
+def _staged_source(user: User, token: str, kind: str, position: int) -> upload_edit.Source:
+    """A file added on the edit, from the caller's staging folder; a 400 naming its place when it
+    is no longer there."""
+    path = received_files.staged_path(get_settings().upload_folder, user.id, token)
+    if path is None or not path.is_file():
+        raise HTTPException(
+            status_code=400, detail=f"File {position} is no longer on the server. Add it again."
+        )
+    return upload_edit.Source(kind, path=path, sha256=received_files.sha256_of(path))
+
+
+def _edit_sources(
+    payload: UploadEditPayload, current: list[received_files.Part], user: User
+) -> list[upload_edit.Source] | None:
+    """The record's files in their new order, or None when the edit leaves them as they are. A
+    400 for no file, a kind that is not one of ``received_files.KINDS``, a file no longer staged
+    or the same file twice; a 409 for a file of the record that is not one (the form is older
+    than the record's files)."""
+    if payload.files is None:
+        return None
+    if not payload.files:
+        raise HTTPException(status_code=400, detail=_EDIT_NO_FILES_DETAIL)
+    sources: list[upload_edit.Source] = []
+    for position, item in enumerate(payload.files, start=1):
+        if item.kind not in received_files.KINDS:
+            raise HTTPException(status_code=400, detail=_COMBINE_KINDS_DETAIL)
+        if item.part is not None and 0 <= item.part < len(current) and item.token is None:
+            sha256 = current[item.part].sha256
+            sources.append(upload_edit.Source(item.kind, part=item.part, sha256=sha256))
+        elif item.part is None and item.token:
+            sources.append(_staged_source(user, item.token, item.kind, position))
+        else:
+            raise HTTPException(status_code=409, detail=_EDIT_STALE_DETAIL)
+    _refuse_a_file_twice(sources)
+    return sources
+
+
+def _refuse_a_file_twice(sources: list[upload_edit.Source]) -> None:
+    """400 when two of the files are the same file - one of the record's twice, or a file added
+    that the record already holds or that was added twice: its pages would be reviewed twice. A
+    file of the record from before the fingerprints were kept is known by its place only."""
+    seen: dict[str, int] = {}
+    for position, source in enumerate(sources, start=1):
+        keys = [f"part:{source.part}"] if source.part is not None else []
+        if source.sha256:
+            keys.append(f"sha:{source.sha256}")
+        earlier = next((seen[key] for key in keys if key in seen), None)
+        if earlier is not None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File {position} is the same file as file {earlier}. Remove one of them.",
+            )
+        for key in keys:
+            seen[key] = position
+
+
+def _new_stored_path(document: Document) -> str:
+    """Where a record's rebuilt PDF goes: beside its file, under a new name. A reading under way
+    keeps the old path and is told the file changed (``page_text._still_reads``)."""
+    folder = os.path.dirname(document.stored_path)
+    return os.path.join(folder, f"{document.id}-{uuid.uuid4().hex[:12]}.pdf")
+
+
+def _swap_refused(session: Session, document: Document, old_path: str, old_parts) -> str | None:
+    """With the record's row locked: why its new file cannot be put in place - its files changed
+    while it was built, or identification started - or None."""
+    session.execute(
+        select(Document)
+        .where(Document.id == document.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if document.stored_path != old_path or document.received_parts != old_parts:
+        return _EDIT_STALE_DETAIL
+    if upload_edit.files_locked(session, document.id):
+        return _EDIT_LOCKED_DETAIL
+    return None
+
+
+def _rebuild_files(
+    session: Session,
+    document: Document,
+    current: list[received_files.Part],
+    sources: list[upload_edit.Source],
+) -> str:
+    """Put the record's PDF together again in the edit's order (``upload_edit.rebuild``) and make
+    it the record's file: the pages already read move with their file, the record's row locked so
+    no job can start and no reading can store a page meanwhile. Nothing is committed here.
+    Returns the previous file, deleted once the change is committed. A 409, deleting the new file,
+    when the record's files changed while it was built, or identification started."""
+    new_path = _new_stored_path(document)
+    try:
+        parts, moves = upload_edit.rebuild(document.stored_path, current, sources, new_path)
+    except received_files.UnreadableFile as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"File {exc.position} is not a readable PDF. Nothing was changed.",
+        ) from None
+    old_path = document.stored_path
+    refused = _swap_refused(session, document, old_path, document.received_parts)
+    if refused is not None:
+        session.rollback()
+        upload_edit.remove_file(new_path)
+        raise HTTPException(status_code=409, detail=refused)
+    upload_edit.move_page_texts(session, document.id, moves)
+    document.stored_path = new_path
+    document.sha256 = _sha256(new_path)
+    document.page_count = parts[-1].end
+    document.received_parts = [part.as_dict() for part in parts]
+    return old_path
+
+
+def _files_change(
+    session: Session,
+    document: Document,
+    sources: list[upload_edit.Source] | None,
+    files_version: str,
+) -> tuple[str, str | None]:
+    """Apply the edit's files: nothing when they stay as they are; the kinds alone when only
+    those changed; otherwise the record's PDF put together again. Returns what the audit row says
+    of the files (``""`` for nothing) and the previous file to delete once committed, if any."""
+    current = upload_edit.current_parts(document)
+    if sources is None or upload_edit.same_kinds(current, sources):
+        return "", None
+    if files_version != document.sha256:
+        raise HTTPException(status_code=409, detail=_EDIT_STALE_DETAIL)
+    if upload_edit.files_locked(session, document.id):
+        raise HTTPException(status_code=409, detail=_EDIT_LOCKED_DETAIL)
+    if upload_edit.same_files(current, sources):
+        relabelled = upload_edit.relabelled(current, sources)
+        document.received_parts = [part.as_dict() for part in relabelled]
+        return "files: kinds", None
+    old_path = _rebuild_files(session, document, current, sources)
+    count = len(sources)
+    return f"files: {count} put together again", old_path
+
+
+@router.get(
+    "/{document_id}/upload",
+    responses={409: {"description": "The record was not made with the upload form."}},
+)
+def get_upload(
+    document: Document = Depends(_upload_to_edit),
+    session: Session = Depends(get_db),
+):
+    """What was given when the record was uploaded, for "Edit upload" (``_upload_response``)."""
+    return _upload_response(session, document)
+
+
+@router.get(
+    "/{document_id}/upload/files/{part}/preview",
+    responses={
+        404: {"description": "No such file of the record."},
+        409: {"description": "The record was not made with the upload form."},
+    },
+)
+def preview_upload_file(part: int, document: Document = Depends(_upload_to_edit)):
+    """A small PNG of the first page of one of the files the record was put together from (its
+    index in GET .../upload's ``files``), as D2d shows a file just added. Not cached."""
+    parts = upload_edit.current_parts(document)
+    if not 0 <= part < len(parts):
+        raise HTTPException(status_code=404, detail=_NOT_FOUND_DETAIL)
+    try:
+        png = received_files.page_png(document.stored_path, parts[part].start)
+    except received_files.UnreadableFile:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND_DETAIL) from None
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+def _record_name(fields: dict) -> str:
+    """The record's name made from its edited fields, as at upload (``Last_First-ID-MMDDYYYY``)."""
+    name = received_files.record_filename(
+        fields["patient_last_name"],
+        fields["patient_first_name"],
+        fields["patient_id"],
+        fields["received_on"],
+    )
+    return safe_name(name, "record.pdf")
+
+
+def _stored_value(value):
+    """A field's value as it compares: an empty string is the same nothing as None."""
+    return None if value == "" else value
+
+
+def _after_rebuild(document: Document, sources: list[upload_edit.Source], old_path: str) -> None:
+    """Once a rebuilt record is committed: delete its previous file and the files staged for it,
+    and queue the reading of its pages added (the pages kept were moved already)."""
+    upload_edit.remove_file(old_path)
+    for source in sources:
+        if source.path is not None:
+            received_files.remove_staged(source.path)
+    enqueue_upload_ocr(document.id, document.page_count)
+
+
+@router.put(
+    "/{document_id}/upload",
+    responses={
+        400: {
+            "description": "A field missing or not one the record can hold, no file, a file no "
+            "longer staged or not a readable PDF, or the same file twice."
+        },
+        409: {
+            "description": "The record was not made with the upload form, its files changed "
+            "since the form was opened, or identification has started and the files cannot change."
+        },
+    },
+)
+def set_upload(
+    payload: UploadEditPayload,
+    document: Document = Depends(_upload_to_edit),
+    session: Session = Depends(get_db),
+    user: User = Depends(current_active_user),
+):
+    """Change what was given when the record was uploaded ("Edit upload"; the office's ask,
+    2026-11-30; ``services/upload_edit.py``): every field of ``POST .../combine``, checked as
+    there, the record named from them again - and its files: their order, their kinds, a file
+    added (staged with ``POST .../combine/files``) or removed.
+
+    The fields are changed at once, even while a job runs (they touch no row); the patient's name
+    is the header's own. A change of FILES rebuilds the record's PDF from its own file - each of
+    the files it was put together from is a page range of it - with the pages already read moved
+    with their file, and queues the reading of the pages added. It is refused (409) once
+    identification has started (``upload_edit.files_locked``): every row and summary is tied to
+    page numbers. Answers as GET, plus the record's pages, whether its PDF was rebuilt
+    (``rebuilt``), whether it waits in the team queue and how many other records carry the ID."""
+    fields = _upload_fields(payload, document)
+    sources = _edit_sources(payload, upload_edit.current_parts(document), user)
+    files_note, old_path = _files_change(session, document, sources, payload.files_version)
+    # Compared as stored: a box left blank is None either way, and "no interpreter" (False) is an
+    # answer, not a blank.
+    changed = sorted(
+        name
+        for name, value in fields.items()
+        if _stored_value(getattr(document, name)) != _stored_value(value)
+    )
+    for name, value in fields.items():
+        setattr(document, name, value)
+    document.original_filename = _record_name(fields)
+    notes = [f"changed={','.join(changed)}"] if changed else []
+    if files_note:
+        notes.append(files_note)
+    # Field names and counts only: the values are the patient's.
+    audit(session, "upload.edit", user.id, document.id, detail="; ".join(notes) or "unchanged")
+    if old_path is not None:
+        _after_rebuild(document, sources or [], old_path)
+    if "patient_id" in changed:
+        _remark_reviewed_before(session, document)
+    return _upload_response(session, document) | {
+        "page_count": document.page_count,
+        "rebuilt": old_path is not None,
+        "in_team_queue": document.team_queue_since is not None,
+        "patient_records": patient_ids.other_records(session, document),
+    }
 
 
 @router.put("/{document_id}/completed")

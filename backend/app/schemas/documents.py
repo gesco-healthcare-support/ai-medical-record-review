@@ -165,6 +165,42 @@ class BillingPayload(BaseModel):
     depo_pages: str = ""
 
 
+class UploadEditFile(BaseModel):
+    """One file of a record as "Edit upload" lists it, in its new place: one of the files the record
+    was put together from (`part`, its index in GET .../upload's `files`), or a file staged now
+    (`token`, from POST /documents/combine/files). `kind` is what it is (received_files.KINDS)."""
+
+    part: int | None = None
+    token: str | None = None
+    kind: str = ""
+
+
+class UploadEditPayload(BaseModel):
+    """What was given at upload, changed (PUT /documents/{id}/upload; services/upload_edit.py).
+
+    The same fields as POST /documents/combine, every one a STRING as the form sends it, checked as
+    there - a plain 400 for a value the record cannot hold. `files` is the record's files in their
+    new order; omitted, they stay as they are. `files_version` is the record's file as the form saw
+    it (GET .../upload's `files_version`): a change to the files is refused when the record's file
+    has changed since."""
+
+    last_name: str = ""
+    first_name: str = ""
+    patient_id: str = ""
+    date_received: str = ""
+    records_from: str = ""
+    visit_type: str = ""
+    appointment_date: str = ""
+    doctor: str = ""
+    interpreter: str = ""
+    claim_numbers: str = ""
+    location: str = ""
+    previous_visit: str = ""
+    declared_pages: str = ""
+    files: list[UploadEditFile] | None = None
+    files_version: str = ""
+
+
 class ZipBundle(BaseModel):
     """One category bundle to include in the export zip.
 

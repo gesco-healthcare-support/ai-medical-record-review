@@ -120,6 +120,12 @@ type RowActions = {
   onDelete?: (doc: DocumentListItem) => void;
   /** Open the office's billing sheet - offered for a record put together from received files. */
   onBillingSheet?: (doc: DocumentListItem) => void;
+  /** Edit upload: change what was given when the record was uploaded - offered for a record made
+   *  with Upload records, to whoever may change it (`mayEditUpload`; anyone when not given). */
+  onEditUpload?: (doc: DocumentListItem) => void;
+  /** Who may change a record's upload: in the team queue its uploader and admins (the server
+   *  refuses anyone else). */
+  mayEditUpload?: (doc: DocumentListItem) => boolean;
   /** Download the record's PDF as received - for a record put together from received files,
    *  with its billing sheet on top. Without it the menu saves the file at once. */
   onDownloadRaw?: (doc: DocumentListItem) => void;
@@ -130,6 +136,18 @@ type RowActions = {
 function identifyLabel(doc: DocumentListItem, queue: boolean): string {
   if (queue) return "Take it and start identification";
   return doc.rows_count ? "Re-run identification" : "Start identification";
+}
+
+/** What "Edit upload" does for this record, or undefined when the menu does not offer it: only a
+ *  record made with Upload records has an upload to edit, and only whoever may change it sees it. */
+function editUploadAction(
+  doc: DocumentListItem,
+  onEditUpload: RowActions["onEditUpload"],
+  mayEditUpload: RowActions["mayEditUpload"],
+): ((doc: DocumentListItem) => void) | undefined {
+  if (!onEditUpload || !doc.received_on) return undefined;
+  if (mayEditUpload && !mayEditUpload(doc)) return undefined;
+  return onEditUpload;
 }
 
 /** A record's "..." menu. In the team queue, Delete is offered to the uploader alone (the server
@@ -143,9 +161,12 @@ function RowMenu({
   onDelete,
   onToggleCompleted,
   onBillingSheet,
+  onEditUpload,
+  mayEditUpload,
   onDownloadRaw,
 }: Readonly<{ doc: DocumentListItem; queue: boolean } & RowActions>) {
   const deletable = onDelete && (!queue || doc.uploaded_by_me);
+  const editUpload = editUploadAction(doc, onEditUpload, mayEditUpload);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="hd-dots" aria-label="Actions">
@@ -158,6 +179,9 @@ function RowMenu({
         >
           Download raw PDF
         </DropdownMenuItem>
+        {editUpload ? (
+          <DropdownMenuItem onSelect={() => editUpload(doc)}>Edit upload</DropdownMenuItem>
+        ) : null}
         {onBillingSheet && doc.received_on ? (
           <DropdownMenuItem onSelect={() => onBillingSheet(doc)}>Billing sheet</DropdownMenuItem>
         ) : null}
@@ -208,6 +232,8 @@ export function DocumentsTable({
   onDelete,
   onToggleCompleted,
   onBillingSheet,
+  onEditUpload,
+  mayEditUpload,
   onDownloadRaw,
 }: Readonly<
   {
@@ -386,6 +412,8 @@ export function DocumentsTable({
                         onDelete={onDelete}
                         onToggleCompleted={onToggleCompleted}
                         onBillingSheet={onBillingSheet}
+                        onEditUpload={onEditUpload}
+                        mayEditUpload={mayEditUpload}
                         onDownloadRaw={onDownloadRaw}
                       />
                     </td>

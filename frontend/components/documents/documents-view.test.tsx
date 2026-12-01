@@ -27,6 +27,13 @@ const complete = { mutate: vi.fn(), isPending: false };
 const queueState: { data: unknown[] | undefined } = { data: [] };
 // Who the list was asked for: `useDocuments(owner)` receives the reviewer an admin picked.
 const docsArgs: unknown[] = [];
+const uploadEditIds: (string | null)[] = [];
+const uploadEditState: { data: unknown; isError: boolean; error: unknown } = {
+  data: undefined,
+  isError: false,
+  error: null,
+};
+const saveUpload = { mutateAsync: vi.fn(), isPending: false };
 vi.mock("@/hooks/use-documents", () => ({
   useDocuments: (owner?: unknown) => {
     docsArgs.push(owner);
@@ -41,6 +48,12 @@ vi.mock("@/hooks/use-documents", () => ({
   useDoctors: () => ({ data: [] }),
   useBillingSheet: (id: string | null) => ({ data: undefined, isError: false, error: null, id }),
   useSaveBillingSheet: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  // Edit upload: which record's upload was asked for, and what it holds (nothing until a test says).
+  useUploadEdit: (id: string | null) => {
+    uploadEditIds.push(id);
+    return id === null ? { data: undefined, isError: false, error: null } : uploadEditState;
+  },
+  useSaveUploadEdit: () => saveUpload,
 }));
 
 // A plain reviewer unless a test says otherwise, so every test written before admins could pick a
@@ -89,6 +102,8 @@ afterEach(() => {
   queueState.data = [];
   me.data = { id: 1, is_superuser: false };
   accountsState.data = undefined;
+  uploadEditIds.length = 0;
+  uploadEditState.data = undefined;
   sessionStorage.clear();
 });
 
@@ -707,5 +722,82 @@ describe("DocumentsView top of the page (the office's answer, 2026-11-30)", () =
     expect(screen.getByRole("searchbox")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Upload records" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Start your first review" })).toBeInTheDocument();
+  });
+});
+
+describe("DocumentsView Edit upload (the office's ask, 2026-11-30)", () => {
+  const received = (over: Record<string, unknown> = {}) =>
+    doc({ received_on: "2026-11-03", ...over });
+  const waiting = (over: Record<string, unknown> = {}) =>
+    received({ id: "q1", in_team_queue: true, uploaded_by: "Reviewer B", ...over });
+  const UPLOAD = {
+    last_name: "Synthetic",
+    first_name: "Patient",
+    patient_id: "801234",
+    date_received: "2026-11-03",
+    records_from: "applicant",
+    visit_type: "QME",
+    appointment_date: "2026-12-01",
+    doctor: "",
+    interpreter: "no",
+    claim_numbers: "",
+    location: "",
+    previous_visit: "",
+    declared_pages: "",
+    files: [{ part: 0, kind: "records", start: 1, end: 4, pages: 4, sha256: "s" }],
+    files_version: "v",
+    files_locked: false,
+    doctors: [],
+  };
+
+  async function offered(user: ReturnType<typeof userEvent.setup>): Promise<boolean> {
+    await user.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+    return screen.queryByRole("menuitem", { name: "Edit upload" }) !== null;
+  }
+
+  it("offers it on one's own record made with Upload records, and opens the form filled in", async () => {
+    const user = userEvent.setup();
+    docsState.data = [received()];
+    uploadEditState.data = UPLOAD;
+    render(<DocumentsView />);
+
+    await user.click(await menuItem(user, /^Edit upload$/));
+
+    expect(uploadEditIds).toContain("d1");
+    expect(screen.getByRole("heading", { name: "Edit upload" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Patient last name")).toHaveValue("Synthetic");
+  });
+
+  it("does not offer it on a record uploaded before the upload form", async () => {
+    const user = userEvent.setup();
+    docsState.data = [doc()];
+    render(<DocumentsView />);
+
+    expect(await offered(user)).toBe(false);
+  });
+
+  it("in the team queue offers it to the uploader", async () => {
+    const user = userEvent.setup();
+    queueState.data = [waiting({ uploaded_by_me: true })];
+    render(<DocumentsView />);
+
+    expect(await offered(user)).toBe(true);
+  });
+
+  it("in the team queue does not offer it to another reviewer", async () => {
+    const user = userEvent.setup();
+    queueState.data = [waiting({ uploaded_by_me: false })];
+    render(<DocumentsView />);
+
+    expect(await offered(user)).toBe(false);
+  });
+
+  it("in the team queue offers it to an admin", async () => {
+    const user = userEvent.setup();
+    me.data = { id: 1, is_superuser: true };
+    queueState.data = [waiting({ uploaded_by_me: false })];
+    render(<DocumentsView />);
+
+    expect(await offered(user)).toBe(true);
   });
 });
