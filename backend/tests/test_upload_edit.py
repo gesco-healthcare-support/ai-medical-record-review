@@ -252,9 +252,11 @@ def test_an_unreadable_added_file_leaves_nothing_behind(tmp_path):
     bad.write_bytes(b"not a pdf at all")
     out = tmp_path / "new.pdf"
     sources = [upload_edit.Source("records", part=0), upload_edit.Source("records", path=bad)]
+    current = [Part("records", 1, 1)]
+    record_path, out_path = str(record), str(out)
 
     with pytest.raises(received_files.UnreadableFile) as caught:
-        upload_edit.rebuild(str(record), [Part("records", 1, 1)], sources, str(out))
+        upload_edit.rebuild(record_path, current, sources, out_path)
 
     assert caught.value.position == 2
     assert not out.exists()

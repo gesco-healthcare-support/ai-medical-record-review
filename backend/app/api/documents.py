@@ -137,6 +137,8 @@ _REDRAFT_STALE_DETAIL = (
     "summaries and try again"
 )
 _PDF_MEDIA_TYPE = "application/pdf"
+# The name a record falls back to when its own would be empty once made safe.
+_RECORD_FALLBACK_NAME = "record.pdf"
 _NOT_FOUND_DETAIL = "not found"
 # A bundle that lists only the documents being summarized, when every one it matches is unticked
 # in Review & correct or left out of the export on the Summaries tab (`_matched_rows`).
@@ -1066,7 +1068,8 @@ def combine_received_files(
         id=document_id,
         user_id=reviewer.id,
         original_filename=safe_name(
-            received_files.record_filename(last, first, typed_id, received), "record.pdf"
+            received_files.record_filename(last, first, typed_id, received),
+            _RECORD_FALLBACK_NAME,
         ),
         stored_path=stored_path,
         sha256=_sha256(stored_path),
@@ -1880,7 +1883,30 @@ def _record_name(fields: dict) -> str:
         fields["patient_id"],
         fields["received_on"],
     )
-    return safe_name(name, "record.pdf")
+    return safe_name(name, _RECORD_FALLBACK_NAME)
+
+
+def _store_upload(
+    session: Session, document: Document, user: User, fields: dict, files_note: str | None
+) -> list[str]:
+    """Set the record's edited fields and its name made from them, and audit the edit; `audit`
+    commits them with its row. Answers the names of the fields that changed."""
+    # Compared as stored: a box left blank is None either way, while a count of 0 - or "no
+    # interpreter", False - is an answer, not a blank.
+    changed = sorted(
+        name
+        for name, value in fields.items()
+        if _stored_value(getattr(document, name)) != _stored_value(value)
+    )
+    for name, value in fields.items():
+        setattr(document, name, value)
+    document.original_filename = _record_name(fields)
+    notes = [f"changed={','.join(changed)}"] if changed else []
+    if files_note:
+        notes.append(files_note)
+    # Field names and counts only: the values are the patient's.
+    audit(session, "upload.edit", user.id, document.id, detail="; ".join(notes) or "unchanged")
+    return changed
 
 
 def _stored_value(value):
@@ -1932,21 +1958,7 @@ def set_upload(
     fields = _upload_fields(payload, document)
     sources = _edit_sources(payload, upload_edit.current_parts(document), user)
     files_note, old_path = _files_change(session, document, sources, payload.files_version)
-    # Compared as stored: a box left blank is None either way, while a count of 0 - or "no
-    # interpreter", False - is an answer, not a blank.
-    changed = sorted(
-        name
-        for name, value in fields.items()
-        if _stored_value(getattr(document, name)) != _stored_value(value)
-    )
-    for name, value in fields.items():
-        setattr(document, name, value)
-    document.original_filename = _record_name(fields)
-    notes = [f"changed={','.join(changed)}"] if changed else []
-    if files_note:
-        notes.append(files_note)
-    # Field names and counts only: the values are the patient's.
-    audit(session, "upload.edit", user.id, document.id, detail="; ".join(notes) or "unchanged")
+    changed = _store_upload(session, document, user, fields, files_note)
     if old_path is not None:
         _after_rebuild(document, sources or [], old_path)
     if "patient_id" in changed:
@@ -2035,7 +2047,7 @@ def get_pdf(
 
 
 def _raw_filename(document: Document) -> str:
-    name = safe_name(document.original_filename, "record.pdf")
+    name = safe_name(document.original_filename, _RECORD_FALLBACK_NAME)
     return name if name.lower().endswith(".pdf") else name + ".pdf"
 
 
