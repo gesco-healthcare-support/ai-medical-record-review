@@ -493,6 +493,19 @@ async def test_saving_unchanged_fields_changes_nothing(client):
     assert _audit(doc_id) == ["unchanged"]
 
 
+async def test_a_count_of_zero_cleared_is_a_change(client):
+    """GUARD: a declaration stating 0 pages is an answer; clearing the box changes it."""
+    _, email = _user()
+    await _login(client, email)
+    doc_id = await _upload(client, declared_pages="0")
+
+    resp = await _edit(client, doc_id, declared_pages="")
+
+    assert resp.status_code == 200, resp.text
+    assert _document(doc_id).declared_pages is None
+    assert _audit(doc_id) == ["changed=declared_pages"]
+
+
 async def test_a_changed_patient_id_reads_earlier_reviews_again(client, monkeypatch):
     _, email = _user()
     await _login(client, email)

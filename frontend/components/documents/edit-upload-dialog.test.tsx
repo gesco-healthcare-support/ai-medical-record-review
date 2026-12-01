@@ -245,12 +245,13 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
     const user = userEvent.setup();
     open();
 
-    await user.click(screen.getByRole("button", { name: "Remove Page 1 of the record" }));
+    // The letter is left: alone it is the record as it came, its pages the medical records.
+    await user.click(screen.getByRole("button", { name: "Remove Pages 2-4 of the record" }));
     await user.click(screen.getByRole("button", { name: "Remove Pages 5-6 of the record" }));
     expect(screen.queryByRole("combobox", { name: /^What / })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(sent().edit.files).toEqual([{ part: 1, kind: "records" }]);
+    expect(sent().edit.files).toEqual([{ part: 0, kind: "records" }]);
   });
 
   it("once identification has started, shows the files, lets only the fields change", async () => {

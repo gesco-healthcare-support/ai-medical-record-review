@@ -1932,8 +1932,8 @@ def set_upload(
     fields = _upload_fields(payload, document)
     sources = _edit_sources(payload, upload_edit.current_parts(document), user)
     files_note, old_path = _files_change(session, document, sources, payload.files_version)
-    # Compared as stored: a box left blank is None either way, and "no interpreter" (False) is an
-    # answer, not a blank.
+    # Compared as stored: a box left blank is None either way, while a count of 0 - or "no
+    # interpreter", False - is an answer, not a blank.
     changed = sorted(
         name
         for name, value in fields.items()
