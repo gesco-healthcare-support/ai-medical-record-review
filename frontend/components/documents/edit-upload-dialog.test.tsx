@@ -214,6 +214,9 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
       { token: "tok-forgotten.pdf", kind: "declaration" },
       { part: 1, kind: "records" },
     ]);
+    // Saved: the server used the file added, so the form does not delete it there.
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(unstage).not.toHaveBeenCalled();
   });
 
   it("refuses to save a file the record already holds, added again", async () => {
