@@ -198,8 +198,8 @@ front of the combined pages.
   a period (`M.D.`), only the space is added (`title_separator()`, both renderers).
 - No doubled period inside a header line: `JANE SMITH, M.D.. ACME CLINIC` becomes
   `JANE SMITH, M.D. ACME CLINIC` (`tidy_author_and_facility()`). A comma after a credential is kept.
-- In Word the header line is plain (bold only in the diagnostic tier); in the PDF it is always bold
-  because it is the link.
+- In Word the header line is plain (bold only for a diagnostic study or an operative report); in
+  the PDF it is always bold because it is the link.
 
 ### Bodies
 
@@ -218,9 +218,11 @@ they emphasise the same spans:
 | Span in the body | Rendered as | Why |
 | --- | --- | --- |
 | `**Diagnoses**`, `**Diagnosis**`, `**Work Status**`, `**Treatment Plan**`, `**Return to Clinic**` (`KEY_ENTRY_LABELS`, compared case-insensitively without trailing punctuation) | Label bold and underlined; the text after it bold until the next label | The reviewers' reference report emphasises what was found and what happens next |
+| A label naming maximum medical improvement or permanent and stationary status: `**Maximum Medical Improvement**`, `**Permanent Stationary Status**`, `**Permanent and Stationary**`, `**P&S**`, `**MMI**` and the like (`MMI_TERMS`) | KEY tier: label bold and underlined, its section bold until the next label | The editors asked for MMI to stand out, and the first answer was to bold the whole MMI section and P&S too (2026-12-01/02) |
+| Outside a bold section, a sentence that names either (`_with_mmi_sentences()`) | That sentence bold; the colon after its label and the sentences around it unchanged. A sentence ends at `.`, `!` or `?` followed by a space, or at a line break, but not after a title (`Dr.`), a common abbreviation or an initial | Of 721 summaries in the live exports that name one (2026-12-02), about 280 have it as a label; the rest state it under Treatment Plan, Work Status, Disability Status, Apportionment or Discussion |
 | Any other `**...**` span | Underlined only; text after it plain | In the reference report the underlined runs are the labels, so every bold span is treated as a label |
 | `*text*` or `_text_` | Italic | |
-| Every span of a category 3 entry (`DIAGNOSTIC_CATEGORY`) | Bold throughout: date, header line, separator and body; labels keep their underline | All diagnostic entries in the three reference deliverables are bold throughout, and a reviewer asked for it |
+| Every span of a category 3 entry (`DIAGNOSTIC_CATEGORY`) or a category 8 entry (`OPERATIVE_CATEGORY`) | Bold throughout: date, header line, separator and body; labels keep their underline | All diagnostic entries in the three reference deliverables are bold throughout, and a reviewer asked for it; for operative reports the editors asked for the full report the same way (2026-12-02) |
 
 `INLINE_EMPHASIS_RE` does not match across a line break (no `re.DOTALL`). With it, a bullet `* item`
 on one line paired with the next line's bullet and italicised everything between; 3 of 3,017 stored
@@ -307,7 +309,7 @@ In addition, the records included <D> pages of duplicate copies of records alrea
 | Page accounting and its sentences | `reporting.py` `record_accounting()`, `accounting_sentences()` | Word letter; linked PDF; memo |
 | Emphasis tiers | `reporting.py` `entry_body_segments()`, `INLINE_EMPHASIS_RE` | Word letter; linked PDF. The web view has a TypeScript copy, `INLINE_RE` in `frontend/components/review/markdown-text.tsx`, which must match character for character |
 | Date label and sort order | `reporting.py` `date_label()`, `parsed_date()` | Word letter; linked PDF |
-| Diagnostic tier | `reporting.py` `is_diagnostic()` | Export entries and bundle report entries; both renderers |
+| Bold-throughout tier (diagnostic studies, operative reports) | `reporting.py` `bold_throughout()` | Export entries and bundle report entries (`boldThroughout`); both renderers |
 | Internal title markers | `summarize_engine.py` `_row_tags()` applies them, `presentable_title()` strips them | Every delivered document. The web view strips its own copy in `frontend/components/review/summaries-view.tsx` `displayTitle()` |
 | DOI prefix grammar | `backend/app/services/summary_doi.py` | Export restoration; the web view's copy in `summaries-view.tsx` (`DOI_PREFIX_NEW`, `DOI_PREFIX_LEGACY`) |
 | Header-line shape | `summarize_engine.py` `TITLE_PROMPT` | `without_address()`, `title_elements()`, `tidy_report_type()`, `consistent_authors()`, `consistent_facilities()`, `consistent_systems()`, `consistent_report_types()`, `bundles.py` `split_deliverable_title()` all parse that shape |

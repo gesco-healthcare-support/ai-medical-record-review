@@ -98,7 +98,7 @@ from app.services.reporting import (
     ReportDetails,
     build_memo_document,
     build_mrr_document,
-    is_diagnostic,
+    bold_throughout,
     parsed_date,
     record_accounting,
 )
@@ -3461,7 +3461,7 @@ def _export_entry(summary: Summary, *, with_pages: bool = False) -> dict:
         "summaryDate": summary.effective_date(),
         "summaryTitle": title,
         "summaryText": text,
-        "diagnostic": is_diagnostic(summary.row_category),
+        "boldThroughout": bold_throughout(summary.row_category),
         **_reviewed_before_key(summary),
     }
 
@@ -3496,7 +3496,7 @@ def _pdf_entry(summary: Summary, *, with_pages: bool = False) -> dict:
         "linkTitle": title,
         "summaryText": text,
         "startPage": summary.row_start,
-        "diagnostic": is_diagnostic(summary.row_category),
+        "boldThroughout": bold_throughout(summary.row_category),
         **_reviewed_before_key(summary),
     }
 

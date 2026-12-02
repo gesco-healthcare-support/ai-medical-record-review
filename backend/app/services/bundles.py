@@ -17,7 +17,7 @@ from pypdf import PdfReader, PdfWriter
 
 from app.errors import EmptyExtractionError, TranscriptPagesUnreadableError
 from app.services import summarize_engine
-from app.services.reporting import is_diagnostic, parse_date_text
+from app.services.reporting import bold_throughout, parse_date_text
 
 logger = logging.getLogger(__name__)
 
@@ -473,7 +473,7 @@ def bundle_summary_entries(pdf_path, rows, model=None, prompt_for=None):
                         visit["summaryTitle"], category=row.get("category")
                     ),
                     "summaryText": visit["summaryText"],
-                    "diagnostic": is_diagnostic(row.get("category")),
+                    "boldThroughout": bold_throughout(row.get("category")),
                 }
             )
     if rows and not entries:
