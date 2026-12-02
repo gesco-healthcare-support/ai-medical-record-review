@@ -648,7 +648,7 @@ def _entry(title: str, *, seen: bool, category_date: str = "01/02/2026") -> dict
         "summaryDate": category_date,
         "summaryTitle": title,
         "summaryText": "A synthetic summary of the visit.",
-        "diagnostic": False,
+        "boldThroughout": False,
     }
     return entry | ({"reviewedBefore": True} if seen else {})
 
@@ -717,7 +717,7 @@ def test_the_linked_pdf_highlights_an_entry_reviewed_before_in_yellow():
         "linkTitle": "FIRST",
         "summaryText": "A synthetic summary of the visit.",
         "startPage": 1,
-        "diagnostic": False,
+        "boldThroughout": False,
     }
     assert yellow_fills([pdf_entry]) == 0
     assert yellow_fills([pdf_entry | {"reviewedBefore": True}]) > 0

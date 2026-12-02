@@ -1021,7 +1021,7 @@ _DIAGNOSTIC_ENTRY = {
     "summaryDate": "05/15/2025",
     "summaryTitle": "JANE ROE, M.D. IMAGING CENTER. MRI OF THE LUMBAR SPINE",
     "summaryText": "**Findings**: L4-5 disc bulge. **Impression**: Mild degeneration.",
-    "diagnostic": True,
+    "boldThroughout": True,
 }
 
 
@@ -1043,7 +1043,7 @@ def test_a_diagnostic_study_is_bold_throughout_in_the_word_document():
 def test_a_treating_report_keeps_its_two_tiers():
     """GUARD: the diagnostic tier must not leak into an entry that is not one. The flag is absent
     here, as it is for every entry built before this existed."""
-    entry = {k: v for k, v in _DIAGNOSTIC_ENTRY.items() if k != "diagnostic"}
+    entry = {k: v for k, v in _DIAGNOSTIC_ENTRY.items() if k != "boldThroughout"}
     doc = build_mrr_document([entry], 8, "Pat", "01/01/1980", "AME", details=ReportDetails())
     body_runs = [r for r in doc.tables[0].rows[0].cells[1].paragraphs[0].runs if r.text.strip()]
     assert not any(r.bold for r in body_runs)
@@ -1075,14 +1075,243 @@ def test_the_linked_pdf_bolds_the_date_of_a_diagnostic_study():
     assert "<span class='d'><b>05/15/25</b></span>" in markup
 
 
-def test_only_category_3_is_a_diagnostic_study():
+def test_only_a_diagnostic_study_or_an_operative_report_is_bold_throughout():
     """GUARD on the key: the tier follows the row's category, not words in the text."""
-    from app.services.reporting import is_diagnostic
+    from app.services.reporting import bold_throughout
 
-    assert is_diagnostic("3")
-    assert is_diagnostic(3)
-    for other in ("1", "13", "14", "100", "", None):
-        assert not is_diagnostic(other), other
+    for category in ("3", 3, "8", 8, " 8 "):
+        assert bold_throughout(category), category
+    for other in ("1", "2", "5", "13", "14", "16", "100", "", None):
+        assert not bold_throughout(other), other
+
+
+# Maximum medical improvement and permanent and stationary status (`reporting.MMI_TERMS`): the
+# editors asked for them to stand out (2026-12-01), and the first answer to our questions said bold
+# the full MMI section and P&S too (2026-12-02).
+
+
+def test_a_label_naming_mmi_heads_a_key_section():
+    """DEMONSTRATES: a label naming maximum medical improvement is in the KEY tier - label bold and
+    underlined, its whole section bold - and the bold stops at the next label."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments(
+        "**Maximum Medical Improvement**: Not reached. Re-evaluate in six weeks. "
+        "**Physical Examination**: tender."
+    )
+    assert segs == [
+        ("Maximum Medical Improvement", True, False, True),
+        (": Not reached. Re-evaluate in six weeks. ", True, False, False),
+        ("Physical Examination", False, False, True),
+        (": tender.", False, False, False),
+    ]
+
+
+def test_every_way_the_summaries_write_the_mmi_and_p_and_s_labels_is_a_key_label():
+    """The headings the live summaries use, read off the measurement in `reporting.MMI_TERMS`, and
+    the abbreviations. Each one carries its section in bold."""
+    from app.services.reporting import entry_body_segments
+
+    for written in (
+        "Permanent Stationary Status",
+        "Permanent and Stationary",
+        "Permanent & Stationary",
+        "Permanent Stationary",
+        "PERMANENT AND STATIONARY STATUS:",
+        "P&S Status",
+        "P & S",
+        "MMI",
+        "MMI Status",
+        "Maximum Medical Improvement",
+    ):
+        segs = entry_body_segments(f"**{written}** stated.")
+        assert segs[0][1] is True, written
+        assert segs[1] == (" stated.", True, False, False), written
+
+
+def test_a_sentence_naming_mmi_under_another_label_is_bold_alone():
+    """DEMONSTRATES: under an ordinary label only the sentence that states it is bold - not the
+    colon after the label, not the sentences around it."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments(
+        "**Discussion**: Seen today. The patient has reached MMI as of 03/01/2026. "
+        "Follow up in six weeks."
+    )
+    assert segs == [
+        ("Discussion", False, False, True),
+        (": Seen today. ", False, False, False),
+        ("The patient has reached MMI as of 03/01/2026.", True, False, False),
+        (" Follow up in six weeks.", False, False, False),
+    ]
+
+
+def test_the_sentence_starts_after_the_label_and_its_colon():
+    """The colon and the space after a label stay as they were; the sentence is bold."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments("**Disability Status**: Permanent and stationary. Return as needed.")
+    assert segs == [
+        ("Disability Status", False, False, True),
+        (": ", False, False, False),
+        ("Permanent and stationary.", True, False, False),
+        (" Return as needed.", False, False, False),
+    ]
+
+
+def test_a_title_or_an_initial_does_not_end_the_sentence():
+    """GUARD: "Dr." and an initial end in a full stop, and the bold must run on to the real end."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments(
+        "**Discussion**: Per Dr. J. Smith the patient is P&S. Next visit in May. "
+        "Treatment e.g. PT, which is not MMI related, continues."
+    )
+    assert [text for text, bold, _i, _u in segs if bold] == [
+        "Per Dr. J. Smith the patient is P&S.",
+        "Treatment e.g. PT, which is not MMI related, continues.",
+    ]
+
+
+def test_a_paragraph_break_ends_the_sentence():
+    """A deposition keeps its lines, and the bold stops at the line's end even with no full stop."""
+    from app.services.reporting import PARAGRAPH_BREAK, entry_body_segments
+
+    segs = entry_body_segments("Page 12: MMI was discussed\nPage 13: The witness left")
+    assert segs == [
+        ("Page 12: MMI was discussed", True, False, False),
+        (PARAGRAPH_BREAK + "Page 13: The witness left", False, False, False),
+    ]
+
+
+def test_a_section_already_bold_is_left_as_it_is():
+    """GUARD: under a KEY label the text is bold already; naming MMI there splits nothing."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments("**Treatment Plan**: PT. Patient is not yet at MMI. Recheck.")
+    assert segs == [
+        ("Treatment Plan", True, False, True),
+        (": PT. Patient is not yet at MMI. Recheck.", True, False, False),
+    ]
+
+
+def test_mmi_inside_an_italic_span_stays_italic_and_turns_bold():
+    """The italic span keeps its italic; its sentence naming MMI is bold as well."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments("Note: *MMI deferred.* Plan unchanged.")
+    assert segs == [
+        ("Note: ", False, False, False),
+        ("MMI deferred.", True, True, False),
+        (" Plan unchanged.", False, False, False),
+    ]
+
+
+def test_words_that_only_look_like_the_terms_change_nothing():
+    """GUARD: the terms are whole words - the bold must not fire on a word that contains them."""
+    from app.services.reporting import entry_body_segments
+
+    for text in (
+        "**Discussion**: The MMIS score was low. Plan unchanged.",
+        "**Discussion**: Permanent restrictions are stationary bike only.",
+        "**Discussion**: Pain & stiffness noted. Ups and downs.",
+        "**Discussion**: Maximum improvement expected. Medical follow up.",
+    ):
+        assert not any(bold for _t, bold, _i, _u in entry_body_segments(text)), text
+
+
+def test_a_body_without_the_terms_is_unchanged():
+    """GUARD: an ordinary body comes out exactly as before - one run per span, nothing split."""
+    from app.services.reporting import entry_body_segments
+
+    segs = entry_body_segments("**Physical Examination**: tender. Gait normal. Plan unchanged.")
+    assert segs == [
+        ("Physical Examination", False, False, True),
+        (": tender. Gait normal. Plan unchanged.", False, False, False),
+    ]
+
+
+def test_both_renderers_bold_the_same_mmi_sentence():
+    """The Word runs and the linked PDF's <b> spans agree on the MMI sentence and section."""
+    import docx
+
+    from app.services.linked_pdf import _inline_html
+    from app.services.reporting import _run, entry_body_segments
+
+    body = (
+        "**Discussion**: Seen today. Per Dr. Roe she reached MMI on 03/01/2026. Plan unchanged. "
+        "**Permanent Stationary Status**: Deferred."
+    )
+    paragraph = docx.Document().add_paragraph()
+    for chunk, bold, italic, underline in entry_body_segments(body):
+        _run(paragraph, chunk, bold=bold, italic=italic, underline=underline)
+    html_out = _inline_html(body)
+    word_bold = [r.text for r in paragraph.runs if r.bold]
+    assert word_bold == _pdf_tagged(html_out, "b")
+    assert "Per Dr. Roe she reached MMI on 03/01/2026." in word_bold
+
+
+def test_the_delivered_letter_bolds_the_mmi_sentence():
+    """End to end through the Word renderer: the sentence is bold in the document itself."""
+    doc = build_mrr_document(
+        [_entry("03/14/2026", "A REPORT", "**Discussion**: Seen. The patient is P&S. Next visit.")],
+        8,
+        "Pat",
+        "01/01/1980",
+        "AME",
+        details=ReportDetails(lawfirm="Acme LLP"),
+    )
+    runs = doc.tables[0].rows[0].cells[1].paragraphs[0].runs
+    assert [r.text for r in runs if r.bold] == ["The patient is P&S."]
+
+
+_OPERATIVE_ENTRY = {
+    "summaryDate": "06/02/2025",
+    "summaryTitle": "JOHN DOE, M.D. SURGERY CENTER. OPERATIVE REPORT",
+    "summaryText": "**Procedure**: Right knee arthroscopy. **Findings**: Medial meniscus tear.",
+    "boldThroughout": True,
+}
+
+
+def test_an_operative_report_is_bold_throughout_in_both_renderers():
+    """DEMONSTRATES the editors' second ask: an operative report reads like a diagnostic study -
+    date, header and body bold, labels still underlined - in Word and in the linked PDF."""
+    doc = build_mrr_document(
+        [dict(_OPERATIVE_ENTRY)], 8, "Pat", "01/01/1980", "AME", details=ReportDetails()
+    )
+    cells = doc.tables[0].rows[0].cells
+    assert all(r.bold for r in cells[0].paragraphs[0].runs if r.text.strip())
+    body_runs = [r for r in cells[1].paragraphs[0].runs if r.text.strip()]
+    assert all(r.bold for r in body_runs)
+    assert [r.text for r in body_runs if r.underline] == ["Procedure", "Findings"]
+    linked_pdf = pytest.importorskip("app.services.linked_pdf")
+    entry = dict(_OPERATIVE_ENTRY, linkTitle=_OPERATIVE_ENTRY["summaryTitle"], startPage=1)
+    markup = linked_pdf._summary_html([entry], 8, "QME", ReportDetails())
+    assert "<span class='d'><b>06/02/25</b></span>" in markup
+
+
+def test_the_export_marks_an_operative_report_and_a_diagnostic_study_bold_throughout():
+    """End to end from a stored summary: both entry builders carry the tier for categories 3 and 8,
+    and not for a treating report."""
+    from app.api.documents import _export_entry, _pdf_entry
+    from app.models import Summary
+
+    def summary(category):
+        return Summary(
+            document_id="d",
+            job_id=1,
+            idx=0,
+            title="A REPORT",
+            text="body",
+            row_start=1,
+            row_end=2,
+            row_category=category,
+            date="01/02/2025",
+        )
+
+    for category, expected in (("3", True), ("8", True), ("1", False), ("13", False)):
+        assert _export_entry(summary(category))["boldThroughout"] is expected, category
+        assert _pdf_entry(summary(category))["boldThroughout"] is expected, category
 
 
 def test_each_doctor_gets_their_own_typeface():
@@ -1881,7 +2110,7 @@ _WIDEST_BOLD_SHORT_DATE_PT = 59.7
 
 
 def _diagnostic_entry(date="07/24/2020", title="JANE SMITH, M.D.", text="**Findings**: Normal."):
-    return {**_entry(date, title, text), "diagnostic": True}
+    return {**_entry(date, title, text), "boldThroughout": True}
 
 
 def test_a_bold_short_date_fits_its_column():

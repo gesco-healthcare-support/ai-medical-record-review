@@ -92,17 +92,18 @@ def _summary_html(entries, num_pages, qme_or_ame, details) -> str:
         #
         # Word keeps its two-column TABLE, and that is not drift: python-docx writes a real Word
         # table and Word splits rows across pages by itself. Only Story cannot.
-        # A diagnostic study is bold throughout - date, separator and body as well as the
-        # title, which is bold here for every entry because it is the link. Same tier as Word.
-        diagnostic = bool(e.get("diagnostic"))
+        # A diagnostic study or an operative report is bold throughout - date, separator and body
+        # as well as the title, which is bold here for every entry because it is the link. Same
+        # tier as Word.
+        whole_bold = bool(e.get("boldThroughout"))
         date_html = html.escape(date_label(e))
         separator = html.escape(title_separator(e["linkTitle"]))
-        if diagnostic:
+        if whole_bold:
             date_html, separator = f"<b>{date_html}</b>", f"<b>{separator}</b>"
         content = (
             f"<a class='ln' id='t{i}'>{html.escape(e['linkTitle'])}</a>"
             f"{separator}"
-            f"{_inline_html(e['summaryText'], whole_bold=diagnostic)}"
+            f"{_inline_html(e['summaryText'], whole_bold=whole_bold)}"
         )
         # The patient's earlier record already covered this entry: the same yellow behind its
         # text as Word's highlight, so an editor reading either format sees it may be skipped.

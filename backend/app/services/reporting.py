@@ -697,17 +697,37 @@ KEY_ENTRY_LABELS: frozenset[str] = frozenset(
     {"diagnoses", "diagnosis", "work status", "treatment plan", "return to clinic"}
 )
 
-# A THIRD tier, for diagnostic studies: the whole entry is bold - date, header and body - with the
-# labels (Indication, Impression) still underlined. Read off all three reference MRRs the reviewers
-# supplied: 5 of 5 diagnostic entries are bold throughout, against none of their treating reports.
-# Adam Flake asked for it directly on 2026-09-24 ("the diagnostic studies should be bolded"). Keyed
-# on the row's category rather than on the text, because "MRI" appears in treating reports too.
+# Maximum medical improvement and permanent and stationary status, which the editors asked to
+# stand out (2026-12-01: "MMI ... in bold so it stands out"; the first answer to our questions,
+# 2026-12-02: bold the full MMI section, and P&S too). A label naming either joins the KEY tier,
+# so its whole section is bold; elsewhere the sentence that states it is (`_with_mmi_sentences`).
+# Measured on the live box (19,319 summaries in exports, 2026-12-02): 721 mention one; such a
+# label heads ~280 of them ("Permanent Stationary Status" 175, "Maximum Medical Improvement" 46,
+# "Permanent Stationary" 43, "Permanent and Stationary" 15), the rest name it under Treatment
+# Plan (157), Work Status (92), Disability Status (73), Apportionment (49), Discussion (40) and
+# others. Reviewers had bolded such a phrase by hand in 72 edited summaries. Bounded repeats
+# only: no two open-ended runs side by side.
+MMI_TERMS = re.compile(
+    r"\bmmi\b|maximum\s{1,3}medical\s{1,3}improvement"
+    r"|permanent(?:ly)?(?:\s{1,3}and\s{1,3}|\s{0,3}&\s{0,3}|\s{1,3})stationary|\bp ?& ?s\b",
+    re.IGNORECASE,
+)
+
+# A THIRD tier: the whole entry is bold - date, header and body - with the labels still underlined.
+# Diagnostic studies: read off all three reference MRRs the reviewers supplied, 5 of 5 diagnostic
+# entries are bold throughout, against none of their treating reports, and Adam Flake asked for it
+# directly on 2026-09-24 ("the diagnostic studies should be bolded"). Operative reports: the editors
+# asked for "operative report" to stand out (2026-12-01), and the first answer was "the full report,
+# similar to diagnostic studies" (2026-12-02). Keyed on the row's category rather than on the text,
+# because "MRI" and "surgery" appear in treating reports too.
 DIAGNOSTIC_CATEGORY = "3"
+OPERATIVE_CATEGORY = "8"
+BOLD_THROUGHOUT_CATEGORIES: frozenset[str] = frozenset({DIAGNOSTIC_CATEGORY, OPERATIVE_CATEGORY})
 
 
-def is_diagnostic(category) -> bool:
-    """Whether an entry is rendered in the diagnostic tier (bold throughout)."""
-    return str(category or "").strip() == DIAGNOSTIC_CATEGORY
+def bold_throughout(category) -> bool:
+    """Whether an entry is rendered bold throughout: a diagnostic study or an operative report."""
+    return str(category or "").strip() in BOLD_THROUGHOUT_CATEGORIES
 
 
 def _label_key(label: str) -> str:
@@ -722,6 +742,84 @@ def _label_key(label: str) -> str:
     them. Sonar refused it as python:S8786, and it is the same shape as the leading `\s*` in
     a substitution pattern that #162 had to bound. `strip` is one linear pass."""
     return (label or "").lower().strip(" \t\r\n:.-")
+
+
+def _is_key_label(label: str) -> bool:
+    """Whether a label heads a KEY section: one of KEY_ENTRY_LABELS, or one naming maximum
+    medical improvement or permanent and stationary status (`MMI_TERMS`)."""
+    key = _label_key(label)
+    return key in KEY_ENTRY_LABELS or MMI_TERMS.search(key) is not None
+
+
+# Where a sentence ends: whitespace after . ! or ?, or a line break.
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
+# A full stop that ends one of these is not the end of a sentence: a title ("Per Dr. Smith ..."), a
+# common abbreviation, or a lone letter after a space or a full stop (an initial, "M.D."). Not after
+# "&", so "the patient is P&S." does end one. Read off the last few characters only, so a long
+# deposition is not scanned again at every full stop.
+_NOT_A_SENTENCE_END = re.compile(
+    r"(?:\b(?:dr|mr|mrs|ms|st|jr|sr|vs|no|approx|e\.g|i\.e)|(?:^|[\s.])[a-z])\.$", re.IGNORECASE
+)
+# Kept out of a bolded sentence: the colon and spaces that follow the label before it.
+_SENTENCE_LEAD = ": ;,"
+
+
+def _sentences(text: str) -> list[str]:
+    """``text`` cut into its sentences and the whitespace between them, in order; joined they are
+    ``text`` again."""
+    pieces: list[str] = []
+    start = 0
+    for m in _SENTENCE_BREAK.finditer(text):
+        tail = text[max(0, m.start() - 8) : m.start()]
+        if "\n" not in m.group(0) and _NOT_A_SENTENCE_END.search(tail):
+            continue
+        pieces += [text[start : m.start()], m.group(0)]
+        start = m.end()
+    pieces.append(text[start:])
+    return [piece for piece in pieces if piece]
+
+
+def _joined(runs: list[tuple[str, bool]]) -> list[tuple[str, bool]]:
+    """``runs`` without the empty ones, neighbours of the same weight joined into one run."""
+    joined: list[tuple[str, bool]] = []
+    for text, strong in runs:
+        if not text:
+            continue
+        if joined and joined[-1][1] == strong:
+            joined[-1] = (joined[-1][0] + text, strong)
+        else:
+            joined.append((text, strong))
+    return joined
+
+
+def _mmi_sentences_bold(chunk: str) -> list[tuple[str, bool]]:
+    """``chunk`` as runs of (text, bold): each sentence naming `MMI_TERMS` bold, without the
+    colon and spaces that lead into it after a label or the spaces after it; the rest plain."""
+    runs: list[tuple[str, bool]] = []
+    for piece in _sentences(chunk):
+        if MMI_TERMS.search(piece) is None:
+            runs.append((piece, False))
+            continue
+        sentence = piece.lstrip(_SENTENCE_LEAD)
+        core = sentence.rstrip()
+        runs += [(piece[: len(piece) - len(sentence)], False), (core, True)]
+        runs.append((sentence[len(core) :], False))
+    return _joined(runs)
+
+
+def _with_mmi_sentences(
+    segments: list[tuple[str, bool, bool, bool]],
+) -> list[tuple[str, bool, bool, bool]]:
+    """The runs with each sentence that names maximum medical improvement or permanent and
+    stationary status (`MMI_TERMS`) made bold, where it is not bold already. Labels and bold runs
+    pass through, and so does every run that names neither."""
+    out: list[tuple[str, bool, bool, bool]] = []
+    for chunk, bold, italic, underline in segments:
+        if bold or underline or MMI_TERMS.search(chunk) is None:
+            out.append((chunk, bold, italic, underline))
+        else:
+            out += [(text, strong, italic, False) for text, strong in _mmi_sentences_bold(chunk)]
+    return out
 
 
 # A body that keeps its line breaks is a DEPOSITION (every other category is flattened to one
@@ -755,8 +853,12 @@ def entry_body_segments(
     gets it underlined rather than bold - visible and harmless, and the alternative is
     guessing which bold spans are headings.
 
-    ``whole_bold`` is the diagnostic tier (see DIAGNOSTIC_CATEGORY): every run is bold and the
-    labels keep their underline, so the two tiers above still read inside it.
+    A label naming maximum medical improvement or permanent and stationary status is a KEY label,
+    and outside a bold section the sentence that names either is bold (`MMI_TERMS`).
+
+    ``whole_bold`` is the bold-throughout tier (`bold_throughout`: a diagnostic study or an
+    operative report): every run is bold and the labels keep their underline, so the two tiers
+    above still read inside it.
 
     Line breaks come out as ``PARAGRAPH_BREAK`` - see `_paragraphed`."""
     text = _paragraphed(text)
@@ -766,13 +868,14 @@ def entry_body_segments(
         if m.start() > pos:
             segments.append((text[pos : m.start()], carry_bold, False, False))
         if m.group(1) is not None:
-            carry_bold = _label_key(m.group(1)) in KEY_ENTRY_LABELS
+            carry_bold = _is_key_label(m.group(1))
             segments.append((m.group(1), carry_bold, False, True))
         else:
             segments.append((m.group(2) or m.group(3), carry_bold, True, False))
         pos = m.end()
     if pos < len(text or ""):
         segments.append((text[pos:], carry_bold, False, False))
+    segments = _with_mmi_sentences([segment for segment in segments if segment[0]])
     return [(t, b or whole_bold, i, u) for t, b, i, u in segments if t]
 
 
@@ -1197,9 +1300,9 @@ def build_mrr_document(
         cells[1].width = body_width
         cells[0].vertical_alignment = WD_ALIGN_VERTICAL.TOP
         cells[1].vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        diagnostic = bool(entry.get("diagnostic"))
+        whole_bold = bool(entry.get("boldThroughout"))
         _run(
-            cells[0].paragraphs[0], date_label(entry), bold=diagnostic, font=font, size=_ENTRY_SIZE
+            cells[0].paragraphs[0], date_label(entry), bold=whole_bold, font=font, size=_ENTRY_SIZE
         )
         body = cells[1].paragraphs[0]
         # Justified: the report is read as a finished document, and a ragged right edge on every
@@ -1207,16 +1310,16 @@ def build_mrr_document(
         body.alignment = WD_PARAGRAPH_ALIGNMENT.JUSTIFY
         # The entry header is PLAIN in the reviewers' own reports - date, author, facility
         # and type read as a sentence rather than a heading. Ours bolded it. A diagnostic
-        # study is the exception: bold throughout (see DIAGNOSTIC_CATEGORY).
-        _add_inline_runs(body, entry["summaryTitle"], bold=diagnostic, font=font, size=_ENTRY_SIZE)
+        # study or an operative report is the exception: bold throughout (`bold_throughout`).
+        _add_inline_runs(body, entry["summaryTitle"], bold=whole_bold, font=font, size=_ENTRY_SIZE)
         _run(
             body,
             title_separator(entry["summaryTitle"]),
-            bold=diagnostic,
+            bold=whole_bold,
             font=font,
             size=_ENTRY_SIZE,
         )
-        segments = entry_body_segments(entry["summaryText"], whole_bold=diagnostic)
+        segments = entry_body_segments(entry["summaryText"], whole_bold=whole_bold)
         for chunk, bold, italic, underline in segments:
             _run(
                 body,
