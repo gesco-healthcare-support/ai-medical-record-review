@@ -1431,6 +1431,27 @@ def _pages_received(raw: str) -> int | None:
     return value if value > 0 else None
 
 
+def _header_value(document: Document, field: str):
+    """A header field as the reviewer sees it: Pages received not typed is the office count."""
+    if field == "pages_received":
+        return document.letter_pages_received()
+    return getattr(document, field)
+
+
+def _typed_pages_received(document: Document, raw: str) -> int | None:
+    """What `put_header` stores for Pages received: None for a value equal to the office count.
+
+    The box shows the typed office count when nobody typed Pages received (`Document.listing`),
+    and the header saves itself whole, so it sends that count back on any edit. Stored as typed
+    it would stop following the count when the uploader corrects it (Edit upload, the billing
+    sheet); stored as None it shows, and the letter counts, the same number - and keeps
+    following."""
+    typed = _pages_received(raw)
+    if typed is not None and typed == document.office_pages():
+        return None
+    return typed
+
+
 @router.put("/{document_id}/header")
 def put_header(
     payload: HeaderPayload,
@@ -1439,7 +1460,7 @@ def put_header(
     user: User = Depends(current_active_user),
 ):
     """Persist the reviewer-edited report header on the document."""
-    before = {field: getattr(document, field) for field in _HEADER_FIELDS}
+    before = {field: _header_value(document, field) for field in _HEADER_FIELDS}
     document.patient_first_name = payload.patient_first_name
     document.patient_last_name = payload.patient_last_name
     document.patient_dob = payload.patient_dob
@@ -1452,11 +1473,13 @@ def put_header(
     # instead of costing the reviewer the rest of the header they just typed.
     document.letter_type = payload.letter_type if payload.letter_type in LETTER_TYPES else ""
     document.letter_date = payload.letter_date
-    document.pages_received = _pages_received(payload.pages_received)
+    document.pages_received = _typed_pages_received(document, payload.pages_received)
     session.commit()
     # Which fields changed, by name - never the values, which are the patient's details.
     # An unset field and a blank one are the same "nothing", so "" over None is not a change.
-    changed = sorted(f for f in _HEADER_FIELDS if (getattr(document, f) or "") != (before[f] or ""))
+    changed = sorted(
+        f for f in _HEADER_FIELDS if (_header_value(document, f) or "") != (before[f] or "")
+    )
     audit(session, "header.edit", user.id, document.id, detail="changed=" + ",".join(changed))
     return document.listing()
 
@@ -3618,9 +3641,10 @@ def _letter_pages(document: Document) -> int:
     real figure, which is what `pages_received` exists to hold.
 
     NULL until somebody types it, and then this is the count the letter always used, so a record
-    nobody has filled in reads exactly as it did before that field existed.
+    nobody has filled in reads exactly as it did before that field existed - unless the uploader
+    typed an office count, which is that figure (`letter_pages_received`).
     """
-    return document.pages_received or document.page_count
+    return document.letter_pages_received() or document.page_count
 
 
 def _deliverable_filename(document: Document, suffix: str, ext: str, *, fallback: str) -> str:
@@ -3863,7 +3887,7 @@ def _memo_docx_bytes(
             # Today, in the format their own memo prints. The reviewer is writing it now, and
             # nothing on the record records when a memo was sent.
             memo_date=datetime.now(UTC).strftime("%B %d, %Y"),
-            pages_stated=document.pages_received or 0,
+            pages_stated=document.letter_pages_received() or 0,
             pages_on_file=document.page_count or 0,
         ),
     )
@@ -3974,7 +3998,7 @@ def _record_accounting(session: Session, document: Document):
         return None
     return record_accounting(
         rows,
-        document.pages_received or document.page_count,
+        document.letter_pages_received() or document.page_count,
         # The file's own length, so a mistyped cover-sheet figure cannot blank the closing
         # sentences of three deliverables - see `record_accounting`.
         pages_on_file=document.page_count,

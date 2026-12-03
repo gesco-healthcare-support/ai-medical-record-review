@@ -220,7 +220,8 @@ class Document(Base):
     # PDF before it reaches us, so the file is reliably 2-3 pages longer than what arrived -
     # measured against four human deliverables: 311/309, 293/290, 244/241, 229/226. Their own
     # cover sheet carries the real figure and this is where it goes. NULL means nobody has
-    # said, and every consumer falls back to `page_count` exactly as before.
+    # said: every consumer then takes the office count the uploader typed
+    # (`letter_pages_received`), else falls back to `page_count` exactly as before.
     pages_received: Mapped[int | None] = mapped_column(Integer)
     # The reviewer chose "One entry per date" for this record (a Kaiser or hospital record,
     # services/date_entries.py): its neighbouring same-date rows were merged, and the letter folds
@@ -340,6 +341,27 @@ class Document(Base):
             return self.received_on + timedelta(days=REPORT_DAYS_AFTER_RECEIVED)
         return self.appointment_date
 
+    def office_pages(self) -> int | None:
+        """The office count somebody typed - at upload, in Edit upload or on the billing sheet -
+        or None (none typed, or a count of 0).
+
+        Never the count the billing sheet works out from the files. Measured on the live records
+        (2026-12-03): where the office count was typed, the Pages received the reviewer typed was
+        the same number on 36 of 36 records; the worked-out count matched it on 4 of 18 and was
+        1-2 pages high on most - the office's internal email is usually inside the one PDF
+        uploaded as records, so nothing leaves it out."""
+        return self.office_count or None
+
+    def letter_pages_received(self) -> int | None:
+        """The pages received that the header shows and the letter counts: what the reviewer
+        typed in Pages received, else the typed office count (`office_pages`), else None - and the
+        letter then counts the file's own pages, as before either existed.
+
+        A reviewer asked for it (2026-12-02): the uploader already counted the pages, and the
+        reviewer typed the same number again. Both leave out the pages the office adds to the
+        records - the reason `pages_received` exists - so they are one count."""
+        return self.pages_received or self.office_pages()
+
     def listing(self):
         """Landing-page shape; original_filename is shown to its owner only."""
         job = self.active_job
@@ -364,8 +386,9 @@ class Document(Base):
             "letter_type": self.letter_type or "",
             "letter_date": self.letter_date or "",
             # Empty string rather than 0 for an unset count: the field is a text input and 0
-            # would read as a real answer of zero pages.
-            "pages_received": "" if self.pages_received is None else self.pages_received,
+            # would read as a real answer of zero pages. Not typed, it is the office count the
+            # uploader typed (`letter_pages_received`).
+            "pages_received": self.letter_pages_received() or "",
             "one_entry_per_date": bool(self.one_entry_per_date),
             "completed_at": _utc_iso(self.completed_at),
             "downloaded_at": _utc_iso(self.downloaded_at),

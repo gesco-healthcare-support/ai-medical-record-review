@@ -522,6 +522,13 @@ the hook, so both bars and the export dialog read one copy.
   longer has it, so a blur cannot write a different doctor. The doctor list comes from the backend with
   the record (`doctors`). The letter options are a constant in the component (`LETTER_OPTIONS`); the
   record's `letter_types` list is typed but not read.
+- On a record uploaded with "Upload records" "pages received" shows the office count the
+  uploader typed (at upload, in Edit upload or on the billing sheet) when nobody typed a number
+  here - a reviewer's ask, 2026-12-02: the two are one count, and on the live records they were
+  the same on 36 of 36. Never the count worked out from the files, which is usually 1-2 pages
+  high (the office's internal email is inside the one PDF uploaded). The server sends it in the
+  document's `pages_received`, so the bar does nothing of its own; a number typed over it is
+  kept, and an emptied box shows the office count again.
 - A "pages received" figure far from the file's own page count shows a warning under the field
   naming both numbers (`pageCountWarning()`, #330): past the larger of 10 pages and a tenth of the
   file, since real cover sheets run a few pages short of the file. It never blocks the save; the
