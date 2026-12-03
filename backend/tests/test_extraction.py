@@ -304,7 +304,7 @@ def test_a_blank_or_malformed_read_blanks_the_asked_letter_fields_too(monkeypatc
 def _record(page_count=50, **stored):
     fields = dict.fromkeys(_LETTER, None)
     fields.update(stored)
-    return SimpleNamespace(page_count=page_count, **fields)
+    return SimpleNamespace(page_count=page_count, office_pages=lambda: None, **fields)
 
 
 _FOUND = {
