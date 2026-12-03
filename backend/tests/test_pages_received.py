@@ -334,3 +334,21 @@ async def test_the_memo_says_the_office_count_arrived(client):
 
     text = " ".join(p.text for p in docx.Document(io.BytesIO(memo)).paragraphs)
     assert "received 4 pages of medical records" in text
+
+
+async def test_a_count_typed_before_that_equals_the_office_count_is_not_a_change(client):
+    """GUARD: a record whose reviewer typed the office count itself (before the header showed it)
+    keeps showing that number when the header saves; it then follows the count, and the audit
+    names only what the reviewer changed."""
+    await _login(client)
+    doc_id = await _upload(client)
+    with get_sessionmaker()() as session:
+        document = session.get(Document, doc_id)
+        assert document is not None
+        document.pages_received = 4
+        session.commit()
+
+    saved = await _save_header(client, doc_id, law_firm="Synthetic Firm")
+
+    assert (saved["pages_received"], _stored(doc_id)) == (4, None)
+    assert _header_edits(doc_id) == ["changed=law_firm"]
