@@ -3536,8 +3536,11 @@ def test_no_other_category_is_disturbed_by_the_catch_all_change():
     assert "Range of motion" in treating
     assert "verdict IS the content" not in treating
     # And 15 keeps the minimal preamble it was deliberately given (see _KNOWN_CATEGORIES) - the
-    # same as 10's but for the form's response section, which only an authorization request prints.
-    assert se.build_preamble("15") == rfa.replace(se._C_RFA_RESPONSE, "")
+    # same as 10's but for the form's request and response section, which only an authorization
+    # request prints.
+    assert se.build_preamble("15") == rfa.replace(se._C_RFA_REQUEST, "").replace(
+        se._C_RFA_RESPONSE, ""
+    )
 
 
 def test_every_catalog_category_is_registered_in_the_preamble_sets():
@@ -5819,6 +5822,26 @@ def test_a_request_for_authorization_is_told_to_report_the_forms_response():
     assert "Approved, Denied or modified, and Delay" in preamble
     assert "from the page images" in preamble
     assert "write nothing about the response" in preamble
+
+
+def test_a_request_for_authorization_is_told_to_give_the_request_its_own_heading():
+    """WHEN a category 10 summary is prompted, THE SYSTEM SHALL tell it to write what the form
+    requests under its own **Service/Good Requested** point after the diagnoses - never as a plain
+    sentence, never without the heading (a reviewer's report, 2026-12-03) - before the response
+    point that ends the summary."""
+    preamble = se.build_preamble("10")
+    assert se._C_RFA_REQUEST in preamble
+    assert "**Service/Good Requested**" in preamble
+    assert "Never write the request as a plain sentence" in preamble
+    assert "never leave it without its heading" in preamble
+    assert preamble.index(se._C_RFA_REQUEST) < preamble.index(se._C_RFA_RESPONSE)
+
+
+@pytest.mark.parametrize("category", ["1", "5", "15", "100", "99"])
+def test_no_other_category_is_told_about_the_request_heading(category):
+    """GUARD: the rule is about one state form - not a treating report that also requests
+    treatment (1, 5), not a utilization review letter (15), not the catch-all, not an unknown id."""
+    assert se._C_RFA_REQUEST not in se.build_preamble(category)
 
 
 @pytest.mark.parametrize("category", ["1", "15", "100", "99"])
