@@ -212,6 +212,25 @@ _C_EMBEDDED_REVIEW = (
 
 _C_CODES = "- Do NOT write ICD, CPT, or other billing codes, even when the document lists them.\n"
 
+# What a Request for Authorization asks for, category 10 only, under its own heading. A reviewer
+# reported on 2026-12-03 that the request sometimes comes out as a plain sentence after the
+# diagnoses, or with no bold heading at all - mostly on Gemini, once on our own model - while
+# another form of the same record came out right. The category prompt names the point (b,
+# Service/Good Requested), but all three of its examples wrote the request as plain text:
+# "Requested twelve sessions ..." after the diagnoses, twice, and once with no heading at all; a
+# model follows an example over a list. The examples now carry the heading, and this block says it
+# where a deployment's own prompt row shadows `prompts.py`. It sits before `_C_RFA_RESPONSE`, whose
+# point ends the summary.
+RFA_REQUEST_LABEL = "Service/Good Requested"
+_C_RFA_REQUEST = (
+    "- A Request for Authorization asks for something: a treatment, test, referral, medication or "
+    "piece of equipment. Write what it asks for under its own "
+    f"**{RFA_REQUEST_LABEL}** point, after the diagnoses, in the form's own words, for example "
+    f"**Diagnoses**: Right carpal tunnel syndrome. **{RFA_REQUEST_LABEL}**: EMG/NCS of the right "
+    "upper extremity. Never write the request as a plain sentence inside or after another point, "
+    "and never leave it without its heading, even when it is the only point.\n"
+)
+
 # The answer printed on a Request for Authorization, category 10 only. The state form (DWC Form
 # RFA) ends with a "Claims Administrator/Utilization Review Organization (URO) Response" section:
 # boxes for Approved, Denied or modified and Delay, two more for a request previously denied and
@@ -913,9 +932,10 @@ _VISIT_LOG_CATEGORIES = frozenset({"3", "5"})
 # review - verified by scanning all 14 category prompts - so only they carry that rule and only they
 # can act on a list of the record's other studies.
 _EMBEDDED_REVIEW_CATEGORIES = frozenset({"12", "13"})
-# Requests for Authorization: told to report the form's response section (`_C_RFA_RESPONSE`), and
-# audited with the page images (`_audit_from_the_pages`). An unknown id gets neither - the rule is
-# about one state form, not a content rule a new category could need.
+# Requests for Authorization: told to give the request its own heading (`_C_RFA_REQUEST`) and to
+# report the form's response section (`_C_RFA_RESPONSE`), and audited with the page images
+# (`_audit_from_the_pages`). An unknown id gets none of it - the rules are about one state form,
+# not content rules a new category could need.
 _RFA_CATEGORIES = frozenset({"10"})
 # The catch-all. Its ID is known; its CONTENT is not, and that is the distinction this exists to
 # draw (#216). Every other known id earns a reduced preamble because its documents structurally
@@ -1000,8 +1020,9 @@ def build_preamble(category, marked_choices=False) -> str:
     splits the body at the marks - and it does that only for `_VISIT_LOG_CATEGORIES`. Sending the
     instruction anywhere else would put the marks into a delivered summary.
 
-    `_C_RFA_RESPONSE` goes to `_RFA_CATEGORIES` alone - an unknown id does not get it either: it
-    describes one state form's response section, which no other document type prints.
+    `_C_RFA_REQUEST` and `_C_RFA_RESPONSE` go to `_RFA_CATEGORIES` alone - an unknown id does not
+    get them either: they describe one state form's request and response section, which no other
+    document type prints.
     """
     cat = str(category)
     unknown = cat not in _KNOWN_CATEGORIES
@@ -1023,7 +1044,7 @@ def build_preamble(category, marked_choices=False) -> str:
         parts.append(_C_EMBEDDED_REVIEW)
     parts.append(_C_CODES)
     if cat in _RFA_CATEGORIES:
-        parts.append(_C_RFA_RESPONSE)
+        parts += [_C_RFA_REQUEST, _C_RFA_RESPONSE]
     if measurements:
         parts += [_C_VITALS, _C_PAIN, _C_RANGE_OF_MOTION]
     parts += ["\n", _FORMAT_HEADER]

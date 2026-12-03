@@ -180,6 +180,15 @@ the sentence-case rule (`_F_SENTENCE_CASE`). The rest depend on the category set
   and a category 10 audit reads them too (see [Audit](#audit)). Category 10's own points name it as
   point d as well; the block carries it where a deployment's own prompt row shadows `prompts.py`.
   No other category gets it, an unknown id included.
+- **10 is told to give the request its own heading** (`_C_RFA_REQUEST`, before the response
+  block): what the form asks for - a treatment, test, referral, medication or equipment - goes
+  under a `**Service/Good Requested**` point after the diagnoses, never as a plain sentence
+  inside or after another point and never without the heading. A reviewer reported on
+  2026-12-03 that the request sometimes came out as a sentence after the diagnoses, or with no
+  bold heading at all, mostly on Gemini. Category 10's prompt named the point, but all three of
+  its examples wrote the request as plain text ("Requested twelve sessions ..."), and a model
+  follows an example; the examples now carry the heading. The block says it again where a
+  deployment's own prompt row shadows `prompts.py`. No other category gets it.
 - **15, 16 and 17 get the minimal preamble on purpose.** A discharge summary (16) would be told by
   `_C_NORMAL_FINDINGS` to omit what is normal, which is most of its content; a job description (17)
   describes a job, not a patient. Their requirements are stated in their own prompts instead.

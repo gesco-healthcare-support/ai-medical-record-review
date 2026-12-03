@@ -6,6 +6,8 @@ while the served prompt said something else. These are the properties a reviewer
 so they are worth pinning even though prompt text is not logic.
 """
 
+import re
+
 from app.services.prompts import prompts
 
 
@@ -62,6 +64,32 @@ class TestCategory01InterimHistory:
         there would tell a medico-legal evaluation to drop the history it exists to record."""
         assert "Interim History" not in prompts["category_12"]
         assert "Interim History" not in prompts["category_13"]
+
+
+class TestCategory10Request:
+    """A reviewer, 2026-12-03: an RFA summary sometimes writes the request as a plain sentence
+    after the diagnoses, or with no bold heading at all. The prompt named the point, but every
+    one of its examples wrote the request as plain text, and a model copies an example. The shared
+    rule that carries it is `summarize_engine._C_RFA_REQUEST`; the category's own prompt says it too."""
+
+    def test_the_request_is_its_own_point_under_its_heading(self):
+        """WHEN the category 10 prompt is rendered, THE SYSTEM SHALL name the request as point b
+        and say it goes under that heading, never as a plain sentence."""
+        prompt = prompts["category_10"]
+        assert "b.\tService/Good Requested (if specified)" in prompt
+        assert "never as a plain sentence after the diagnoses" in prompt
+        assert "never without that heading, even when it is the only point" in prompt
+
+    def test_every_example_writes_the_request_under_its_heading(self):
+        """WHEN the category 10 examples are rendered, THE SYSTEM SHALL show the request under
+        **Service/Good Requested** in each, and no sentence starting with "Requested" - the
+        shape the model copied."""
+        prompt = prompts["category_10"]
+        examples = re.findall(r"<example>\n(.*?)\n</example>", prompt, re.DOTALL)
+        assert len(examples) == 3
+        for example in examples:
+            assert "**Service/Good Requested**: " in example, example
+            assert not re.search(r"(?:^|[.:] )Requested\b", example), example
 
 
 class TestCategory10Response:
