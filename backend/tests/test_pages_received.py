@@ -6,9 +6,11 @@ Model: `Document.office_pages`, `Document.letter_pages_received`, `Document.list
 /api/documents/{id}/header (api/documents.py `_typed_pages_received`), and the letter's count
 (`_letter_pages`, `_record_accounting`). Prefill: services/extraction.py."""
 
+import io
 from datetime import date
 from types import SimpleNamespace
 
+import docx
 import pymupdf
 import pytest
 from rq import Queue
@@ -19,6 +21,7 @@ from app.auth.password import MrrPasswordHelper
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import NOT_COUNTED_KINDS, AuditLog, Document, ReviewRow, User
+from app.schemas.documents import ExportPayload
 from app.services import billing_sheet, extraction, received_files
 from app.worker.queues import OCR_QUEUE, get_redis
 from tests.conftest import lanes, unique_test_email
@@ -315,3 +318,19 @@ async def test_the_letter_counts_the_office_count(client):
 
     assert accounting is not None
     assert (accounting.pages_received, accounting.pages_remarked) == (4, 4)
+
+
+async def test_the_memo_says_the_office_count_arrived(client):
+    """DEMONSTRATES: the covering memo of a record not yet reviewed - no rows - says the office
+    count of pages arrived, not the file's 6."""
+    await _login(client)
+    doc_id = await _upload(client)
+    with get_sessionmaker()() as session:
+        document = session.get(Document, doc_id)
+        assert document is not None
+        memo = documents_api._memo_docx_bytes(
+            session, document, ExportPayload(), SimpleNamespace(name="Synthetic")
+        )
+
+    text = " ".join(p.text for p in docx.Document(io.BytesIO(memo)).paragraphs)
+    assert "received 4 pages of medical records" in text
