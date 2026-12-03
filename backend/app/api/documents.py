@@ -1441,10 +1441,11 @@ def _header_value(document: Document, field: str):
 def _typed_pages_received(document: Document, raw: str) -> int | None:
     """What `put_header` stores for Pages received: None for a value equal to the office count.
 
-    The box shows the office count when nobody typed one (`Document.listing`), and the header
-    saves itself whole, so it sends that count back on any edit. Stored as typed it would stop
-    following the count when the uploader corrects it or the files change (Edit upload); stored
-    as None it shows, and the letter counts, the same number - and keeps following."""
+    The box shows the typed office count when nobody typed Pages received (`Document.listing`),
+    and the header saves itself whole, so it sends that count back on any edit. Stored as typed
+    it would stop following the count when the uploader corrects it (Edit upload, the billing
+    sheet); stored as None it shows, and the letter counts, the same number - and keeps
+    following."""
     typed = _pages_received(raw)
     if typed is not None and typed == document.office_pages():
         return None
@@ -3640,8 +3641,8 @@ def _letter_pages(document: Document) -> int:
     real figure, which is what `pages_received` exists to hold.
 
     NULL until somebody types it, and then this is the count the letter always used, so a record
-    nobody has filled in reads exactly as it did before that field existed - unless it was put
-    together from received files, whose office count is that figure (`letter_pages_received`).
+    nobody has filled in reads exactly as it did before that field existed - unless the uploader
+    typed an office count, which is that figure (`letter_pages_received`).
     """
     return document.letter_pages_received() or document.page_count
 

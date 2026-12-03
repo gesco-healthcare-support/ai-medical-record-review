@@ -229,8 +229,8 @@ def prefill_letter_fields(document, header) -> list[str]:
     Never over a value a reviewer typed, so a re-identify or a second "Detect header" leaves their
     fields alone. pages_received is kept only when it is at most the record's page count - the
     count a covering letter states cannot exceed the pages on file - and never on a record that
-    has an office count (`Document.office_pages`): the uploader counted those pages, and the
-    header already shows that count. Returns the names it filled (never the values: they come
+    has a typed office count (`Document.office_pages`): the uploader counted those pages, and
+    the header already shows that count. Returns the names it filled (never the values: they come
     from the patient's record).
     """
     filled = []

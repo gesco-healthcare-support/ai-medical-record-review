@@ -48,12 +48,6 @@ _CASCADE_DELETE_ORPHAN = "all, delete-orphan"
 VISITS_WITHOUT_APPOINTMENT: tuple[str, ...] = ("SUPP", "LATE")
 REPORT_DAYS_AFTER_RECEIVED = 40
 
-# Received files that are not part of the records sent, so not in the office count
-# (services/received_files.py `KINDS`): the office's own internal email, a guide for the
-# reviewer, and the envelope (the office's answers of 2026-11-19). The billing sheet counts
-# with it, and so does `Document.office_pages`.
-NOT_COUNTED_KINDS = frozenset({"email", "envelope"})
-
 
 def _iso_day(value: date | None) -> str:
     """A stored day as ``YYYY-MM-DD``, or ``""`` when there is none - the list's date fields."""
@@ -226,8 +220,8 @@ class Document(Base):
     # PDF before it reaches us, so the file is reliably 2-3 pages longer than what arrived -
     # measured against four human deliverables: 311/309, 293/290, 244/241, 229/226. Their own
     # cover sheet carries the real figure and this is where it goes. NULL means nobody has
-    # said: every consumer then takes the office count of a record put together from received
-    # files (`letter_pages_received`), else falls back to `page_count` exactly as before.
+    # said: every consumer then takes the office count the uploader typed
+    # (`letter_pages_received`), else falls back to `page_count` exactly as before.
     pages_received: Mapped[int | None] = mapped_column(Integer)
     # The reviewer chose "One entry per date" for this record (a Kaiser or hospital record,
     # services/date_entries.py): its neighbouring same-date rows were merged, and the letter folds
@@ -348,31 +342,19 @@ class Document(Base):
         return self.appointment_date
 
     def office_pages(self) -> int | None:
-        """The office count of a record put together from received files: the count typed on
-        the billing sheet, else every page received but the internal email and the envelope
-        (`NOT_COUNTED_KINDS`). None for a record uploaded as one PDF before the upload form
-        (no `received_on`), or a count of 0.
+        """The office count somebody typed - at upload, in Edit upload or on the billing sheet -
+        or None (none typed, or a count of 0).
 
-        The billing sheet's worked-out count also counts a condensed deposition sheet four times
-        once the pages are read (`billing_sheet.reading`); this one does not, because the
-        letter counts its rows in the file's own pages. The check has found no condensed
-        transcript on the live records (2026-11-24), so the two agree in practice."""
-        if self.office_count is not None:
-            return self.office_count or None
-        if self.received_on is None:
-            return None
-        if not self.received_parts:
-            return self.page_count or None
-        pages = sum(
-            int(part["end"]) - int(part["start"]) + 1
-            for part in self.received_parts
-            if part.get("kind") not in NOT_COUNTED_KINDS
-        )
-        return pages or None
+        Never the count the billing sheet works out from the files. Measured on the live records
+        (2026-12-03): where the office count was typed, the Pages received the reviewer typed was
+        the same number on 36 of 36 records; the worked-out count matched it on 4 of 18 and was
+        1-2 pages high on most - the office's internal email is usually inside the one PDF
+        uploaded as records, so nothing leaves it out."""
+        return self.office_count or None
 
     def letter_pages_received(self) -> int | None:
         """The pages received that the header shows and the letter counts: what the reviewer
-        typed in Pages received, else the office count (`office_pages`), else None - and the
+        typed in Pages received, else the typed office count (`office_pages`), else None - and the
         letter then counts the file's own pages, as before either existed.
 
         A reviewer asked for it (2026-12-02): the uploader already counted the pages, and the
@@ -404,8 +386,8 @@ class Document(Base):
             "letter_type": self.letter_type or "",
             "letter_date": self.letter_date or "",
             # Empty string rather than 0 for an unset count: the field is a text input and 0
-            # would read as a real answer of zero pages. Not typed, it is the office count of a
-            # record put together from received files (`letter_pages_received`).
+            # would read as a real answer of zero pages. Not typed, it is the office count the
+            # uploader typed (`letter_pages_received`).
             "pages_received": self.letter_pages_received() or "",
             "one_entry_per_date": bool(self.one_entry_per_date),
             "completed_at": _utc_iso(self.completed_at),

@@ -1,10 +1,13 @@
-"""Pages received follows the office count (a reviewer's ask, 2026-12-02): on a record put together
-from received files, the header's Pages received shows - and the letter counts - the office count
-the upload already has, until a reviewer types another number. Synthetic records only.
+"""Pages received follows the office count (a reviewer's ask, 2026-12-02): on a record uploaded with
+"Upload records", the header's Pages received shows - and the letter counts - the office count the
+uploader typed, until a reviewer types another number. Never the count worked out from the files:
+on the live records the reviewers' Pages received was the typed office count on 36 of 36 records
+and the worked-out one on 4 of 18 (2026-12-03). Synthetic records only.
 
 Model: `Document.office_pages`, `Document.letter_pages_received`, `Document.listing`. Routes: PUT
-/api/documents/{id}/header (api/documents.py `_typed_pages_received`), and the letter's count
-(`_letter_pages`, `_record_accounting`). Prefill: services/extraction.py."""
+/api/documents/{id}/header (api/documents.py `_typed_pages_received`), the office count typed at
+upload, in Edit upload and on the billing sheet, and the letter's count (`_letter_pages`,
+`_record_accounting`, the memo). Prefill: services/extraction.py."""
 
 import io
 from datetime import date
@@ -20,9 +23,9 @@ from app.api import documents as documents_api
 from app.auth.password import MrrPasswordHelper
 from app.config import get_settings
 from app.db import get_sessionmaker
-from app.models import NOT_COUNTED_KINDS, AuditLog, Document, ReviewRow, User
+from app.models import AuditLog, Document, ReviewRow, User
 from app.schemas.documents import ExportPayload
-from app.services import billing_sheet, extraction, received_files
+from app.services import extraction, received_files
 from app.worker.queues import OCR_QUEUE, get_redis
 from tests.conftest import lanes, unique_test_email
 
@@ -69,7 +72,7 @@ def _part(kind: str, start: int, end: int) -> dict:
 
 def _received(**fields) -> Document:
     """A record put together from received files: a letter, 5 pages of records, a 2-page internal
-    email and an envelope - 9 pages, 6 of them counted."""
+    email and an envelope - 9 pages, 6 of them the worked-out office count."""
     parts = [
         _part("advocacy_letter", 1, 1),
         _part("records", 2, 6),
@@ -82,24 +85,21 @@ def _received(**fields) -> Document:
 # --- the model ------------------------------------------------------------------------------------
 
 
-def test_the_office_count_is_every_page_received_but_the_email_and_the_envelope():
-    """DEMONSTRATES: the count the office makes - the letter and the records, not the pages the
-    office adds (its internal email) nor the envelope."""
-    assert _received().office_pages() == 6
-
-
-def test_a_count_typed_on_the_billing_sheet_is_the_office_count():
-    """DEMONSTRATES: the uploader's own count wins over the worked-out one. GUARD: a typed 0 is
-    no count of pages received at all."""
+def test_the_office_count_is_the_one_the_uploader_typed():
+    """DEMONSTRATES: the count typed at upload or on the billing sheet. GUARD: a typed 0 is no
+    count of pages received at all."""
     assert _received(office_count=5).office_pages() == 5
     assert _received(office_count=0).office_pages() is None
 
 
-def test_one_file_uploaded_with_the_form_is_counted_whole():
-    """GUARD: one file sent as records counts every page; a record put together before its files
-    were listed counts the file."""
-    assert _received(page_count=7, received_parts=[_part("records", 1, 7)]).office_pages() == 7
-    assert _received(page_count=7, received_parts=None).office_pages() == 7
+def test_the_count_worked_out_from_the_files_is_never_used():
+    """GUARD: with no office count typed, the header stays empty and the letter counts the file as
+    before - the worked-out count is usually 1-2 pages high, because the office's internal email
+    is inside the one PDF uploaded as records."""
+    for record in (_received(), _received(received_parts=[_part("records", 1, 9)])):
+        assert record.office_pages() is None
+        assert record.letter_pages_received() is None
+        assert record.listing()["pages_received"] == ""
 
 
 def test_a_record_uploaded_as_one_pdf_before_the_form_has_no_office_count():
@@ -112,24 +112,16 @@ def test_a_record_uploaded_as_one_pdf_before_the_form_has_no_office_count():
 
 def test_a_count_the_reviewer_typed_wins_over_the_office_count():
     """GUARD: Pages received typed in the header is what the reviewer said, and stays so."""
-    typed = _received(pages_received=12)
+    typed = _received(office_count=5, pages_received=12)
     assert typed.letter_pages_received() == 12
     assert typed.listing()["pages_received"] == 12
 
 
-def test_the_header_shows_the_office_count_when_nobody_typed_one():
+def test_the_header_shows_the_typed_office_count_when_nobody_typed_one():
     """DEMONSTRATES: the reviewer's ask - Pages received is filled from the upload."""
-    record = _received()
-    assert record.letter_pages_received() == 6
-    assert record.listing()["pages_received"] == 6
-
-
-def test_the_billing_sheet_and_the_header_count_the_same_pages():
-    """GUARD: one rule. The sheet's worked-out count of a record with no condensed transcript is
-    the header's, and both leave out the same kinds of file."""
-    record = _received()
-    assert billing_sheet.NOT_COUNTED_KINDS is NOT_COUNTED_KINDS
-    assert len(billing_sheet.counted_pages(record.received_parts, 9)) == record.office_pages()
+    record = _received(office_count=5)
+    assert record.letter_pages_received() == 5
+    assert record.listing()["pages_received"] == 5
 
 
 def test_a_letter_stated_count_is_never_filled_over_the_office_count():
@@ -187,7 +179,8 @@ _FIELDS = {
 _FILES = [("advocacy_letter", _pdf(1)), ("records", _pdf(3)), ("email", _pdf(2))]
 
 
-async def _upload(client) -> str:
+async def _upload(client, office_count: str = "4") -> str:
+    """Upload the files with "Upload records", the office count typed as given ("" = none)."""
     tokens = []
     for i, (_, body) in enumerate(_FILES):
         resp = await client.post(
@@ -196,7 +189,12 @@ async def _upload(client) -> str:
         )
         assert resp.status_code == 201, resp.text
         tokens.append(resp.json()["token"])
-    data = {**_FIELDS, "kinds": [kind for kind, _ in _FILES], "tokens": tokens}
+    data = {
+        **_FIELDS,
+        "office_count": office_count,
+        "kinds": [kind for kind, _ in _FILES],
+        "tokens": tokens,
+    }
     resp = await client.post("/api/documents/combine", data=data)
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
@@ -213,6 +211,10 @@ _HEADER = (
     "letter_date",
     "pages_received",
 )
+
+
+async def _shown(client, doc_id: str):
+    return (await client.get(f"/api/documents/{doc_id}")).json()["pages_received"]
 
 
 async def _save_header(client, doc_id: str, **changes):
@@ -235,6 +237,27 @@ async def _set_office_count(client, doc_id: str, value: str) -> None:
     assert resp.status_code == 200, resp.text
 
 
+async def _type_on_the_billing_sheet(client, doc_id: str, value: str) -> None:
+    """The uploader types the office count on the billing sheet."""
+    got = (await client.get(f"/api/documents/{doc_id}/billing")).json()
+    fields = (
+        "visit_type",
+        "appointment_date",
+        "doctor",
+        "interpreter",
+        "claim_numbers",
+        "location",
+        "previous_visit",
+        "declared_pages",
+        "discrepancy_reason",
+        "records_from",
+        "depo_pages",
+    )
+    body = {key: got[key] for key in fields} | {"office_count": value}
+    resp = await client.put(f"/api/documents/{doc_id}/billing", json=body)
+    assert resp.status_code == 200, resp.text
+
+
 def _stored(doc_id: str) -> int | None:
     with get_sessionmaker()() as session:
         document = session.get(Document, doc_id)
@@ -253,15 +276,28 @@ def _header_edits(doc_id: str) -> list[str | None]:
         )
 
 
-async def test_an_uploaded_records_header_shows_its_office_count(client):
-    """DEMONSTRATES: the reviewer opens the record and Pages received already says 4 - the
-    letter and the records, not the office's email."""
+async def test_an_uploaded_records_header_shows_the_office_count_typed_at_upload(client):
+    """DEMONSTRATES: the reviewer opens the record and Pages received already says 4 - the count
+    the uploader typed, not the file's 6 pages."""
     await _login(client)
-    doc_id = await _upload(client)
+    doc_id = await _upload(client, office_count="4")
 
     shown = (await client.get(f"/api/documents/{doc_id}")).json()
 
     assert (shown["page_count"], shown["pages_received"]) == (6, 4)
+    assert _stored(doc_id) is None
+
+
+async def test_without_a_typed_office_count_the_header_waits_for_one(client):
+    """GUARD: an upload with the office count left blank shows nothing in Pages received (not the
+    worked-out 4); a count typed later on the billing sheet then reaches the header."""
+    await _login(client)
+    doc_id = await _upload(client, office_count="")
+    assert await _shown(client, doc_id) == ""
+
+    await _type_on_the_billing_sheet(client, doc_id, "4")
+
+    assert await _shown(client, doc_id) == 4
     assert _stored(doc_id) is None
 
 
@@ -277,7 +313,7 @@ async def test_the_header_saving_itself_keeps_following_the_office_count(client)
     assert _header_edits(doc_id) == ["changed=law_firm"]
 
     await _set_office_count(client, doc_id, "5")
-    assert (await client.get(f"/api/documents/{doc_id}")).json()["pages_received"] == 5
+    assert await _shown(client, doc_id) == 5
 
 
 async def test_a_typed_count_wins_and_clearing_it_brings_the_office_count_back(client):
@@ -289,7 +325,7 @@ async def test_a_typed_count_wins_and_clearing_it_brings_the_office_count_back(c
     saved = await _save_header(client, doc_id, pages_received="10")
     assert (saved["pages_received"], _stored(doc_id)) == (10, 10)
     await _set_office_count(client, doc_id, "5")
-    assert (await client.get(f"/api/documents/{doc_id}")).json()["pages_received"] == 10
+    assert await _shown(client, doc_id) == 10
 
     cleared = await _save_header(client, doc_id, pages_received="")
     assert (cleared["pages_received"], _stored(doc_id)) == (5, None)
@@ -334,6 +370,17 @@ async def test_the_memo_says_the_office_count_arrived(client):
 
     text = " ".join(p.text for p in docx.Document(io.BytesIO(memo)).paragraphs)
     assert "received 4 pages of medical records" in text
+
+
+async def test_without_an_office_count_the_letter_counts_the_file(client):
+    """GUARD: no office count typed and no Pages received - the letter counts the file's own
+    pages, exactly as before."""
+    await _login(client)
+    doc_id = await _upload(client, office_count="")
+    with get_sessionmaker()() as session:
+        document = session.get(Document, doc_id)
+        assert document is not None
+        assert documents_api._letter_pages(document) == 6
 
 
 async def test_a_count_typed_before_that_equals_the_office_count_is_not_a_change(client):
