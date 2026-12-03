@@ -52,7 +52,7 @@ import pymupdf
 from redis.exceptions import RedisError
 from sqlalchemy import select
 
-from app.models import VISITS_WITHOUT_APPOINTMENT, Document, PageText
+from app.models import NOT_COUNTED_KINDS, VISITS_WITHOUT_APPOINTMENT, Document, PageText
 from app.services.ocr import has_condensed_sheets
 from app.services.reporting import DOCTOR_NAMES
 from app.worker.queues import get_redis
@@ -85,10 +85,6 @@ _PARTY_ROWS: tuple[tuple[str, str], ...] = (
     ("insurance", "Insurance:"),
     ("copy_service", "Copy Srvs:"),
 )
-
-# Received files that are not part of the records sent, so not in the office count
-# (received_files.KINDS).
-NOT_COUNTED_KINDS = frozenset({"email", "envelope"})
 
 # A line of questions and answers: an optional transcript line number, then Q or A and the words.
 _QA_LINE = re.compile(r"(?m)^\s*(?:\d{1,2}\s+)?[QA][\.:]?\s+\S")
