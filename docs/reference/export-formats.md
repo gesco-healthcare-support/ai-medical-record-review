@@ -156,14 +156,21 @@ A bundle sent with `separateAs` (the Depositions preset sends `Deposition`) give
 sub-document, in record order, each holding only that sub-document's pages and no cover page.
 `_separate_filename()` names each `<separateAs> of <who> <MM-DD-YY>.pdf`:
 
-- `<who>` is the text after the last `deposition of`, `depo of` or `transcript of` pair in the
-  row's title, less those words ("Continued Deposition of John Doe" and "Transcript of the
-  Deposition of John Doe" both give `John Doe`; "Deposition of Custodian of Records" gives
-  `Custodian of Records`). A title in
-  capitals is title-cased. Nothing else in a title is read as a name: "Deposition Summary" or
-  "Deposition Transcript Volume 2" describe the document, not a person. A title with no name after
-  `of` (most deposition titles are the bare word "Deposition") gives the patient's first and last
-  name instead; with neither, the name is `<separateAs> <MM-DD-YY>.pdf`.
+- `<who>` is the text after the last `deposition of`, `depo of` or `transcript of` pair in a
+  title, less those words ("Continued Deposition of John Doe" and "Transcript of the Deposition of
+  John Doe" both give `John Doe`; "Deposition of Custodian of Records" gives
+  `Custodian of Records`). The title read first is the sub-document's SUMMARY title as the
+  Summaries tab and the Word letter show it (`_summary_titles()`: the summary with the row's exact
+  page range, a reviewer's correction included, its markers removed; a delivered summary before
+  one left out of the export), which names the deponent - `DEPOSITION OF <NAME>, VOLUME <N>`. When
+  there is no summary, or its title names no one, the row's own title is read, then the patient's
+  first and last name; with none of them, the name is `<separateAs> <MM-DD-YY>.pdf`. The row's
+  title alone named a doctor's deposition for the patient: it is what segmentation read off the
+  first page, often the bare word "Deposition" or the case caption (reviewer feedback,
+  2026-12-03). A title in capitals is cased word by word: a roman numeral and a word with no vowel
+  keep their capitals (`Volume II`, `MD`), a dotted word or an honorific reads `M.D.`, `Ph.D.`,
+  `Dr.`, `Jr.`. Nothing else in a title is read as a name: "Deposition Summary" or "Deposition
+  Transcript Volume 2" describe the document, not a person.
 - `<MM-DD-YY>` is the row's date; an undated row is named without one.
 - Every character outside `[A-Za-z0-9 .,'&()-]` is dropped. Spaces are kept.
 - A name already used in the same download gets ` (2)`, ` (3)` before `.pdf`.

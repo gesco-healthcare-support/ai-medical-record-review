@@ -86,6 +86,7 @@ class BundlePayload(BaseModel):
     # "<separateAs> of <who> <MM-DD-YY>.pdf" - e.g. "Deposition of <name> 12-04-25.pdf". The
     # reviewers asked for this for depositions: a record can hold several and they want each
     # one on its own, dated. More than one match comes back as a zip; exactly one as that PDF.
+    # <who> is the deponent the summary title names, else the row title's, else the patient.
     separateAs: str | None = None
     # Only the rows the reviewer ticked for summary. The Diagnostic & Operative bundle sends it, so
     # a document unticked as a duplicate stays out of its list and its PDF; see

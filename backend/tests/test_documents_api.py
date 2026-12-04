@@ -5871,6 +5871,60 @@ def test_a_name_keeps_nothing_that_breaks_a_download_header():
     assert name.endswith(" 12-04-25.pdf")
 
 
+# --- ...named for the deponent the SUMMARY title names --------------------------------------
+# Reviewer feedback, 2026-12-03: a doctor's deposition downloaded as "Deposition of <the patient>".
+# The row's title is what segmentation read off the first page - often the bare word "Deposition"
+# or the case caption, which names the patient. "Could you make it so it grabs the proper name,
+# such as in the summary title?"
+
+
+def test_the_summary_title_names_the_deponent_where_the_row_title_names_the_patient():
+    """DEMONSTRATES: the row read the caption, the summary read the deponent."""
+    row = {"title": "DEPOSITION OF ADA LOVELACE", "date": "12/04/2025"}
+    name = _separate_filename(row, _patient(), "Deposition", "DEPOSITION OF JANE ROE, M.D.")
+    assert name == "Deposition of Jane Roe, M.D. 12-04-25.pdf"
+
+
+def test_a_bare_row_title_takes_the_deponent_from_the_summary_title_not_the_patient():
+    """DEMONSTRATES: the common shape - the row says only "Deposition"."""
+    row = {"title": "Deposition", "date": "12/04/2025"}
+    name = _separate_filename(row, _patient(), "Deposition", "DEPOSITION OF JOHN DOE")
+    assert name == "Deposition of John Doe 12-04-25.pdf"
+
+
+@pytest.mark.parametrize(
+    ("summary_title", "who"),
+    [
+        ("DEPOSITION OF JOHN DOE, VOLUME II", "John Doe, Volume II"),
+        ("DEPOSITION OF JOHN DOE, MD", "John Doe, MD"),
+        ("DEPOSITION OF JOHN DOE, PH.D.", "John Doe, Ph.D."),
+        ("DEPOSITION OF DR. JOHN DOE", "Dr. John Doe"),
+        ("DEPOSITION OF JOHN DOE JR., VOLUME IV", "John Doe Jr., Volume IV"),
+        ("DEPOSITION OF MARY O'BRIEN-SMITH", "Mary O'Brien-Smith"),
+    ],
+)
+def test_a_name_in_capitals_keeps_its_numerals_and_credentials(summary_title, who):
+    """A summary title in capitals carries a volume and a credential, which `str.title()` over the
+    whole name wrote "Volume Ii" and "Md"."""
+    row = {"title": "Deposition", "date": "12/04/2025"}
+    name = _separate_filename(row, _patient(), "Deposition", summary_title)
+    assert name == f"Deposition of {who} 12-04-25.pdf"
+
+
+def test_a_summary_title_a_reviewer_typed_in_mixed_case_is_kept_as_written():
+    row = {"title": "Deposition", "date": "12/04/2025"}
+    name = _separate_filename(row, _patient(), "Deposition", "Deposition of Dr. Jane deRoe")
+    assert name == "Deposition of Dr. Jane deRoe 12-04-25.pdf"
+
+
+@pytest.mark.parametrize("summary_title", ["", "DEPOSITION TRANSCRIPT", "-"])
+def test_a_summary_title_that_names_no_one_falls_back_to_the_row_title(summary_title):
+    """GUARD: a summary title with no name after "of" is no better than none."""
+    row = {"title": "Deposition of Jane Roe", "date": "12/04/2025"}
+    name = _separate_filename(row, _patient(), "Deposition", summary_title)
+    assert name == "Deposition of Jane Roe 12-04-25.pdf"
+
+
 async def _two_depositions(client, doc_id, *, second_date="03/22/2025"):
     await _put_header(client, doc_id, patient_first_name="Ada", patient_last_name="Lovelace")
     rows = [
@@ -6009,6 +6063,123 @@ async def test_two_depositions_that_would_share_a_name_do_not_overwrite_each_oth
     assert names == [
         "Deposition of Ada Lovelace 12-04-25.pdf",
         "Deposition of Ada Lovelace 12-04-25 (2).pdf",
+    ]
+
+
+def _deposition_summary(doc_id, pages, title, *, edited_title=None, excluded=False, part=0, idx=1):
+    """A summary of the deposition on ``pages``, titled ``title`` (category 9, as delivered)."""
+    with get_sessionmaker()() as session:
+        job = Job(document_id=doc_id, kind="summarize", state="done", model="m", prompt_version="1")
+        session.add(job)
+        session.flush()
+        session.add(
+            Summary(
+                document_id=doc_id,
+                job_id=job.id,
+                idx=idx,
+                part=part,
+                title=title,
+                edited_title=edited_title,
+                text="text",
+                date="12/04/2025",
+                excluded=excluded,
+                row_start=pages[0],
+                row_end=pages[1],
+                row_category="9",
+            )
+        )
+        session.commit()
+
+
+async def _separate_names(client, doc_id):
+    resp = await _download(
+        client,
+        f"/api/documents/{doc_id}/bundle/pdf",
+        json={"categories": [_VALID_CATEGORY], "label": "depositions", "separateAs": "Deposition"},
+    )
+    assert resp.status_code == 200, resp.text
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        return archive.namelist()
+
+
+async def test_each_deposition_file_is_named_for_the_deponent_its_summary_names(authed):
+    """DEMONSTRATES end to end: the first deposition has a summary naming a doctor, the second has
+    none yet and keeps the old rule (its row's bare title -> the patient)."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=4)
+    await _one_summary(doc_id)
+    await _two_depositions(client, doc_id)
+    _deposition_summary(doc_id, (1, 2), "[ManualCheck] DEPOSITION OF JOHN DOE, M.D. (Pages 1-2)")
+
+    assert await _separate_names(client, doc_id) == [
+        "Deposition of John Doe, M.D. 12-04-25.pdf",
+        "Deposition of Ada Lovelace 03-22-25.pdf",
+    ]
+
+
+async def test_the_file_name_follows_the_title_the_summaries_tab_shows(authed):
+    """A title stored before the deposition rule ran on past the name, into the reporter and her
+    licence; the tab and the letter show "DEPOSITION OF <NAME>", and so does the file."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=4)
+    await _one_summary(doc_id)
+    await _two_depositions(client, doc_id)
+    stored = "DEPOSITION OF JOHN DOE TAKEN BEFORE JANE ROE, CSR NO. 1234"
+    _deposition_summary(doc_id, (3, 4), stored)
+
+    assert await _separate_names(client, doc_id) == [
+        "Deposition of Ada Lovelace 12-04-25.pdf",
+        "Deposition of John Doe 03-22-25.pdf",
+    ]
+
+
+async def test_a_title_the_reviewer_corrected_names_the_file(authed):
+    client, _ = authed
+    doc_id = await _upload(client, pages=4)
+    await _one_summary(doc_id)
+    await _two_depositions(client, doc_id)
+    _deposition_summary(
+        doc_id, (1, 2), "DEPOSITION OF JOHN DOE", edited_title="DEPOSITION OF MARY MAJOR"
+    )
+
+    assert (await _separate_names(client, doc_id))[0] == "Deposition of Mary Major 12-04-25.pdf"
+
+
+async def test_a_summary_left_out_of_the_export_still_names_its_deponent(authed):
+    """Leaving the summary out of the letter does not change whose deposition the pages are."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=4)
+    await _one_summary(doc_id)
+    await _two_depositions(client, doc_id)
+    _deposition_summary(doc_id, (3, 4), "DEPOSITION OF MARY MAJOR", excluded=True)
+
+    assert (await _separate_names(client, doc_id))[1] == "Deposition of Mary Major 03-22-25.pdf"
+
+
+async def test_a_delivered_summary_names_the_file_before_one_left_out(authed):
+    client, _ = authed
+    doc_id = await _upload(client, pages=4)
+    await _one_summary(doc_id)
+    await _two_depositions(client, doc_id)
+    _deposition_summary(doc_id, (1, 2), "DEPOSITION OF MARY MAJOR", excluded=True, idx=1)
+    _deposition_summary(doc_id, (1, 2), "DEPOSITION OF JOHN DOE", part=1, idx=2)
+
+    assert (await _separate_names(client, doc_id))[0] == "Deposition of John Doe 12-04-25.pdf"
+
+
+async def test_a_summary_of_other_pages_never_names_a_deposition(authed):
+    """GUARD: a summary binds to its row by the exact page range. One that starts on the same page
+    but ends elsewhere is another document (or a stale range) and says nothing about this one."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=4)
+    await _one_summary(doc_id)
+    await _two_depositions(client, doc_id)
+    _deposition_summary(doc_id, (1, 1), "DEPOSITION OF JOHN DOE", idx=1)
+    _deposition_summary(doc_id, (3, 5), "DEPOSITION OF MARY MAJOR", idx=2)
+
+    assert await _separate_names(client, doc_id) == [
+        "Deposition of Ada Lovelace 12-04-25.pdf",
+        "Deposition of Ada Lovelace 03-22-25.pdf",
     ]
 
 
