@@ -6118,13 +6118,13 @@ async def test_each_deposition_file_is_named_for_the_deponent_its_summary_names(
 
 
 async def test_the_file_name_follows_the_title_the_summaries_tab_shows(authed):
-    """A title stored before the deposition rule carried the reporter and her agency; the tab and
-    the letter show "DEPOSITION OF <NAME>", and so does the file."""
+    """A title stored before the deposition rule ran on past the name, into the reporter and her
+    licence; the tab and the letter show "DEPOSITION OF <NAME>", and so does the file."""
     client, _ = authed
     doc_id = await _upload(client, pages=4)
     await _one_summary(doc_id)
     await _two_depositions(client, doc_id)
-    stored = "JANE ROE, CSR NO. 1234, SAMPLE DEPOSITION SOLUTIONS, DEPOSITION OF JOHN DOE"
+    stored = "DEPOSITION OF JOHN DOE TAKEN BEFORE JANE ROE, CSR NO. 1234"
     _deposition_summary(doc_id, (3, 4), stored)
 
     assert await _separate_names(client, doc_id) == [
