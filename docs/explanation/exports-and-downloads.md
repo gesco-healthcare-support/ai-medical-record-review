@@ -181,8 +181,9 @@ Records summarized before the feature carry no marks until they are summarized a
   would be empty. A request carrying
   `separateAs` (Depositions) instead gets one PDF per matched row, named
   `Deposition of <who> <MM-DD-YY>.pdf`, handed over as that PDF for one match or as a zip for several;
-  the reviewers asked for each deposition on its own, dated. See `export-formats.md`, "Separate
-  documents".
+  the reviewers asked for each deposition on its own, dated. `<who>` is the deponent its summary
+  title names, else the one its row's title names, else the patient. See `export-formats.md`,
+  "Separate documents".
 - **Bundle report.** Synchronous, and refused with 409 above `BUNDLE_SUMMARIZE_CAP` (40) matched
   rows. Each matched row is summarized fresh with its category prompt and the audit turned off; a
   row with no readable text, or whose transcript page numbers could not be read, is skipped and

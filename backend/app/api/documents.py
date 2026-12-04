@@ -3574,31 +3574,77 @@ def _words_after_of(title: str) -> list[str]:
     return [words[i] for i in after if bare[i] not in _TITLE_KIND_WORDS]
 
 
-def _separate_who(row: dict, document: Document) -> str:
-    """Whose document this is: the name after "of" in its own title, else the patient's.
+# A name read off a title in capitals is title-cased, so the file reads like the reviewers' example
+# - but word by word, not with `str.title()` over the whole name, which wrote a summary title's
+# ", VOLUME II" as "Volume Ii" and a credential "MD" as "Md". A roman numeral and a word with no
+# vowel (MD, DPM, CSR) keep their capitals; a dotted word ("M.D.", "PH.D.", "DR.") and an honorific
+# or a suffix ("DR", "JR") read "M.D.", "Ph.D.", "Dr.", "Jr".
+_NAME_ROMANS = frozenset({"II", "III", "IV", "VI", "VII", "VIII", "IX"})
+_NAME_SHORT_WORDS = frozenset({"DR", "MR", "MRS", "MS", "JR", "SR", "ST"})
+_NAME_VOWELS = frozenset("AEIOUY")
 
-    A title in capitals ("DEPOSITION OF JOHN DOE") is title-cased so the filename reads like the
-    reviewers' example; a title already in mixed case is kept as written."""
-    title = (row.get("title") or "").strip()
-    rest = " ".join(_words_after_of("" if title == "-" else title))
-    if rest:
-        return rest.title() if rest.isupper() else rest
+
+def _name_word(word: str) -> str:
+    """One word of a name read off a title in capitals, cased as the note above says."""
+    bare = word.strip(".,;:")
+    if "." in bare or bare in _NAME_SHORT_WORDS:
+        return word.title()
+    letters = {c for c in bare if c.isalpha()}
+    if bare in _NAME_ROMANS or (letters and not letters & _NAME_VOWELS):
+        return word
+    return word.title()
+
+
+def _separate_who(row: dict, document: Document, summary_title: str = "") -> str:
+    """Whose document this is: the name after "of" in its SUMMARY's title, else in its own row's
+    title, else the patient's.
+
+    The summary's title first (reviewer feedback, 2026-12-03: a doctor's deposition downloaded as
+    "Deposition of <the patient>"). The row's title is what segmentation read off the first page,
+    and on a deposition that is often the bare word "Deposition", or the case caption - so the file
+    fell back to, or was named for, the patient. The summary title names the deponent ("DEPOSITION
+    OF <NAME>, VOLUME II", `summarize_engine.deposition_title`), and it is the title the reviewer
+    reads and corrects on the Summaries tab. A record not summarized yet still has its row's title.
+
+    A title in capitals ("DEPOSITION OF JOHN DOE") is cased word by word (`_name_word`) so the
+    filename reads like the reviewers' example; a title already in mixed case is kept as written."""
+    for title in (summary_title, row.get("title") or ""):
+        text = title.strip()
+        rest = " ".join(_words_after_of("" if text == "-" else text))
+        if rest:
+            return " ".join(_name_word(w) for w in rest.split()) if rest.isupper() else rest
     names = (document.patient_first_name, document.patient_last_name)
     return " ".join(n.strip() for n in names if n and n.strip())
 
 
-def _separate_filename(row: dict, document: Document, kind: str) -> str:
+def _separate_filename(row: dict, document: Document, kind: str, summary_title: str = "") -> str:
     """`<kind> of <who> <MM-DD-YY>.pdf`, dropping whichever part the record does not state.
 
-    The date is the row's own, in the two-digit-year shape every other date in the deliverable
-    now uses. An undated row is named without one rather than with "Undated" or "-"."""
-    who = _separate_who(row, document)
+    ``summary_title`` is the title of the row's summary, when it has one (`_summary_titles`). The
+    date is the row's own, in the two-digit-year shape every other date in the deliverable now
+    uses. An undated row is named without one rather than with "Undated" or "-"."""
+    who = _separate_who(row, document, summary_title)
     name = f"{kind} of {who}" if who else kind
     when = parsed_date({"summaryDate": row.get("date") or ""})
     if when:
         name = f"{name} {when:%m-%d-%y}"
     safe = " ".join(_SEPARATE_NAME_DROP.sub("", name).split()) or "document"
     return f"{safe}.pdf"
+
+
+def _summary_titles(document: Document) -> dict[tuple[int, int], str]:
+    """(start, end) -> the title of the record's summary of that sub-document, as the Summaries
+    tab and the Word letter show it (`_tab_titles`), without its decoration.
+
+    By the exact page range, the way a summary binds to its row. A summary left out of the export
+    keeps its own tidied title: it still says whose deposition it is. Of several summaries of one
+    range, a delivered one before one left out, and the first visit's."""
+    shown = _tab_titles(document)
+    titles: dict[tuple[int, int], str] = {}
+    for summary in sorted(document.summaries, key=lambda s: (s.excluded, s.part)):
+        title = shown.get(summary) or _tab_title(summary)
+        titles.setdefault((summary.row_start, summary.row_end), split_decoration(title)[1])
+    return titles
 
 
 def _separate_members(
@@ -3608,10 +3654,11 @@ def _separate_members(
 
     Two rows can legitimately produce the same name - one person deposed twice on an undated
     transcript - so a repeat gets " (2)", " (3)" rather than overwriting the first inside a zip."""
+    titles = _summary_titles(document)
     members: list[tuple[str, bytes]] = []
     seen: dict[str, int] = {}
     for row in matched:
-        name = _separate_filename(row, document, kind)
+        name = _separate_filename(row, document, kind, titles.get((row["start"], row["end"]), ""))
         seen[name] = seen.get(name, 0) + 1
         if seen[name] > 1:
             name = f"{name[: -len('.pdf')]} ({seen[name]}).pdf"
