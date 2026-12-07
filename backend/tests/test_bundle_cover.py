@@ -93,7 +93,7 @@ def test_the_list_reads_what_the_deliverable_states_not_what_the_row_holds():
     The row's own date differs here on purpose - with both set to the same value the test would
     pass whichever one the code read."""
     rows = [{"start": 4, "end": 6, "date": "09/09/99", "title": "mri report"}]
-    assert cover_entries(rows, {4: ("01/13/15", _FULL)}) == [
+    assert cover_entries(rows, {4: [("01/13/15", _FULL)]}) == [
         (
             "01/13/15",
             "ACME IMAGING CENTER – JANE SMITH, M.D.",
@@ -114,11 +114,11 @@ def test_demonstrates_the_list_is_in_date_order_oldest_first():
     order their list of eleven studies read 2023, 2025, 2025, 2025, 2024 ... 2017 ... 2024."""
     rows = [{"start": s, "end": s, "date": "-", "title": "-"} for s in (1, 2, 3, 4, 5)]
     delivered = {
-        1: ("01/11/2023", "X-RAY OF THE RIGHT HAND."),
-        2: ("01/21/2025", "EMG/NCS OF THE LOWER EXTREMITIES."),
-        3: ("12/11/2024", "MRI OF THE LUMBAR SPINE."),
-        4: ("10/12/2017", "MRI OF THE LEFT SHOULDER."),
-        5: ("01/14/2025", "EMG/NCS OF THE UPPER EXTREMITIES."),
+        1: [("01/11/2023", "X-RAY OF THE RIGHT HAND.")],
+        2: [("01/21/2025", "EMG/NCS OF THE LOWER EXTREMITIES.")],
+        3: [("12/11/2024", "MRI OF THE LUMBAR SPINE.")],
+        4: [("10/12/2017", "MRI OF THE LEFT SHOULDER.")],
+        5: [("01/14/2025", "EMG/NCS OF THE UPPER EXTREMITIES.")],
     }
     assert [date for date, _, _ in cover_entries(rows, delivered)] == [
         "10/12/2017",
@@ -134,10 +134,10 @@ def test_guard_undated_reports_go_last_and_one_date_keeps_record_order():
     one date in the order they appear in the record - the order the documents follow."""
     rows = [{"start": s, "end": s, "date": "-", "title": "-"} for s in (1, 2, 3, 4)]
     delivered = {
-        1: ("", "OPERATIVE REPORT."),
-        2: ("12/11/2024", "MRI OF THE RIGHT KNEE."),
-        3: ("12/11/2024", "MRI OF THE LEFT KNEE."),
-        4: ("03/02/2020", "CT OF THE HEAD."),
+        1: [("", "OPERATIVE REPORT.")],
+        2: [("12/11/2024", "MRI OF THE RIGHT KNEE.")],
+        3: [("12/11/2024", "MRI OF THE LEFT KNEE.")],
+        4: [("03/02/2020", "CT OF THE HEAD.")],
     }
     assert [report for _, _, report in cover_entries(rows, delivered)] == [
         "CT OF THE HEAD",
@@ -156,7 +156,7 @@ def test_the_cover_page_is_their_table():
             [
                 {"start": 1, "end": 2, "date": "05/16/11", "title": ""},
             ],
-            {1: ("05/16/11", _FULL)},
+            {1: [("05/16/11", _FULL)]},
         ),
     )
     doc = pymupdf.open(stream=pdf, filetype="pdf")
@@ -188,7 +188,7 @@ def test_the_cover_goes_in_front_of_the_documents():
     """The whole point of the page: it is the first thing opened, not an appendix."""
     rows = [{"start": 2, "end": 3, "date": "05/16/11", "title": "x"}]
     cover = build_cover_pdf(
-        "LIST OF DIAGNOSTIC AND OPERATIVE REPORTS", cover_entries(rows, {2: ("05/16/11", _FULL)})
+        "LIST OF DIAGNOSTIC AND OPERATIVE REPORTS", cover_entries(rows, {2: [("05/16/11", _FULL)]})
     )
     combined = build_bundle_pdf(_source_pdf(5), rows, cover=cover).getvalue()
 

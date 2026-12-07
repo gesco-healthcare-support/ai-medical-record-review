@@ -105,6 +105,7 @@ shared `conftest.py`.
 | `test_title_from_the_visit_page.py` | A visit row that opens on an RFA or a work status: the rule finding the visit's page, the title call reading it, and the summarize run, Re-draft and bundle summaries handing it down. |
 | `test_visit_merge.py` | One visit's same-date, same-provider draft rows merged before review: the candidates, the call, the merge, the setting. |
 | `test_visit_split.py` | A page of several dated visits: the visit marks, the split, one summary per visit stored, resumed, re-drafted and exported. |
+| `test_study_split.py` | A diagnostic report of several studies, of one date or several: the study marks, the split by date and study, each study's own title and audit, stored and listed on the cover page. |
 | `test_window_ownership.py` | Where the seam between two segmentation windows sits on our model: edge, middle, and the realigned re-ask. |
 | `test_windows.py` | Window packing for segmentation: the byte budget and the page cap. |
 

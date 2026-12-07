@@ -47,7 +47,7 @@ flowchart TD
 | Identify | `POST /api/documents/{id}/segment/start` | `segment` | OCR pass for any pages the upload's reading has not stored yet, segmentation, categorization, boundary verification, injury-date reads, then header extraction. | `segmenting` while running, then `reviewing` |
 | Review | `PUT /api/documents/{id}/rows` | none | The reviewer's rows are validated and stored. Refused with 409 while any job is active. | unchanged, or `reviewing` if the edit strands stored summaries |
 | Duplicate check | `POST /api/documents/{id}/dedup/start` | `dedup` | OCR text for each included row, clustering, one confirm call per candidate, then the grouping is rewritten in one transaction. | unchanged (advisory) |
-| Summarize | `POST /api/documents/{id}/summarize/start`, or an admin's `POST /api/admin/reprocess/{document_id}` | `summarize` | One summary per included row (one per visit for a page of several dated visits), each row committed as it finishes; resumable. | `summarizing` while running, then `done` or `needs_attention` |
+| Summarize | `POST /api/documents/{id}/summarize/start`, or an admin's `POST /api/admin/reprocess/{document_id}` | `summarize` | One summary per included row (one per visit for a page of several dated visits, one per study for a page of several diagnostic studies), each row committed as it finishes; resumable. | `summarizing` while running, then `done` or `needs_attention` |
 | Export | the export routes | none | See [Exports and downloads](exports-and-downloads.md). | unchanged |
 
 Notes on the table:

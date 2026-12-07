@@ -262,13 +262,15 @@ def cover_entries(rows, delivered=None) -> list[tuple[str, str, str]]:
     undated entry goes last, and entries of one date keep the order they have in the record. Only
     the list moves; the documents behind it stay in record order.
 
-    ``delivered`` maps a row's start page to the ``(date, title)`` the DELIVERABLE states, which
-    is not what the row carries. The row holds what segmentation read off the page - a ~31
+    ``delivered`` maps a row's start page to the ``(date, title)`` pairs the DELIVERABLE states,
+    which is not what the row carries. The row holds what segmentation read off the page - a ~31
     character title, and a date the reviewer never has to fill in - while the summary holds the
     formatted header line the summarizer writes (~87 characters) and the date the MRR itself
     prints. Only the second pair splits into their columns and agrees with the report the client
     reads beside it, which is the whole point: a list page contradicting its own report is the
-    drift this export path keeps rediscovering.
+    drift this export path keeps rediscovering. A row is one line per pair: one for a document, one
+    per study for a page that reports several, each titled for its study (`summarize_engine
+    .split_studies`).
 
     It falls back to the row for a record whose rows have not been summarized - a cover page
     naming the documents roughly still beats no cover page.
@@ -281,10 +283,9 @@ def cover_entries(rows, delivered=None) -> list[tuple[str, str, str]]:
     delivered = delivered or {}
     entries = []
     for row in rows:
-        date, title = delivered.get(row.get("start")) or ("", "")
-        title = _value(title) or _value(row.get("title"))
-        provider, report = split_deliverable_title(title)
-        entries.append((_value(date) or _value(row.get("date")), provider, report))
+        for date, title in delivered.get(row.get("start")) or [("", "")]:
+            provider, report = split_deliverable_title(_value(title) or _value(row.get("title")))
+            entries.append((_value(date) or _value(row.get("date")), provider, report))
     # A stable sort, so one date keeps record order; an unreadable date sorts with the undated.
     return sorted(entries, key=lambda entry: parse_date_text(entry[0]) or datetime.max)
 

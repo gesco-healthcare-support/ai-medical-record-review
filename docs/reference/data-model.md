@@ -414,7 +414,8 @@ ORM helper: `as_row()` returns `ROW_FIELDS` plus `suggest_merge`, `include`, `du
 ### `summaries`
 
 One delivered summary per summarized row, or one per visit when the row's pages record several
-separate dated visits (see `part`). The raw `title` and `text` are never overwritten; what the
+separate dated visits, or one per study when a diagnostic study's pages report several studies,
+dated or of one date (see `part`). The raw `title` and `text` are never overwritten; what the
 reviewer sees is chosen by `effective_title()`, `effective_date()` and `effective_text()`.
 
 | Column | Type | Null | Default | Meaning | Added by |
@@ -447,7 +448,7 @@ reviewer sees is chosen by `effective_title()`, `effective_date()` and `effectiv
 | `audit_fingerprint` | String(16) | yes | - | Hash of the audit prompt (`VERIFY_PROMPT`). Set together with `audit_model`, so NULL also when no audit was requested. | `b6d19f4c30a7` |
 | `unreadable` | Boolean | no | ORM `False`, server `false` | At least one page of the row failed extraction and the body carries a notice naming it. With `model IS NULL`: the body is only the notice. | `c4a7e2b91f60` |
 | `embedded_review` | Boolean | no | ORM `False`, server `false` | The body carries the embedded-records-review sentence. Only set on a row that was really summarized. | `d5b8c31a740e` |
-| `part` | Integer | no | ORM `0`, server `0` | Which visit of its row this summary is, in date order. 0 for the first and for every row that records one visit. Part of the summary's identity with `row_start`, `row_end` and `row_category`. | `c8e2f5a9d14b` |
+| `part` | Integer | no | ORM `0`, server `0` | Which visit (or study) of its row this summary is, in date order. 0 for the first and for every row that records one visit. Part of the summary's identity with `row_start`, `row_end` and `row_category`. | `c8e2f5a9d14b` |
 | `updated_at` | DateTime | yes | ORM `_utcnow`, ORM `onupdate` `_utcnow` | When the row was last written (by a reviewer edit or the verify pass). Provenance NULL: rows not written since 2026-08-26. | `a1e6f4d20c93` |
 | `reviewed_before` | DateTime | yes | - | Every readable page of this summary's row was, in a record of the same patient first summarized earlier (`documents.patient_id`), inside an entry summarized there; the value is that record's upload time (`backend/app/services/previous_reviews.py`). Set when a summarize run ends and when the patient ID changes; the Word letter and the linked PDF highlight the entry in yellow. NULL = not reviewed before, or not checked (summarized before 2026-11-12). | `c4f8a2d61e97` |
 

@@ -114,10 +114,11 @@ VERIFY_PROMPT = (
     "as a name or as real words. Where the SOURCE gives the name only as garbled letters, leave "
     "the title's name as it is.\n"
     "- When THIS SUMMARY'S VISIT is given below, the SOURCE records several separate visits or "
-    "studies, each with a summary of its own, and this SUMMARY covers only the one of that date. "
-    "Check it against that visit's own entry in the SOURCE. What the SOURCE records under any "
-    "other date belongs to another summary: it is not missing from this one and it is not a "
-    "previous visit to remove. Never add it here, and never replace this visit's content with it.\n"
+    "studies, each with a summary of its own, and this SUMMARY covers only the one of that date - "
+    "and, when it names a study, only that study. Check it against that visit's or study's own "
+    "entry in the SOURCE. What the SOURCE records under any other date, or for any other study, "
+    "belongs to another summary: it is not missing from this one and it is not a previous visit "
+    "to remove. Never add it here, and never replace this visit's content with it.\n"
     "- Then apply the HOUSE RULES. These are the one reason you may edit a sentence that is "
     "perfectly faithful.\n"
     "- Return a corrected summary and a corrected title that fix ONLY those problems: the "
@@ -397,6 +398,19 @@ def _verified_reply(data, summary_text, title, response):
     }
 
 
+def _visit_block(visit_date, visit_study) -> str:
+    """The one visit of the SOURCE this summary covers, as the audit's message states it, or ``""``
+    for a summary that is not one visit of several. ``"-"`` is an undated visit; ``visit_study`` is
+    said beside the date, for one study of a page that reports several."""
+    visit = str(visit_date or "").strip()
+    if not visit:
+        return ""
+    when = "undated" if visit == "-" else visit
+    study = str(visit_study or "").strip()
+    label = f"{when}, {study}" if study else when
+    return f"THIS SUMMARY'S VISIT:\n{label}\n\n"
+
+
 def verify_summary(
     model,
     source_text,
@@ -406,6 +420,7 @@ def verify_summary(
     max_output_tokens=None,
     visit_date=None,
     images=None,
+    visit_study=None,
 ):
     """Audit ``summary_text`` and (when given) ``title`` against ``source_text`` and the house rules.
 
@@ -430,6 +445,9 @@ def verify_summary(
     shipped the same MRI under six dates (a reviewer's report, 2026-10-30). ``"-"`` is an undated
     visit of such a page.
 
+    ``visit_study`` goes with it for ONE STUDY of a page that reports several (`summarize_engine
+    .split_studies`): two studies of one date are told apart by the study, not the date.
+
     ``images`` are the row's page images (`ImagePart`s). Given, they go before the text and the
     message opens with `PAGE_IMAGES_NOTE`: what the pages show counts as supported even where the
     OCR text lost it. The system prompt is the same either way.
@@ -440,9 +458,7 @@ def verify_summary(
     date = str(document_date or "").strip()
     if date and date != "-":
         prompt += f"THIS DOCUMENT'S DATE:\n{date}\n\n"
-    visit = str(visit_date or "").strip()
-    if visit:
-        prompt += f"THIS SUMMARY'S VISIT:\n{'undated' if visit == '-' else visit}\n\n"
+    prompt += _visit_block(visit_date, visit_study)
     if title:
         prompt += f"TITLE:\n{title}\n\n"
     prompt += f"SUMMARY:\n{summary_text}"
