@@ -4661,6 +4661,10 @@ class _BodyFinish:
     notice_pages: list
     embedded_review_pages: list
 
+    def titled(self, title: str) -> "_BodyFinish":
+        """The same finish under another title: one study of a page of several (`_study_title`)."""
+        return replace(self, title=title)
+
 
 def _finished_body(
     finishing: _BodyFinish, date: str, body: str, other_visits=None, study: str = ""
@@ -4782,7 +4786,7 @@ def _row_output(common: dict, finishing: _BodyFinish, bodies) -> dict:
     studies = [study for _, _, study in bodies]
     outputs = []
     for n, (date, body, study) in enumerate(bodies):
-        own = replace(finishing, title=_study_title(finishing.title, study, studies))
+        own = finishing.titled(_study_title(finishing.title, study, studies))
         others = [other for m, (_, other, _) in enumerate(bodies) if m != n]
         output = {**common, **_finished_body(own, date, body, others, study)}
         output["summaryTitle"] = _decorated_title(own.title, finishing.row)
