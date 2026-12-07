@@ -16,7 +16,7 @@ import json
 import logging
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date as calendar_date
 
 from app.config import get_settings
@@ -357,6 +357,34 @@ _F_SEPARATE_VISITS = (
     "omits it. A date the document only MENTIONS - the date of injury, an earlier visit, a next "
     "appointment, the date a form was printed or faxed - is not a visit. When the pages record ONE "
     f"visit, write no {VISIT_MARKER} line at all.\n"
+)
+
+# A page can also report several STUDIES done on ONE day - a radiology report with X-rays of three
+# body parts, each with its own impression. The senior reviewer asked (2026-12-04) for each study to
+# be its own summary "even if they are on the same date": the visit split above cuts only where the
+# date changes, so studies of one date stayed one summary. A diagnostic study (category 3) is told
+# to mark each STUDY instead, with its date AND its name, and its body is cut wherever the two
+# differ (`split_studies`). Each study is then titled for itself (`_study_title`): a study's summary
+# is its findings and impression alone, so three summaries under one title could not be told apart.
+# Several views of one body part, and one study reported in several sections, stay one study, and a
+# study the report only compares with is none - the same rule as a date the visit split must not
+# take for a visit.
+STUDY_MARKER = "STUDY:"
+_F_SEPARATE_STUDIES = (
+    "- If these pages report SEVERAL SEPARATE STUDIES - each its own examination with its own "
+    "findings or impression, for example X-rays of three body parts on one report, or studies "
+    "done on different days - summarize each study on its own, EVEN WHEN THEY SHARE A DATE: begin "
+    f"each study on a new line with `{STUDY_MARKER} MM/DD/YYYY | NAME OF THE STUDY`, giving the "
+    "date the study was performed and the study named as <MODALITY> OF THE <SIDE IF STATED> "
+    "<BODY PART> <CONTRAST STATUS IF STATED>, for example "
+    f"`{STUDY_MARKER} 06/19/2025 | X-RAY OF THE RIGHT SHOULDER`, then write that study's summary "
+    "on the next line as one paragraph. Order the studies by date, and the studies of one date in "
+    "the order the pages report them. A study's date is the day it was performed, not the date "
+    "the report was signed, printed, faxed or received; take a study's year from the page when "
+    "the entry itself omits it. Several views of one body part, and one study reported in several "
+    "sections, are ONE study. A study the report only MENTIONS - a prior study it compares with, "
+    "an earlier or a planned study - is not a study of its own. When the pages report ONE study, "
+    f"write no {STUDY_MARKER} line at all.\n"
 )
 
 _F_BOLD = (
@@ -818,13 +846,18 @@ _SAME_VISIT_TEXT = 0.9
 
 
 def _visit_context(row: dict) -> dict:
-    """The audit's extra argument for one visit of a split page: its date, as ``visit_date``.
+    """The audit's extra arguments for one visit of a split page: its date, as ``visit_date``, and
+    for one study of a page of several, the study's name, as ``visit_study``.
 
     ``{}`` for every other body, which `_finished_body` marks by putting no ``other_visits`` on the
-    row - so a single body calls the audit exactly as before."""
+    row - so a single body calls the audit exactly as before. A visit, or a study whose mark named
+    none, is given its date alone, as it always was."""
     if row.get("other_visits") is None:
         return {}
-    return {"visit_date": row.get("date")}
+    context = {"visit_date": row.get("date")}
+    if row.get("study"):
+        context["visit_study"] = row["study"]
+    return context
 
 
 def _alike(first: str, second: str) -> float:
@@ -928,6 +961,10 @@ _DEPOSITION_CATEGORIES = frozenset({"9"})
 # one set, so a category can never be told to mark visits that nothing then splits. Adding a category
 # is adding it here.
 _VISIT_LOG_CATEGORIES = frozenset({"3", "5"})
+# Of those, the categories whose page is split per STUDY - by date and study name, so studies of one
+# date come apart too (`_F_SEPARATE_STUDIES`, `split_studies`). A subset of the above by
+# construction: the split is the same act, cut finer.
+_STUDY_CATEGORIES = frozenset({"3"}) & _VISIT_LOG_CATEGORIES
 # Only categories 12 and 13 (QME/AME supplementals and evaluations) mention an embedded records
 # review - verified by scanning all 14 category prompts - so only they carry that rule and only they
 # can act on a list of the record's other studies.
@@ -1018,7 +1055,8 @@ def build_preamble(category, marked_choices=False) -> str:
     `_F_SEPARATE_VISITS` is the one block an unknown id does NOT get, alongside the deposition
     format. It is not a rule about content but a format that `summarize_row` has to act on - it
     splits the body at the marks - and it does that only for `_VISIT_LOG_CATEGORIES`. Sending the
-    instruction anywhere else would put the marks into a delivered summary.
+    instruction anywhere else would put the marks into a delivered summary. A diagnostic study gets
+    `_F_SEPARATE_STUDIES` in its place (`_STUDY_CATEGORIES`): the same split, per study.
 
     `_C_RFA_REQUEST` and `_C_RFA_RESPONSE` go to `_RFA_CATEGORIES` alone - an unknown id does not
     get them either: they describe one state form's request and response section, which no other
@@ -1050,7 +1088,7 @@ def build_preamble(category, marked_choices=False) -> str:
     parts += ["\n", _FORMAT_HEADER]
     parts.append(_F_DEPOSITION if deposition else _F_ONE_PARAGRAPH)
     if writes_visits(cat):
-        parts.append(_F_SEPARATE_VISITS)
+        parts.append(_F_SEPARATE_STUDIES if writes_studies(cat) else _F_SEPARATE_VISITS)
     parts += [_F_BOLD, _F_SENTENCE_CASE, "\n"]
     return "".join(parts)
 
@@ -1705,6 +1743,12 @@ def embedded_review_notice(pages) -> str:
         else f"Page {numbers[0]} contains"
     )
     return _EMBEDDED_REVIEW_LEAD.format(phrase=span) + ", which is not summarized here."
+
+
+def _decorated_title(title: str, row) -> str:
+    """``title`` as a summary stores it: the row's review markers around it and its pages after."""
+    manual_tag, diag_tag = _row_tags(row)
+    return f"{manual_tag}{title}{diag_tag} (Pages {row['start']}-{row['end']})"
 
 
 def _row_tags(row) -> tuple[str, str]:
@@ -4379,6 +4423,12 @@ def writes_visits(category) -> bool:
     return str(category) in _VISIT_LOG_CATEGORIES
 
 
+def writes_studies(category) -> bool:
+    """Whether a row of this category marks each STUDY - date and name - rather than each visit, and
+    is split wherever either changes (`split_studies`). Always a category that `writes_visits`."""
+    return str(category) in _STUDY_CATEGORIES
+
+
 # A visit mark as the model writes it. Decoration it adds on its own - bold, a bullet, a heading, the
 # backticks the instruction quotes the mark in - is allowed in front of the word and read past
 # behind it. Bounded quantifiers throughout, so no line can make these backtrack.
@@ -4481,6 +4531,110 @@ def strip_visit_lines(body: str) -> str:
     return _VISIT_LINE.sub(lambda mark: _visit_header(mark.group(1), None)[1], body or "")
 
 
+# A study mark (`_F_SEPARATE_STUDIES`) as the model writes it: the visit mark's shape, with either
+# word, so a diagnostic study that still marks a VISIT - as every one did before studies were split
+# by name - splits by date exactly as it did.
+_STUDY_LINE = re.compile(
+    rf"^[ \t>#*_`-]{{0,8}}(?:{STUDY_MARKER[:-1]}|{VISIT_MARKER[:-1]})[ \t]{{0,4}}:([^\n]*)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# A study's name is a title's document type, so it is bounded like one. Longer text after a mark is
+# the study's summary run onto the line, and it is kept as that rather than read as a name.
+_MAX_STUDY_NAME = 150
+# Decoration and punctuation around a name: the backticks the instruction quotes the mark in, a
+# bold the model adds, a closing colon or period.
+_STUDY_NAME_EDGES = " \t*_`|:.-"
+# Where a bold point label opens - the study's summary run onto the mark's line after its name. A
+# bold's CLOSING half is followed by a space or the line end, never a letter.
+_LABEL_START = re.compile(r"\*\*(?=[A-Za-z])")
+
+
+def _study_name(text: str) -> str:
+    """``text`` as a study's name - capitals, one space between words, no decoration - or ``""``
+    when it cannot be one: no letter, or longer than a document type."""
+    name = " ".join(text.strip(_STUDY_NAME_EDGES).split()).upper()
+    if not any(c.isalpha() for c in name) or len(name) > _MAX_STUDY_NAME:
+        return ""
+    return name
+
+
+def _study_header(after_marker: str, row_date) -> tuple[str, str, str]:
+    """``(date, name, rest)`` from what follows a study mark on its line.
+
+    The name is what follows a ``|`` - up to a bold label, should the model run the summary onto the
+    line - or, without one, text in capitals alone: ``STUDY: 06/19/2025 - X-RAY OF THE RIGHT
+    SHOULDER``. Anything else on the line is the study's own text, never dropped. A name that is no
+    name (`_study_name`) stays text too."""
+    date, rest = _visit_header(after_marker, row_date)
+    if rest.startswith("|"):
+        after = rest[1:].lstrip(" \t*_`")
+        label = _LABEL_START.search(after)
+        name = _study_name(after[: label.start()] if label else after)
+        if name:
+            return date, name, after[label.start() :].strip() if label else ""
+        return date, "", rest[1:].strip()
+    if rest and not any(c.islower() for c in rest):
+        name = _study_name(rest)
+        if name:
+            return date, name, ""
+    return date, "", rest
+
+
+def split_studies(body: str, row_date=None) -> list[tuple[str, str, str]]:
+    """``body`` cut at its study marks into ``[(date, name, text), ...]``, or ``[]`` when it marks
+    fewer than two studies - the one-study case, which nearly every row is.
+
+    `split_visits` for a diagnostic study, cut finer: a study is its date AND its name, so two
+    studies of one date are two (the senior reviewer, 2026-12-04), while two marks naming the same
+    study on the same date are that study once, and two marks of one date naming no study are one
+    as they always were. Ordered by date, and studies of one date in the order the model wrote them.
+    Nothing the model wrote is dropped; text before the first mark joins the first study.
+    """
+    body = body or ""
+    marks = list(_STUDY_LINE.finditer(body))
+    if len(marks) < 2:
+        return []
+    studies: dict[tuple[str, str], list[str]] = {}
+    for n, mark in enumerate(marks):
+        end = marks[n + 1].start() if n + 1 < len(marks) else len(body)
+        date, name, first_line = _study_header(mark.group(1), row_date)
+        pieces = [first_line, body[mark.end() : end].strip()]
+        if n == 0:
+            pieces.insert(0, body[: mark.start()].strip())
+        text = " ".join(piece for piece in pieces if piece)
+        if text:
+            studies.setdefault((date, name), []).append(text)
+    if len(studies) < 2:
+        return []
+    written = {key: n for n, key in enumerate(studies)}
+    return [
+        (date, name, " ".join(studies[(date, name)]))
+        for date, name in sorted(studies, key=lambda key: _visit_order(key[0], written[key]))
+    ]
+
+
+def strip_study_lines(body: str) -> str:
+    """``body`` with every study mark removed - its date and the study's name with it, which the
+    title already names - keeping any of the study's text run onto a mark's line."""
+    return _STUDY_LINE.sub(lambda mark: _study_header(mark.group(1), None)[2], body or "")
+
+
+def _study_title(title: str, study: str, studies) -> str:
+    """The heading of one study of a page that reports several: the page's own heading - its author
+    and facility - with that study's name as its document type.
+
+    The page's heading names its document type last (`TITLE_PROMPT`, `title_elements`), so that one
+    element is replaced, as `_combined_lab_title` replaces a lab panel's. An earlier element that is
+    one of the page's other studies goes too, should the heading have listed them one by one. A
+    study with no name keeps the page's heading."""
+    if not study:
+        return title
+    names = {name for name in studies if name}
+    prefix = [element for element in title_elements(title)[:-1] if element.upper() not in names]
+    combined = ". ".join([*prefix, study])
+    return _usable_title(combined, title, source="study")
+
+
 def visit_outputs(output: dict) -> list[dict]:
     """The summaries one `summarize_row` output stands for, in date order: one per visit when the row
     records several, else the output itself. Every caller that STORES or DELIVERS summaries reads an
@@ -4508,7 +4662,9 @@ class _BodyFinish:
     embedded_review_pages: list
 
 
-def _finished_body(finishing: _BodyFinish, date: str, body: str, other_visits=None) -> dict:
+def _finished_body(
+    finishing: _BodyFinish, date: str, body: str, other_visits=None, study: str = ""
+) -> dict:
     """One body's own fields: its date, its delivered text, and its audit.
 
     Faithfulness verify pass (problem #3): audit the title AND the body against their source and,
@@ -4524,7 +4680,8 @@ def _finished_body(finishing: _BodyFinish, date: str, body: str, other_visits=No
 
     ``other_visits`` - the page's other visit bodies - is given for one visit of a split page only.
     The audit is then told it reads one visit, and a rewrite that turns into another visit is
-    rejected (`_became_another_visit`).
+    rejected (`_became_another_visit`). ``study`` names the study, for one study of a page that
+    reports several: two studies of one date are told apart by it, not by the date.
     """
     verified_text = None
     verified_title = None
@@ -4536,6 +4693,8 @@ def _finished_body(finishing: _BodyFinish, date: str, body: str, other_visits=No
         row = {**finishing.row, "date": date}
         if other_visits is not None:
             row["other_visits"] = other_visits
+        if study:
+            row["study"] = study
         verified_text, verified_title, verify_issues, verify_ran = _verified_outputs(
             finishing.audit_model,
             row,
@@ -4572,9 +4731,10 @@ def _finished_body(finishing: _BodyFinish, date: str, body: str, other_visits=No
     }
 
 
-def _row_bodies(summary: str, row: dict, deposition: bool) -> list[tuple[str, str]]:
-    """The row's finished bodies as ``[(date, body), ...]``: one per visit for a page that records
-    several, else the one body under the row's own date.
+def _row_bodies(summary: str, row: dict, deposition: bool) -> list[tuple[str, str, str]]:
+    """The row's finished bodies as ``[(date, body, study), ...]``: one per visit - for a diagnostic
+    study, one per study - for a page that records several, else the one body under the row's own
+    date. ``study`` names a diagnostic study's study when its mark named one, else it is ``""``.
 
     The cut happens here, BEFORE the house-style pass: `one_paragraph` joins lines, and the visit
     marks are lines. A row of any other category, or one whose body marks fewer than two visits,
@@ -4586,17 +4746,22 @@ def _row_bodies(summary: str, row: dict, deposition: bool) -> list[tuple[str, st
     measured rows. Applied before the verify pass so the audit reads the text a reader will see.
     """
     if not writes_visits(row["category"]):
-        return [(row["date"], _house_body(summary, deposition))]
-    visits = split_visits(summary, row.get("date"))
-    if not visits:
-        return [(row["date"], _house_body(strip_visit_lines(summary), deposition))]
+        return [(row["date"], _house_body(summary, deposition), "")]
+    if writes_studies(row["category"]):
+        parts = split_studies(summary, row.get("date"))
+        strip = strip_study_lines
+    else:
+        parts = [(date, "", body) for date, body in split_visits(summary, row.get("date"))]
+        strip = strip_visit_lines
+    if not parts:
+        return [(row["date"], _house_body(strip(summary), deposition), "")]
     logger.info(
         "pages %s-%s record %d separate visits; summarized each on its own",
         row["start"],
         row["end"],
-        len(visits),
+        len(parts),
     )
-    return [(date, _house_body(body, deposition)) for date, body in visits]
+    return [(date, _house_body(body, deposition), study) for date, study, body in parts]
 
 
 def _row_output(common: dict, finishing: _BodyFinish, bodies) -> dict:
@@ -4607,24 +4772,29 @@ def _row_output(common: dict, finishing: _BodyFinish, bodies) -> dict:
     one, and all of them under ``visits``, which `visit_outputs` is how a caller takes.
 
     Each visit of several is audited knowing the others (`_finished_body`'s ``other_visits``).
+
+    A study of a page that reports several is titled for itself (`_study_title`) and audited
+    against that title; a visit, or a study whose mark named none, carries the page's heading.
     """
     if len(bodies) == 1:
-        date, body = bodies[0]
+        date, body, _ = bodies[0]
         return {**common, **_finished_body(finishing, date, body)}
-    outputs = [
-        {
-            **common,
-            **_finished_body(
-                finishing, date, body, [other for m, (_, other) in enumerate(bodies) if m != n]
-            ),
-        }
-        for n, (date, body) in enumerate(bodies)
-    ]
-    # One title for every visit of the page, so the audit's correction of it is taken once, from the
-    # first visit's audit. Each visit's audit reads the same title against the same source, and
-    # letting each keep its own verdict could print one page's heading two ways in one report.
-    for output in outputs[1:]:
-        output["verifiedTitle"] = outputs[0]["verifiedTitle"]
+    studies = [study for _, _, study in bodies]
+    outputs = []
+    for n, (date, body, study) in enumerate(bodies):
+        own = replace(finishing, title=_study_title(finishing.title, study, studies))
+        others = [other for m, (_, other, _) in enumerate(bodies) if m != n]
+        output = {**common, **_finished_body(own, date, body, others, study)}
+        output["summaryTitle"] = _decorated_title(own.title, finishing.row)
+        outputs.append(output)
+    # One correction per heading, taken from the first audit that read it. The visits of a page
+    # share its heading, each visit's audit reads it against the same source, and letting each keep
+    # its own verdict could print one page's heading two ways in one report. A study with its own
+    # heading keeps its own audit's verdict on it.
+    first_by_title: dict[str, dict] = {}
+    for output in outputs:
+        first = first_by_title.setdefault(output["summaryTitle"], output)
+        output["verifiedTitle"] = first["verifiedTitle"]
     return {**outputs[0], "visits": outputs}
 
 
@@ -4753,7 +4923,7 @@ def summarize_row(
     # manual correction - the reason "zero reviewer DOI corrections across 2,247 rows" was agreement in
     # appearance only. "-" means the document states none, and produces no prefix.
     doi_lead = _doi_lead(row["injury_date"])
-    manual_tag, diag_tag = _row_tags(row)
+    manual_tag, _ = _row_tags(row)
     # Computed once, because the two are absent TOGETHER - a different fact from "not recorded",
     # which `verified` is what distinguishes.
     audit_model_used, audit_fingerprint = (
@@ -4772,7 +4942,7 @@ def summarize_row(
 
     # Everything about the row rather than about one body: shared by every visit of a split page.
     common = {
-        "summaryTitle": f"{manual_tag}{title}{diag_tag} (Pages {row['start']}-{row['end']})",
+        "summaryTitle": _decorated_title(title, row),
         "manualCheck": manual_tag,
         # The body was cut off at the token budget: nothing is appended to the text (the report must
         # not carry a marker), but callers flag the row so the reviewer knows to check it. On a split

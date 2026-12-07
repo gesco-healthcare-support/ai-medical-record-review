@@ -164,10 +164,11 @@ the sentence-case rule (`_F_SENTENCE_CASE`). The rest depend on the category set
       out.
     - The model read stays for a row with no box found: on the four trimmed rows that used it,
       running them without it left four more unticked treatments in and kept nothing more.
-- **3 and 5 are also told to mark separate visits** (`_F_SEPARATE_VISITS`, in the format
-  section), because their pages can be a log of several dated visits - see
-  [A page of several visits](#a-page-of-several-visits). No other category gets it, an unknown
-  id included.
+- **5 is also told to mark separate visits** (`_F_SEPARATE_VISITS`, in the format section),
+  because its pages can be a log of several dated visits, and **3 to mark separate studies**
+  (`_F_SEPARATE_STUDIES`), because one report can hold several studies, on several dates or on one -
+  see [A page of several visits](#a-page-of-several-visits). No other category gets either, an
+  unknown id included.
 - **10 is told to report the form's answer** (`_C_RFA_RESPONSE`). The state Request for
   Authorization form ends with a response section for the claims administrator or utilization
   review: boxes for Approved, Denied or modified and Delay (and for a request previously denied or
@@ -437,8 +438,8 @@ title and body for faithfulness to the source and for six house rules (`_HOUSE_R
 Faithfulness issues are `unsupported`, `contradiction`, `date` and `laterality`. The reply schema is
 `{fixed_text, fixed_title, issues: [{type, detail}]}`. The call sends the SOURCE, the document's
 date (categories 1 and 2 only, for rule 6), the visit's date when the body is one visit of a page
-that records several (see [A page of several visits](#a-page-of-several-visits)), the TITLE and the
-SUMMARY.
+that records several - with the study's name beside it for one study of a page that reports
+several (see [A page of several visits](#a-page-of-several-visits)) - the TITLE and the SUMMARY.
 
 The audit reads only the OCR text, which prints every choice on a form whether or not it was
 marked, so it cannot tell a ticked box from an empty one. With `SUMMARY_FORM_MARKS` on it is sent
@@ -714,7 +715,9 @@ The reviewers asked for each visit to be its own entry in the report (2026-10-15
   records shipped another visit's text, 9 of them diagnostics. A rewrite that still copies another
   visit is rejected (`_became_another_visit()`, in
   [Guards on the audit's rewrite](#guards-on-the-audits-rewrite)). The title is the page's one
-  title; its audit correction is taken from the first visit's audit for every visit.
+  title; its audit correction is taken from the first visit's audit for every visit (a study of a
+  page of studies has a title of its own - see
+  [Several studies on one page](#several-studies-on-one-page)).
   `summarize_row` returns the first visit at the top level and all of them under `visits`; every
   caller that stores or delivers summaries reads them through `visit_outputs()`.
 - **Stored.** The worker writes one `summaries` row per visit, numbered by `Summary.part` (0 = first,
@@ -724,7 +727,8 @@ The reviewers asked for each visit to be its own entry in the report (2026-10-15
 - **Delivered.** Each visit is its own entry in the Word letter, the linked PDF (both link to the
   page) and the Summaries tab, sorted by date with everything else. The bundle Word report lists each
   visit too. The diagnostics cover page lists the page once, as one document, with the first visit's
-  date. Page accounting counts the page once: it reads rows, not summaries.
+  date - or once per study for a page of studies, each under its own title (below). Page accounting
+  counts the page once: it reads rows, not summaries.
 - **Re-draft** rewrites every visit of the row, and can find more or fewer visits than before
   (`documents.py` `_redraft_row()`); the Summaries tab re-reads its list afterwards.
 - **Re-draft against a running summarize.** The route checks for a job before its model call and
@@ -732,6 +736,40 @@ The reviewers asked for each visit to be its own entry in the report (2026-10-15
   meanwhile, or a summary that moved or was removed, answers 409 and writes nothing. `create_job`
   writes that row when it moves a summarize or identify job's status, so no run starts between the
   re-check and the commit. The lock is held for the write only, never for the model call.
+
+### Several studies on one page
+
+A diagnostic report can hold several studies taken the same day: X-rays of three body parts, each
+with its own findings and impression. Split by date, they stayed one summary. The senior reviewer
+asked (2026-12-04) for each to be its own summary "even if they are on the same date". So a
+diagnostic study (category 3, `_STUDY_CATEGORIES`, `writes_studies()`) is split per STUDY:
+
+- **The instruction.** `_F_SEPARATE_STUDIES` replaces the visit instruction for category 3: when the
+  pages report several studies, each its own examination with its own findings or impression, begin
+  each with a line `STUDY: MM/DD/YYYY | NAME OF THE STUDY` - the name in the title's study form,
+  `X-RAY OF THE RIGHT SHOULDER` - even when they share a date. Several views of one body part, and
+  one study reported in several sections, are one study; a prior study the report compares with is
+  none. A page of one study gets no mark. The study's date is the day it was performed.
+- **The split.** `split_studies()` cuts at the marks wherever the date OR the name changes: three
+  studies of one date are three. Two marks naming the same study on the same date are one. A mark
+  that names no study - a `VISIT:` mark, as every diagnostic study wrote before - splits by date
+  exactly as before. The name is what follows `|`, or a line in capitals alone; text that cannot be
+  a name (lowercase, no letter, over 150 characters) stays the study's own text, never dropped.
+  Studies are in date order, those of one date in the order written. `strip_study_lines()` removes
+  a lone mark and its name.
+- **Its own title.** A study's summary is its findings and impression alone, so three under one
+  title could not be told apart. `_study_title()` keeps the page's heading - author and facility -
+  and puts the study's name in place of its document type (the last element, as
+  `_combined_lab_title()` does for labs), dropping any earlier element that names another study of
+  the page. Each study's audit reads its own title and keeps its own correction of it.
+- **Its own audit.** The study's name goes beside its date as `THIS SUMMARY'S VISIT`
+  (`verify_summary()`'s `visit_study`), and the audit prompt says what the page reports for any
+  other study belongs to another summary.
+- **The cover page** lists each study of a page on its own line, under its own title
+  (`documents.py` `_delivered_entries()`): one line would name the first study and hide the others.
+- **Not changed:** therapy, chiropractic and acupuncture notes (category 5) still split by date
+  only, so two marks of one date stay one visit; storage, re-draft and the export read studies as
+  they read visits (`Summary.part`).
 
 ## Record-level passes at export
 
@@ -775,8 +813,9 @@ provider, a clinic and a PR-2 the way the letter will:
   - an RFA or a work status with no visit entry by its author that day stays its own entry, and
     orders and prescriptions are not folded (category 10 on records segmented before 2026-11-05;
     the title rules have filed them 100, left out, since);
-  - a diagnostic study (category 3) never folds, and several visits written from one page
-    (`split_visits()`) carry different dates, so they stay separate entries;
+  - a diagnostic study (category 3) never folds, so the studies written from one page
+    (`split_studies()`) stay separate entries even on one date, and several visits written from
+    one page (`split_visits()`) carry different dates, so they stay separate entries too;
   - the entry is headed by a PR-2 when the visit has one (a title matching `PR-2` or `PROGRESS
     REPORT` that is not a work status), otherwise by the visit's longest body. Its body is that
     visit document's body plus every section of the others whose text it does not already hold, so

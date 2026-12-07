@@ -178,6 +178,7 @@ def test_only_therapy_notes_and_diagnostic_studies_are_told_to_mark_visits():
     for category in ("1", "2", "9", "13", "14", "100", "an-id-nobody-made"):
         assert not se.writes_visits(category)
         assert se.VISIT_MARKER not in se.build_preamble(category), category
+        assert se.STUDY_MARKER not in se.build_preamble(category), category
 
 
 def test_a_visits_date_is_the_date_of_the_visit():
@@ -194,8 +195,11 @@ def test_the_instruction_and_the_split_read_one_set_for_every_catalog_category()
     """A category told to mark visits that nothing then splits would put the marks into a delivered
     summary; one split but never told would never split. Neither may happen for any category."""
     for category in constants_categories():
-        told = se.VISIT_MARKER in se.build_preamble(category["id"])
+        preamble = se.build_preamble(category["id"])
+        told = se.VISIT_MARKER in preamble or se.STUDY_MARKER in preamble
         assert told == se.writes_visits(category["id"]), category["id"]
+        # and a page of studies is told to mark studies exactly where it is split per study
+        assert (se.STUDY_MARKER in preamble) == se.writes_studies(category["id"]), category["id"]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -720,7 +724,8 @@ async def test_the_bundle_cover_lists_a_page_of_visits_once_with_its_first_visit
         entries = _delivered_entries(session, document)
 
     assert list(entries) == [1]
-    assert entries[1][0] == "06/12/2026"
+    assert len(entries[1]) == 1
+    assert entries[1][0][0] == "06/12/2026"
 
 
 def test_the_bundle_summarize_export_lists_each_visit(monkeypatch):
