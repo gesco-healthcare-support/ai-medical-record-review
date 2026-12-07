@@ -3857,8 +3857,8 @@ def _linked_pdf_bytes(
     )
 
 
-def _delivered_entries(session: Session, document: Document) -> dict[int, tuple[str, str]]:
-    """Start page -> the (date, title) a DELIVERED document states, for the bundle cover page.
+def _delivered_entries(session: Session, document: Document) -> dict[int, list[tuple[str, str]]]:
+    """Start page -> the (date, title) pairs a DELIVERED document states, for the bundle cover page.
 
     Not `row['title']`: that is what segmentation read off the page, and the cover list wants the
     formatted header line the summarizer writes - the one that carries the author, the facility
@@ -3870,29 +3870,32 @@ def _delivered_entries(session: Session, document: Document) -> dict[int, tuple[
     review markers, and this is a page a client reads.
 
     One line per DOCUMENT, keyed by its start page, and a page of several visits is one document in
-    the bundle. It is listed with its FIRST visit's date: the summaries are read in descending visit
-    order, so the first visit is the one left in the mapping. Unordered, whichever visit the
-    database returned last would have set the date.
+    the bundle. It is listed with its FIRST visit's date: the summaries are read in visit order,
+    and a later visit under the same title adds no line. Unordered, whichever visit the database
+    returned first would have set the date. A page of several STUDIES is one line per study, each
+    under its own title (`summarize_engine.split_studies`) - one line would name the first study
+    and hide the others.
     """
-    return {
-        summary.row_start: (
-            summary.effective_date(),
-            presentable_title(
-                summary.effective_title(),
-                reviewer_edited=summary.edited_title is not None,
-                category=summary.row_category,
-            ),
+    entries: dict[int, list[tuple[str, str]]] = {}
+    for summary in session.scalars(
+        select(Summary)
+        .where(
+            Summary.document_id == document.id,
+            Summary.excluded.is_(False),
         )
-        for summary in session.scalars(
-            select(Summary)
-            .where(
-                Summary.document_id == document.id,
-                Summary.excluded.is_(False),
-            )
-            .order_by(Summary.part.desc())
-        ).all()
-        if summary.row_start is not None
-    }
+        .order_by(Summary.part, Summary.id)
+    ).all():
+        if summary.row_start is None:
+            continue
+        title = presentable_title(
+            summary.effective_title(),
+            reviewer_edited=summary.edited_title is not None,
+            category=summary.row_category,
+        )
+        listed = entries.setdefault(summary.row_start, [])
+        if all(title != seen for _, seen in listed):
+            listed.append((summary.effective_date(), title))
+    return entries
 
 
 def _bundle_cover(session: Session, document: Document, spec, rows) -> bytes | None:

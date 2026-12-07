@@ -307,6 +307,22 @@ def test_one_visit_of_a_page_of_several_is_told_which_visit_it_is(monkeypatch):
     assert "never replace this visit's content with it" in sv.VERIFY_PROMPT
 
 
+def test_one_study_of_a_page_of_several_is_told_its_study_beside_its_date(monkeypatch):
+    """DEMONSTRATES the senior reviewer's report of 2026-12-04: three studies of ONE date are told
+    apart by their study, which the date alone cannot do."""
+    sent = _sent(monkeypatch, visit_date="06/19/2025", visit_study="X-RAY OF THE RIGHT FOOT")
+    assert "THIS SUMMARY'S VISIT:\n06/19/2025, X-RAY OF THE RIGHT FOOT\n" in sent
+    undated = _sent(monkeypatch, visit_date="-", visit_study="X-RAY OF THE RIGHT FOOT")
+    assert "THIS SUMMARY'S VISIT:\nundated, X-RAY OF THE RIGHT FOOT\n" in undated
+    assert "when it names a study, only that study" in sv.VERIFY_PROMPT
+    assert "or for any other study" in sv.VERIFY_PROMPT
+
+
+def test_a_study_alone_with_no_visit_date_tells_the_audit_nothing(monkeypatch):
+    """GUARD: the study is only ever said beside a visit's date - an unsplit row sends neither."""
+    assert "THIS SUMMARY'S VISIT" not in _sent(monkeypatch, visit_study="X-RAY OF THE RIGHT FOOT")
+
+
 @pytest.mark.parametrize("on", [True, False], ids=["switch-on", "switch-off"])
 def test_the_audit_keeps_its_hands_off_a_forms_choices_with_the_switch(monkeypatch, on):
     """DEMONSTRATES the reviewer's report of 2026-11-06. The audit reads only the OCR text, which
