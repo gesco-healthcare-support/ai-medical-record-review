@@ -1387,7 +1387,7 @@ def test_the_opening_paragraph_follows_the_format_the_reviewers_supplied():
         "medical records from Mitchell Garrett, of Blitstein, Young & Blinder. I have reviewed "
         "all of the pages received and my opinion is based upon such records. The initial "
         "organization, outlining, and excerpting of medical records were performed by Jane Roe, "
-        "Trained Medical Record Processor. I personally reviewed the excerpts, the entire "
+        "Medical Record Processor. I personally reviewed the excerpts, the entire "
         "outline, and the pages that were received, making additional inquiries and examinations "
         "as necessary to determine the relevant medical issues. "
         "(California Labor Code \u00a7 4628(b)(c))"
@@ -1433,11 +1433,19 @@ def test_the_labor_code_sentences_need_a_named_reviewer():
     with a blank name is not a guess to make, so no name means no claim."""
     without = intro_sentence(8, "Acme LLP", letter_type="advocacy")
     assert "4628" not in without
-    assert "Trained Medical Record Processor" not in without
+    assert "Medical Record Processor" not in without
 
     with_name = intro_sentence(8, "Acme LLP", reviewer_name="Jane Roe")
     assert "4628" in with_name
-    assert "performed by Jane Roe, Trained Medical Record Processor." in with_name
+    assert "performed by Jane Roe, Medical Record Processor." in with_name
+
+
+def test_the_credential_no_longer_says_trained():
+    """DEMONSTRATES the senior reviewer's request of 2026-12-08: the credential reads "Medical
+    Record Processor", without "Trained"."""
+    text = intro_sentence(8, "Acme LLP", reviewer_name="Jane Roe")
+    assert "Jane Roe, Medical Record Processor. I personally reviewed" in text
+    assert "Trained" not in text
 
 
 def test_the_paragraph_is_unchanged_when_no_new_field_is_supplied():

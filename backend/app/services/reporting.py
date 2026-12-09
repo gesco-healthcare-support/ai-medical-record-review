@@ -122,13 +122,16 @@ LETTER_LABELS: dict[str, str] = {
 
 # The disclosure the reviewers' own reports carry, verbatim from the format they sent. Fixed
 # text: they were asked what goes in the credential slot and answered "Trained Medical Record
-# Processor" - one string for everyone rather than a qualification per person.
+# Processor" - one string for everyone rather than a qualification per person. The senior
+# reviewer took "Trained" out on 2026-12-08 ("could you update it to say ... Medical Record
+# Processor"); the qualifications are to follow later.
 #
 # It names who did the record work, and it cites the statute that requires saying so. The
 # reviewers flagged that this part may still need Patrick and Richard, so it is emitted ONLY
 # when a reviewer name is supplied and is absent by default - a legal assertion with a blank
-# name in it is not something to ship on a guess.
-REVIEWER_CREDENTIAL = "Trained Medical Record Processor"
+# name in it is not something to ship on a guess. Which name: `REPORT_PROCESSOR_NAME` when a
+# deployment sets one, else the downloading account's (`documents._processor_name`).
+REVIEWER_CREDENTIAL = "Medical Record Processor"
 
 LABOR_CODE_CITE = "(California Labor Code \u00a7 4628(b)(c))"
 

@@ -52,7 +52,8 @@ Values the routes take from the record or the session rather than the body:
 | Covering-letter type and date | `documents.letter_type`, `documents.letter_date` | Covering-letter clause |
 | Pages received | `documents.pages_received`, else the office count the uploader typed (`documents.office_count`, `Document.letter_pages_received`), else `documents.page_count` | Opening paragraph count; accounting |
 | Patient first and last name | `documents.patient_first_name`, `documents.patient_last_name` | Filenames |
-| Reviewer name | Signed-in user's display name | Labor Code sentences; memo `FROM:` and signature |
+| Reviewer name | `REPORT_PROCESSOR_NAME` when set, else the signed-in user's display name | Labor Code sentences (Word letter, linked PDF) |
+| Memo author | Signed-in user's display name | Memo `FROM:` and signature |
 | Page accounting | The record's review rows | Letter, linked PDF and memo closing sentences |
 
 ### `ExportZipPayload`

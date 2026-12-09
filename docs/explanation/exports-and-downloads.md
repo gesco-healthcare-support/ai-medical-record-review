@@ -107,8 +107,9 @@ entry list (`documents.py`):
    record already covered its pages - see [Entries reviewed before](#entries-reviewed-before))
    carries `reviewedBefore`; a folded entry keeps it only when every entry folded into it has it.
 5. **Record facts.** `ReportDetails` carries the doctor (Word typeface only), the attorney, law firm,
-   covering-letter type and date, the reviewer's display name from the signed-in account (which
-   switches on the Labor Code sentences), and the page accounting computed from the review rows
+   covering-letter type and date, the processor's name (`REPORT_PROCESSOR_NAME` when the
+   deployment sets one, else the signed-in reviewer's display name; it switches on the Labor Code
+   sentences), and the page accounting computed from the review rows
    (`_record_accounting()`).
 
 The page count the letter states is the cover-sheet figure typed on the review page when there is

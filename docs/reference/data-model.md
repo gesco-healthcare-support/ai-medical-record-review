@@ -231,7 +231,7 @@ of them under its own names through writable ORM synonyms: `hashed_password` -> 
 | `us_phone_number` | String(128) | yes | - | Flask-Security carry-over. | `73abdcd5ef01` |
 | `create_datetime` | DateTime | no | ORM `_utcnow` | Row creation time. | `73abdcd5ef01` |
 | `update_datetime` | DateTime | no | ORM `_utcnow`, ORM `onupdate` `_utcnow` | Last ORM update. | `73abdcd5ef01` |
-| `name` | String(255) | yes | - | Display name. Required at registration (`backend/app/auth/schemas.py` `UserCreate`); used as the reviewer name in exports. | `73abdcd5ef01` |
+| `name` | String(255) | yes | - | Display name. Required at registration (`backend/app/auth/schemas.py` `UserCreate`); used as the reviewer name in exports (the letter's Labor Code sentences only when `REPORT_PROCESSOR_NAME` is empty) and the memo's author. | `73abdcd5ef01` |
 | `is_admin` | Boolean | no | ORM `False` | Admin flag (ORM synonym `is_superuser`). See [How to manage users and admins](../how-to/manage-users-and-admins.md). | `73abdcd5ef01` |
 | `is_verified` | Boolean | no | ORM `False` | Required by FastAPI-Users; never gated on. The migration used a temporary server default `false` to fill existing rows, then dropped it. | `a0725d467a48` |
 

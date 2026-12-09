@@ -331,6 +331,9 @@ x-backend-env: &backend-env
   # attorney_name, doctor, letter_date, pages_received. Empty by default: a field is turned on
   # once its extraction matches what reviewers type.
   HEADER_PREFILL_FIELDS: ${HEADER_PREFILL_FIELDS:-}
+  # The name the record review's Labor Code paragraph credits with the record work, on every
+  # download. Empty by default: the downloading account's display name. Read by the api.
+  REPORT_PROCESSOR_NAME: ${REPORT_PROCESSOR_NAME:-}
   # Per-attempt deadline (ms). NOT merely a client-side stall guard: google-genai forwards it to
   # Vertex as the SERVER-side deadline, so exceeding it returns a server 504 DEADLINE_EXCEEDED
   # (proven 2026-08-12 - an 8000 value produced a server 504 at 6.2s). It is therefore the ceiling on
