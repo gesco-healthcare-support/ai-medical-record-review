@@ -3771,6 +3771,19 @@ def _offer_download(
         raise HTTPException(status_code=503, detail=DOWNLOADS_UNAVAILABLE) from exc
 
 
+def _processor_name(user: User) -> str:
+    """The name the record review's Labor Code paragraph credits with the record work.
+
+    ``REPORT_PROCESSOR_NAME`` when the deployment sets one: the senior reviewer asked on
+    2026-12-08 for his name on every record for now, whoever downloads it. Otherwise the reviewer
+    running the export, who is the one who did the record work, so the name is taken from the
+    session rather than asked for again. An account with no display name and no setting leaves it
+    empty, which drops the Labor Code sentences - see `intro_sentence`. Only the letter and the
+    linked PDF use this; the memo is signed by whoever writes it.
+    """
+    return get_settings().report_processor_name.strip() or (user.name or "").strip()
+
+
 def _included_summaries(document: Document) -> list[Summary]:
     """The summaries an export ships, or 409 when the record has none yet."""
     included = [s for s in document.summaries if not s.excluded]
@@ -3808,10 +3821,9 @@ def _mrr_docx_bytes(
             lawfirm=payload.lawfirm,
             letter_type=document.letter_type or "",
             letter_date=document.letter_date or "",
-            # The reviewer running the export is the one who did the record work, so the name is
-            # taken from the session rather than asked for again. An account with no display name
-            # leaves it empty, which drops the Labor Code sentences - see `intro_sentence`.
-            reviewer_name=(user.name or "").strip(),
+            # Who did the record work: the deployment's named processor, else the reviewer
+            # running the export - see `_processor_name`.
+            reviewer_name=_processor_name(user),
             accounting=_record_accounting(session, document),
         ),
     )
@@ -3848,10 +3860,9 @@ def _linked_pdf_bytes(
             lawfirm=payload.lawfirm,
             letter_type=document.letter_type or "",
             letter_date=document.letter_date or "",
-            # The reviewer running the export is the one who did the record work, so the name is
-            # taken from the session rather than asked for again. An account with no display name
-            # leaves it empty, which drops the Labor Code sentences - see `intro_sentence`.
-            reviewer_name=(user.name or "").strip(),
+            # Who did the record work: the deployment's named processor, else the reviewer
+            # running the export - see `_processor_name`.
+            reviewer_name=_processor_name(user),
             accounting=_record_accounting(session, document),
         ),
     )

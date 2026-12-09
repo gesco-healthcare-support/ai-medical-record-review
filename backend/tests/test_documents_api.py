@@ -4678,7 +4678,7 @@ async def test_the_export_writes_the_letter_paragraph_and_the_doctors_typeface(a
     intro = next(p.text for p in built.paragraphs if p.text.startswith("I have received"))
     assert "an advocacy letter dated 08/12/2026 along with" in intro
     assert "from Mitchell Garrett, of Blitstein, Young & Blinder" in intro
-    assert "performed by Jane Roe, Trained Medical Record Processor" in intro
+    assert "performed by Jane Roe, Medical Record Processor" in intro
     assert "4628" in intro
 
     fonts = {r.font.name for p in built.paragraphs for r in p.runs if r.font.name}
@@ -4718,7 +4718,7 @@ async def test_an_account_with_no_display_name_omits_the_labor_code_claim(authed
     built = docxlib.Document(io.BytesIO(resp.content))
     intro = next(p.text for p in built.paragraphs if p.text.startswith("I have received"))
     assert "4628" not in intro
-    assert "Trained Medical Record Processor" not in intro
+    assert "Medical Record Processor" not in intro
 
 
 def _pdf_text(blob):
@@ -5061,6 +5061,79 @@ async def test_the_memo_asks_for_nothing_the_record_already_holds(authed):
     assert text[1] == "FROM:\tJane Roe"
     assert any("from Mitchell Garrett, of Acme LLP" in t for t in text)
     assert text[-2] == "Jane Roe"
+
+
+async def _letter_and_pdf_intros(client, doc_id):
+    """The Labor Code paragraph as the Word letter and the linked PDF print it."""
+    import docx as docxlib
+
+    word = await _download(client, f"/api/documents/{doc_id}/export", json={})
+    assert word.status_code == 200, word.text
+    built = docxlib.Document(io.BytesIO(word.content))
+    intro = next(p.text for p in built.paragraphs if p.text.startswith("I have received"))
+    pdf = await _download(client, f"/api/documents/{doc_id}/export/pdf", json={})
+    assert pdf.status_code == 200, pdf.text
+    return intro, _pdf_text(pdf.content)
+
+
+async def test_the_named_processor_is_credited_whoever_downloads(authed, monkeypatch):
+    """DEMONSTRATES the senior reviewer's request of 2026-12-08: with REPORT_PROCESSOR_NAME set,
+    the letter and the linked PDF credit that name with the record work even when another
+    reviewer (here the signed-in "Jane Roe") downloads the record."""
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "report_processor_name", "  Sam Example  ")
+    doc_id = await _upload(client, pages=8)
+    await _one_summary(doc_id, user_id, "Jane Roe")
+
+    intro, pdf_text = await _letter_and_pdf_intros(client, doc_id)
+    assert "performed by Sam Example, Medical Record Processor." in intro
+    assert "Jane Roe" not in intro
+    assert "performed by Sam Example, Medical Record Processor." in pdf_text
+    assert "Jane Roe" not in pdf_text
+
+
+async def test_the_named_processor_stands_in_for_an_account_with_no_name(authed, monkeypatch):
+    """DEMONSTRATES that the named processor keeps the Labor Code sentences on a record downloaded
+    by an account with no display name - they name the processor, who has a name."""
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "report_processor_name", "Sam Example")
+    doc_id = await _upload(client, pages=8)
+    await _one_summary(doc_id, user_id, "")
+
+    intro, pdf_text = await _letter_and_pdf_intros(client, doc_id)
+    assert "performed by Sam Example, Medical Record Processor." in intro
+    assert "4628" in pdf_text
+
+
+async def test_without_a_named_processor_the_downloading_reviewer_is_credited(authed, monkeypatch):
+    """GUARD. REPORT_PROCESSOR_NAME empty or blank (the default) leaves things as they were: the
+    signed-in reviewer's display name, in both renderers."""
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "report_processor_name", "   ")
+    doc_id = await _upload(client, pages=8)
+    await _one_summary(doc_id, user_id, "Jane Roe")
+
+    intro, pdf_text = await _letter_and_pdf_intros(client, doc_id)
+    assert "performed by Jane Roe, Medical Record Processor." in intro
+    assert "performed by Jane Roe, Medical Record Processor." in pdf_text
+
+
+async def test_the_memo_is_signed_by_its_writer_not_the_named_processor(authed, monkeypatch):
+    """GUARD. The setting names who did the record work in the letter; the memo's FROM line and
+    signature stay the account that writes it."""
+    import docx as docxlib
+
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "report_processor_name", "Sam Example")
+    doc_id = await _upload(client, pages=8)
+    await _one_summary(doc_id, user_id, "Jane Roe")
+    await _rows(client, doc_id, [{"start": 1, "end": 8, "category": "1", "include": True}])
+
+    resp = await _download(client, f"/api/documents/{doc_id}/export/memo", json={})
+    assert resp.status_code == 200, resp.text
+    text = [p.text for p in docxlib.Document(io.BytesIO(resp.content)).paragraphs if p.text.strip()]
+    assert text[1] == "FROM:\tJane Roe"
+    assert not any("Sam Example" in t for t in text)
 
 
 async def test_the_memo_does_not_compare_the_cover_sheet_against_the_file(authed):

@@ -261,10 +261,13 @@ I have received {covering-letter clause}<N> pages of medical records{sender clau
   attorney and the firm.
 - **Sender clause** (`_sender_clause()`): ` from <person>, of <firm>` with both, ` from <either>` with
   one, nothing with neither.
-- **Labor Code disclosure**: only when the signed-in reviewer has a display name, the paragraph adds
-  who did the record organisation (`REVIEWER_CREDENTIAL`) and the statute citation
-  (`LABOR_CODE_CITE`). Without a name it is omitted, because a legal assertion with a blank name in
-  it is not something to ship.
+- **Labor Code disclosure**: only when there is a name, the paragraph adds who did the record
+  organisation - `<name>, Medical Record Processor` (`REVIEWER_CREDENTIAL`; the senior reviewer
+  took "Trained" out on 2026-12-08) - and the statute citation (`LABOR_CODE_CITE`). The name is
+  `REPORT_PROCESSOR_NAME` when the deployment sets one (one name on every record, whoever
+  downloads it), else the signed-in reviewer's display name (`documents._processor_name()`).
+  Without a name it is omitted, because a legal assertion with a blank name in it is not
+  something to ship.
 
 N is the typed cover-sheet page count when one was entered on the review page, else the PDF's own
 page count.
