@@ -9,7 +9,7 @@ row rules live in `frontend/lib/review-rows.ts`.
 | --- | --- |
 | `review-page-client.tsx` | `ReviewPageClient`: the header bar (back link, record name and counts, tabs, per-tab actions, progress bar with two-stage Stop), the banners (including the note an admin sees on another reviewer's record), the duplicate-check gate on Summarize, and the tab body |
 | `review-editor.tsx` | `ReviewEditor`: the Review & correct toolbar (Insert document, Apply suggested merges, Could not identify filter, first validation error) over a `SplitPane` of `RowsTable` and `PdfViewer`; merge, split, insert and delete |
-| `rows-table.tsx` | `RowsTable` and `categoryOptions()`: two table rows per document (title line with chips and actions, fields line with start, end, category, date, injury date, review flag and summarize), gap strips for skipped pages |
+| `rows-table.tsx` | `RowsTable` and `categoryOptions()`: two table rows per document (title line with chips and actions, fields line with start, end, category, date, injury date and summarize), gap strips for skipped pages |
 | `header-bar.tsx` | `HeaderBar`: the nine report-header fields, Auto-fill or Re-detect, and Save |
 | `patient-id-line.tsx` | `PatientIdLine`: the record's patient ID, editable (saved on Enter or blur, `PUT /patient-id`), and how many other records carry it, under the header bar on every tab |
 | `duplicates-view.tsx` | `DuplicatesView`: duplicate clusters beside the PDF with keep, remove-one and dismiss actions, and the stale, never-checked, failed and unreadable banners |
@@ -27,7 +27,7 @@ row rules live in `frontend/lib/review-rows.ts`.
 | `header-bar.test.tsx` | Save, Auto-fill and Re-detect, the doctor select, the pages-received value |
 | `patient-id-line.test.tsx` | The other-records line, the missing-ID prompt, saving on blur and Enter, no save when unchanged, a refused save |
 | `duplicates-view.test.tsx` | Cluster states, resolve actions, banners |
-| `summaries-view.test.tsx`, `summaries-view.header.test.tsx` | Cards, chips, edits, re-classify, the header on the Summaries tab |
+| `summaries-view.test.tsx`, `summaries-view.header.test.tsx` | Cards, chips (the Needs a look flag and filter among them), edits, re-classify, the header on the Summaries tab |
 | `summaries-view.redraft.test.tsx` | Re-drafts with the real hooks: several running at once, still shown after leaving the view and coming back, the cap |
 | `summaries-view.title.test.ts` | `displayTitle()`: each decoration stripped, look-alikes kept, a whitespace-only title returning promptly |
 | `export-dialog.test.tsx` | Prefill, the four endpoints, download watching |

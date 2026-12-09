@@ -241,9 +241,6 @@ export function RowsTable({
           <th className="col-category">Category</th>
           <th className="col-date">Date</th>
           <th className="col-date">Injury date</th>
-          <th className="col-check" title="Flag for manual review">
-            Review
-          </th>
           <th
             className="col-check col-sum"
             title="Include this document in summarization"
@@ -276,7 +273,7 @@ export function RowsTable({
             <Fragment key={row._key}>
               {showGap && !filtering ? (
                 <tr className="gap-row">
-                  <td colSpan={9}>
+                  <td colSpan={8}>
                     pages {gapFrom}-{gapTo} not included (skipped at
                     summarization)
                   </td>
@@ -293,7 +290,7 @@ export function RowsTable({
                 onClick={() => onSelect(i)}
               >
                 <td className="col-num rc-titletd">{i + 1}</td>
-                <td colSpan={8} className="rc-titletd">
+                <td colSpan={7} className="rc-titletd">
                   <div className="rc-titlebar">
                     <input
                       type="text"
@@ -433,18 +430,6 @@ export function RowsTable({
                     onClick={stop}
                     onChange={(e) =>
                       onField(i, { injury_date: e.target.value })
-                    }
-                  />
-                </td>
-                <td className="col-check">
-                  <input
-                    type="checkbox"
-                    className="ev-cb ev-cb-manual"
-                    aria-label="Flag for manual review"
-                    checked={String(row.flag).toLowerCase() === "x"}
-                    onClick={stop}
-                    onChange={(e) =>
-                      onField(i, { flag: e.target.checked ? "x" : "-" })
                     }
                   />
                 </td>

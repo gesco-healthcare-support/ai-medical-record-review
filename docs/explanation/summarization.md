@@ -588,6 +588,16 @@ not complete). With `verifyChanged` it also sends `originalText`, the model's ow
 Summaries tab can open the editor with it ("Use original"); nothing is saved until the reviewer
 saves.
 
+When a summarize run ends, every summary of the record also gets what the pages behind it say
+(`backend/app/services/summary_checks.py`, stored in `page_checks`, sent as `pageChecks`):
+`hard_to_read` when at least half its pages did not read as text (not read, almost no letters,
+or fewer than half the words look like words), and `pages_missing` when every page prints a
+"k of n" page label, the numbers skip or stop short, and the missing pages are on no page of the
+record. With the manual check they are the reasons of the Summaries tab's "Needs a look" flag
+(the senior reviewer, 2026-12-09). Measured on the live box: about 1% of ticked rows are hard to
+read and about 1% have pages missing; neither could be checked against what reviewers did, so
+both only ask for a look.
+
 ## House style on the body
 
 `_house_body()` runs three deterministic passes from `backend/app/services/house_style.py`, on the

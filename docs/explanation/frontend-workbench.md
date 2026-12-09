@@ -470,15 +470,22 @@ changed since they were written; those will be regenerated, so it asks for confi
 - The Category select writes the category to the owning review row, not to the summary. The server
   refuses it with 409 while any job runs. On success the card calls `reloadRows()` and says "Category
   saved - re-draft to apply it to the summary".
-- Chips appear in a fixed order: Edited, Manual check, AI-fixed, Flagged not applied, Not checked,
+- Chips appear in a fixed order: Edited, Needs a look, AI-fixed, Flagged not applied, Not checked,
   Category guessed, Pages changed - re-summarize, Category changed - re-draft to apply, Excluded. What
   the reviewer did comes first, then what the system flagged, then what is stale, then the export
   state.
-- Manual check has a colour of its own, violet (`ev-chip-manual`), and the Review & correct table's
-  review box is drawn in the same violet (`ev-cb-manual`); every other flag chip is amber. The
-  reviewers asked for it on 2026-10-28: the manual check marks the hand-filled records they always
-  want a second look at, and they wanted it more noticeable than the other flags. It appears exactly
-  when it did before.
+- "Needs a look" (`summaryLookReasons()` in `frontend/lib/summary-look.ts`) is the generic flag the
+  senior reviewer asked for on 2026-12-09 ("Could be a generic 'Needs a Look' flag"). Its hover
+  names each reason on its own line: the manual check (`manualCheck`), a scan hard to read, pages
+  that seem missing (`pageChecks`, from `backend/app/services/summary_checks.py`). A "Needs a look
+  (N)" button beside the search shows only those summaries; it stays offered at zero while on.
+  It is drawn in the manual check's own violet (`ev-chip-manual`); every other flag chip is amber.
+  The reviewers asked for that colour on 2026-10-28: the manual check marks the hand-filled records
+  they always want a second look at. Since 2026-12-09 it shows on this tab only: the Review &
+  correct table no longer has the review box ("it might be better to have it on the summaries tab
+  instead so we know those are the ones to take a second look at"), so the first check shows only
+  what its own "Needs a look" lists. The row's `flag` is still kept and still sets the summary's
+  manual check.
 - The faithfulness check's issues are listed in a collapsed "N things the AI check flagged" section
   with no chip. The code comment records that 61% of audited summaries carry issues, which would make a
   chip noise; the rare "Flagged, not applied" case does get a chip.

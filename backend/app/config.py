@@ -1199,9 +1199,19 @@ class Settings(BaseSettings):
     # printout 26% right / 58% covered -> 65% / 83%; one reviewer's 1,885-page record 67% / 3% ->
     # 97% / 84%; Gemini drafts of three reviewers' finished records 35-41% / 21-27% -> 55-71% /
     # 57-60%. Hints by date gap on 283 finished records: same date 54% right, 1-7 days 23%, 8+ days
-    # 19%, no date 15%. Off by default: it changes what a reviewer is shown; turned on per box. The
-    # visit pieces get no hint when `merge_visit_pieces` is on (those are merged instead).
-    visit_merge_hints: bool = False
+    # 19%, no date 15%. The visit pieces get no hint when `merge_visit_pieces` is on (those are
+    # merged instead).
+    #
+    # ON BY DEFAULT since 2026-12-09. The senior reviewer, asked whether same-date pieces of one
+    # visit should be offered as merges: "most likely we will merge these but we can let the user
+    # decide. This would be something in the "Needs Look" tab too" - and a hint is exactly what
+    # the workbench's "Needs a look" filter lists. Measured again that day on the live box (259
+    # records delivered since 2026-11-01, Gemini's drafts against the reviewers' rows): merge
+    # suggestions the reviewer took 42% -> 66%, the reviewers' joins they point at 21% -> 49%;
+    # the verify pass's own cross-date and diagnostic suggestions it stops asking about were taken
+    # 162 times of 621. With it, "Needs a look" holds 66% of the fixes that reach the letter
+    # (55% without) on the same 30% of rows. Off: today's verify pass and no hints.
+    visit_merge_hints: bool = True
     # At the end of segmentation, after the verify pass: mark as a suggested merge every draft row
     # that continues the QME/AME evaluation before it - from an evaluation whose own page numbering
     # starts with it, every following row while the page label runs on across the cut
@@ -1228,6 +1238,12 @@ class Settings(BaseSettings):
     # account's display name, as before. A person's name, so it lives in each box's `.env`, never
     # in this public repository. The memo is not affected: its FROM line is whoever writes it.
     report_processor_name: str = ""
+    # What follows that name in the paragraph: the named processor's own qualification. The
+    # senior reviewer, 2026-12-09: "<name>, Bachelor of Science in Biology". Used only together
+    # with `report_processor_name` (an account's name never gets another person's
+    # qualification). Empty (the default): "Medical Record Processor"
+    # (`reporting.REVIEWER_CREDENTIAL`). Set in each box's `.env`, beside the name.
+    report_processor_credential: str = ""
     bundle_summarize_cap: int = 40
 
     def effective_job_timeout(self, pages: int) -> int:

@@ -3305,11 +3305,13 @@ def _redraft_row(session, document: Document, summary: Summary, row: dict, outpu
         session.delete(leftover)
     targets = siblings[: len(outputs)]
     while len(targets) < len(outputs):
-        # Same row, same pages: reviewed before exactly when its siblings were.
+        # Same row, same pages: reviewed before exactly when its siblings were, and the same
+        # pages say the same about it (`page_checks`).
         added = Summary(
             document_id=document.id,
             job_id=summary.job_id,
             reviewed_before=summary.reviewed_before,
+            page_checks=summary.page_checks,
         )
         session.add(added)
         targets.append(added)
@@ -3794,6 +3796,18 @@ def _processor_name(user: User) -> str:
     return get_settings().report_processor_name.strip() or (user.name or "").strip()
 
 
+def _processor_credential() -> str:
+    """What follows the processor's name in that paragraph: ``REPORT_PROCESSOR_CREDENTIAL``, the
+    named processor's own qualification (the senior reviewer, 2026-12-09: "<name>, Bachelor of
+    Science in Biology"). Only together with ``REPORT_PROCESSOR_NAME``: when the name falls back
+    to the downloading account, one person's qualification must not follow another's name.
+    Empty means the shared wording, `reporting.REVIEWER_CREDENTIAL`."""
+    settings = get_settings()
+    if not settings.report_processor_name.strip():
+        return ""
+    return settings.report_processor_credential.strip()
+
+
 def _included_summaries(document: Document) -> list[Summary]:
     """The summaries an export ships, or 409 when the record has none yet."""
     included = [s for s in document.summaries if not s.excluded]
@@ -3832,8 +3846,9 @@ def _mrr_docx_bytes(
             letter_type=document.letter_type or "",
             letter_date=document.letter_date or "",
             # Who did the record work: the deployment's named processor, else the reviewer
-            # running the export - see `_processor_name`.
+            # running the export - see `_processor_name` and `_processor_credential`.
             reviewer_name=_processor_name(user),
+            reviewer_credential=_processor_credential(),
             accounting=_record_accounting(session, document),
         ),
     )
@@ -3871,8 +3886,9 @@ def _linked_pdf_bytes(
             letter_type=document.letter_type or "",
             letter_date=document.letter_date or "",
             # Who did the record work: the deployment's named processor, else the reviewer
-            # running the export - see `_processor_name`.
+            # running the export - see `_processor_name` and `_processor_credential`.
             reviewer_name=_processor_name(user),
+            reviewer_credential=_processor_credential(),
             accounting=_record_accounting(session, document),
         ),
     )

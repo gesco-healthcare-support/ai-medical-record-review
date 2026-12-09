@@ -162,6 +162,7 @@ def _summary_html(entries, num_pages, qme_or_ame, details) -> str:
                 letter_type=details.letter_type,
                 letter_date=details.letter_date,
                 reviewer_name=details.reviewer_name,
+                reviewer_credential=details.reviewer_credential,
             )
         )
     }</p>

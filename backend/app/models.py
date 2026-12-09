@@ -688,6 +688,12 @@ class Summary(Base):
     # (a record summarized before 2026-11-12). Set when a summarize run ends and when the patient ID
     # changes; the Word letter and the linked PDF highlight the entry so an editor may skip it.
     reviewed_before: Mapped[datetime | None] = mapped_column(DateTime)
+    # What the pages behind this entry say about it (services/summary_checks.py): a list of
+    # "hard_to_read" (at least half its pages did not read as text) and "pages_missing" (its own
+    # page numbering skips or stops short, the missing pages nowhere in the record). Empty: none.
+    # NULL: not checked (a record summarized before 2026-12-09). Set when a summarize run ends;
+    # the Summaries tab's "Needs a look" flag names them beside the manual check.
+    page_checks: Mapped[Any | None] = mapped_column(JSON)
 
     def effective_title(self):
         # Same precedence as effective_text: reviewer edit, then the AI-verified correction, then
@@ -784,6 +790,8 @@ class Summary(Base):
             # The upload time of the patient's earlier record that already covered this entry's
             # pages (UTC ISO), or null - see `reviewed_before`.
             "reviewedBefore": _utc_iso(self.reviewed_before),
+            # What the pages behind it say (`page_checks`); empty when nothing, or not checked.
+            "pageChecks": list(self.page_checks or []),
             "row": {"start": self.row_start, "end": self.row_end, "category": self.row_category},
         }
 

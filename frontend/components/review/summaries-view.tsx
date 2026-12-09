@@ -14,6 +14,7 @@ import {
 import { categoryOptions } from "@/components/review/rows-table";
 import { categoryWasGuessed } from "@/lib/review-rows";
 import { findSummaries, orderSummaries, type SummaryOrder } from "@/lib/summary-order";
+import { needingALook, SUMMARY_LOOK_TEXT, summaryLookReasons } from "@/lib/summary-look";
 import type { CategoryOption, SummaryItem } from "@/lib/types";
 import type { HeaderFields } from "@/lib/review-api";
 import { ExportDialog } from "./export-dialog";
@@ -186,12 +187,7 @@ function SummaryChips({
           Edited
         </span>
       ) : null}
-      {item.manualCheck ? (
-        <span className="ev-chip ev-chip-manual">
-          <Flag width={12} height={12} aria-hidden />
-          Manual check
-        </span>
-      ) : null}
+      <NeedsALookChip item={item} />
       {item.reviewedBefore ? (
         <span className="ev-chip ev-chip-seen" title={reviewedBeforeTitle(item.reviewedBefore)}>
           <History width={12} height={12} aria-hidden />
@@ -258,7 +254,20 @@ function SummaryChips({
 }
 
 
-/** Summaries & export (DS §4): a reading column of SummaryCards with Edited / Manual check /
+/** The generic "Needs a look" flag, in the manual check's own violet (the reviewers asked for it
+ *  to stand out, 2026-10-28). Its hover names every reason, one per line (`summaryLookReasons`). */
+function NeedsALookChip({ item }: Readonly<{ item: SummaryItem }>) {
+  const reasons = summaryLookReasons(item);
+  if (reasons.length === 0) return null;
+  return (
+    <span className="ev-chip ev-chip-manual" title={reasons.map((r) => SUMMARY_LOOK_TEXT[r]).join("\n")}>
+      <Flag width={12} height={12} aria-hidden />
+      Needs a look
+    </span>
+  );
+}
+
+/** Summaries & export (DS §4): a reading column of SummaryCards with Edited / Needs a look /
  *  Excluded badges, inline edit, Re-draft, and an "In export" toggle, beside the same PDF viewer as
  *  Review & correct - clicking a card jumps the viewer to that summary's first source page so the
  *  reviewer can check it against the record. The same editable report header as Review & correct sits
@@ -270,11 +279,18 @@ function SummaryFinder({
   onQuery,
   order,
   onOrder,
+  lookCount,
+  onlyLook,
+  onOnlyLook,
 }: Readonly<{
   query: string;
   onQuery: (q: string) => void;
   order: SummaryOrder;
   onOrder: (o: SummaryOrder) => void;
+  /** How many summaries need a look; the filter stays offered at zero while it is on. */
+  lookCount: number;
+  onlyLook: boolean;
+  onOnlyLook: (on: boolean) => void;
 }>) {
   return (
     <div className="flex flex-wrap items-end gap-2.5">
@@ -299,6 +315,17 @@ function SummaryFinder({
           <option value="date">Date order</option>
         </select>
       </label>
+      {lookCount > 0 || onlyLook ? (
+        <button
+          type="button"
+          className={cn("ev-btn ev-btn-sm", onlyLook ? "ev-btn-primary" : "ev-btn-outline")}
+          aria-pressed={onlyLook}
+          title="Show only the summaries to take a second look at: a manual check, a scan that is hard to read, or pages that seem missing"
+          onClick={() => onOnlyLook(!onlyLook)}
+        >
+          Needs a look ({lookCount})
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -350,6 +377,7 @@ export function SummariesView({
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<SummaryOrder>("pages");
+  const [onlyLook, setOnlyLook] = useState(false);
   const [editingIdx, setEditingIdx] = useState(-1);
   const [saveMsg, setSaveMsg] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
@@ -447,8 +475,9 @@ export function SummariesView({
   const includedCount = summaries.length - excludedCount;
   // What the list shows: the search narrows it, the order sorts it, and the pager pages THAT - so
   // a match on page 4 of the full list is on page 1 of the results.
-  const shown = orderSummaries(findSummaries(summaries, query), order);
-  const countLine = countLineFor(summaries, shown.length, query.trim() !== "");
+  const needLook = needingALook(summaries);
+  const shown = orderSummaries(findSummaries(onlyLook ? needLook : summaries, query), order);
+  const countLine = countLineFor(summaries, shown.length, query.trim() !== "" || onlyLook);
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const curPage = Math.min(page, pageCount - 1);
   const pageItems = shown.slice(curPage * PAGE_SIZE, curPage * PAGE_SIZE + PAGE_SIZE);
@@ -459,6 +488,11 @@ export function SummariesView({
   }
   function onOrder(next: SummaryOrder) {
     setOrder(next);
+    setPage(0);
+    setEditingIdx(-1);
+  }
+  function onOnlyLook(next: boolean) {
+    setOnlyLook(next);
     setPage(0);
     setEditingIdx(-1);
   }
@@ -502,10 +536,20 @@ export function SummariesView({
           </div>
         ) : null}
         {!isLoading && summaries.length > 0 ? (
-          <SummaryFinder query={query} onQuery={onQuery} order={order} onOrder={onOrder} />
+          <SummaryFinder
+            query={query}
+            onQuery={onQuery}
+            order={order}
+            onOrder={onOrder}
+            lookCount={needLook.length}
+            onlyLook={onlyLook}
+            onOnlyLook={onOnlyLook}
+          />
         ) : null}
         {!isLoading && summaries.length > 0 && shown.length === 0 ? (
-          <p className="muted">No summaries match that search.</p>
+          <p className="muted">
+            {query.trim() ? "No summaries match that search." : "No summaries need a look."}
+          </p>
         ) : null}
         {!isLoading && shown.length > 0 ? (
           <div className="summary-list">
