@@ -110,10 +110,9 @@ from app.services.summarize_engine import (
     fold_record_entries,
     presentable_title,
     split_decoration,
-    tidy_author_and_facility,
-    tidy_report_type,
     standalone_studies_from_rows,
     summarize_row,
+    tidy_title,
     visit_outputs,
 )
 from app.services.summary_doi import doi_prefix
@@ -3002,12 +3001,13 @@ def summarize_start(
 
 def _tab_title(summary: Summary) -> str:
     """One summary's title as the Summaries tab shows it before the record-level passes: a title
-    stored before the name-order, health-system, PR-2 and category rules reads tidy without a
-    re-run - the same rules the export applies. A reviewer-typed title is theirs."""
+    stored before a title rule (no date, address or license number, name order, health system,
+    PR-2, category) reads tidy without a re-run - the same `tidy_title` the export applies. A
+    reviewer-typed title is theirs."""
     title = summary.effective_title()
     if summary.edited_title is not None:
         return title
-    return category_title(tidy_report_type(tidy_author_and_facility(title)), summary.row_category)
+    return category_title(tidy_title(title), summary.row_category)
 
 
 def _tab_titles(document: Document) -> dict[Summary, str]:
