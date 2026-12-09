@@ -247,7 +247,7 @@ Defined in `frontend/lib/types.ts` unless noted.
 | `Row` | `start`, `end`, `category`, `title`, `date`, `injury_date`, `flag`, `suggest_merge`, `include`, `ruled_paperwork?`, `method?`, `dupe_group?`, `dupe_primary?`, `dupe_dismissed?`, `merged_pieces?`, `left_out_of_export?`, `category_check?` (`CategoryCheck`: `reason`, `category`) |
 | `EditorRow` (`frontend/lib/review-rows.ts`) | `Row` plus the client-only `_key`, stripped before sending |
 | `CategoryOption` | `id`, `name` |
-| `SummaryItem` | `idx`, `summaryTitle`, `summaryDate`, `summaryText`, `manualCheck`, `excluded`, `edited`, `verified`, `verifyChanged`, `verifyKeptRaw?`, `verifyFailed?`, `verifyIssues: VerifyIssue[]`, `originalText?` (nullable), `row: {start, end, category}`, `rowCategoryLive` (nullable), `rowMissing?`, `rowMethodLive?` |
+| `SummaryItem` | `idx`, `summaryTitle`, `summaryDate`, `summaryText`, `manualCheck`, `pageChecks?`, `excluded`, `edited`, `verified`, `verifyChanged`, `verifyKeptRaw?`, `verifyFailed?`, `verifyIssues: VerifyIssue[]`, `originalText?` (nullable), `row: {start, end, category}`, `rowCategoryLive` (nullable), `rowMissing?`, `rowMethodLive?` |
 | `VerifyIssue` | `type`, `detail` |
 | `DuplicatesResponse` | `clusters: DuplicateCluster[]`, `job` (nullable), `stale`, `unreadable`, `checked` |
 | `DuplicateCluster` | `group`, `dismissed`, `similarity` (0-1, nullable), `rows: DuplicateRow[]` |

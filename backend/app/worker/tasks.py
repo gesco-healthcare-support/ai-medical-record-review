@@ -1682,6 +1682,24 @@ def _mark_reviewed_before(session, document_id) -> None:
         )
 
 
+def _mark_page_checks(session, document_id) -> None:
+    """Store what each summary's pages say about it - hard to read, pages missing
+    (`services/summary_checks.py`) - for the Summaries tab's "Needs a look" flag. Best effort,
+    like `_mark_reviewed_before`: the summaries are stored already."""
+    from app.services.summary_checks import mark_page_checks
+
+    try:
+        document = session.get(Document, document_id)
+        flagged = mark_page_checks(session, document)
+        session.commit()
+        logger.info("document %s: %d summaries need a look for their pages", document_id, flagged)
+    except Exception as exc:  # noqa: BLE001 - the flag never costs a finished run
+        session.rollback()
+        logger.warning(
+            "could not check the pages of document %s: %s", document_id, type(exc).__name__
+        )
+
+
 def _summarize_work(session, job, report) -> None:
     from app.services.summarize_engine import (
         page_phrase,
@@ -1719,6 +1737,7 @@ def _summarize_work(session, job, report) -> None:
     report("summarizing", run.done_count, run.total)
     if not pending:
         _mark_reviewed_before(session, job.document_id)
+        _mark_page_checks(session, job.document_id)
         return  # everything already summarized -> _run marks done
 
     prompt_by_cat = _prompts_for_rows(session, pending)
@@ -1814,6 +1833,7 @@ def _summarize_work(session, job, report) -> None:
     # Before `finish`, which raises for a paused or needs-attention run: every summary stored so far
     # is marked, and a resumed run marks again at its own end.
     _mark_reviewed_before(session, job.document_id)
+    _mark_page_checks(session, job.document_id)
     run.finish(settings)
 
 

@@ -190,6 +190,9 @@ export type SummaryItem = {
   summaryDate: string;
   summaryText: string;
   manualCheck: boolean;
+  /** What the pages behind the entry say about it (backend `summary_checks`): `hard_to_read`,
+   *  `pages_missing`. Absent or empty: nothing, or not checked (an older server or record). */
+  pageChecks?: string[];
   excluded: boolean;
   edited: boolean;
   // Faithfulness verify pass. `verified` = the pass ran. `verifyChanged` = the body below IS the

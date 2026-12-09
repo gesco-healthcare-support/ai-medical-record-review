@@ -27,7 +27,7 @@ row rules live in `frontend/lib/review-rows.ts`.
 | `header-bar.test.tsx` | Save, Auto-fill and Re-detect, the doctor select, the pages-received value |
 | `patient-id-line.test.tsx` | The other-records line, the missing-ID prompt, saving on blur and Enter, no save when unchanged, a refused save |
 | `duplicates-view.test.tsx` | Cluster states, resolve actions, banners |
-| `summaries-view.test.tsx`, `summaries-view.header.test.tsx` | Cards, chips, edits, re-classify, the header on the Summaries tab |
+| `summaries-view.test.tsx`, `summaries-view.header.test.tsx` | Cards, chips (the Needs a look flag and filter among them), edits, re-classify, the header on the Summaries tab |
 | `summaries-view.redraft.test.tsx` | Re-drafts with the real hooks: several running at once, still shown after leaving the view and coming back, the cap |
 | `summaries-view.title.test.ts` | `displayTitle()`: each decoration stripped, look-alikes kept, a whitespace-only title returning promptly |
 | `export-dialog.test.tsx` | Prefill, the four endpoints, download watching |

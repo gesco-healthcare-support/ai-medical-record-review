@@ -60,7 +60,7 @@ _FIRST_PAGES = 3
 type Label = tuple[int, int | None]
 
 
-def _labels(text: str) -> set[Label]:
+def page_labels(text: str) -> set[Label]:
     """The page labels printed in the page's first and last lines: (number, total or None)."""
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
     found: set[Label] = set()
@@ -91,7 +91,7 @@ def _numbering_starts_with_it(start: int, page_text_fn: Callable[[int], str]) ->
     ``_FIRST_PAGES`` is numbered no higher than its place (page 1 as 1, page 2 as 1 or 2, ...).
     A bundle-wide stamp numbers it from wherever the bundle had got to."""
     for offset in range(_FIRST_PAGES):
-        labels = _labels(page_text_fn(start + offset) or "")
+        labels = page_labels(page_text_fn(start + offset) or "")
         if labels:
             return min(number for number, _total in labels) <= offset + 1
     return False
@@ -101,7 +101,10 @@ def _pieces_after(rows: list[dict], i: int, page_text_fn: Callable[[int], str]) 
     """The pieces of the evaluation at row ``i``: the walk forward described in the module."""
     for j in range(i + 1, len(rows)):
         start = int(rows[j]["start"])
-        before, page = _labels(page_text_fn(start - 1) or ""), _labels(page_text_fn(start) or "")
+        before, page = (
+            page_labels(page_text_fn(start - 1) or ""),
+            page_labels(page_text_fn(start) or ""),
+        )
         if not _runs_on(before, page):
             return
         yield j

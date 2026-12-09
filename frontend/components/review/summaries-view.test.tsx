@@ -34,6 +34,8 @@ vi.mock("@/components/review/pdf-viewer", async () => {
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { ApiError } from "@/lib/api";
 import { SummariesView } from "@/components/review/summaries-view";
+import { SUMMARY_LOOK_TEXT } from "@/lib/summary-look";
+import type { SummaryItem } from "@/lib/types";
 
 describe("SummariesView error handling", () => {
   it("shows a humanized message when the summaries fail to load", () => {
@@ -71,8 +73,9 @@ describe("SummariesView verify flag", () => {
   });
 
   // The reviewers (2026-10-28): "Maybe make it a different color from the other flags so it is more
-  // noticeable". Every other flag chip is amber (ev-chip-review); the Manual check chip is not.
-  it("draws the Manual check chip in its own colour, apart from the other flags", () => {
+  // noticeable". Every other flag chip is amber (ev-chip-review); the manual check's is not. Since
+  // 2026-12-09 it is the generic "Needs a look" chip, whose hover says why.
+  it("draws the Needs a look chip in its own colour, apart from the other flags", () => {
     summariesState.error = null;
     summariesState.isLoading = false;
     summariesState.data = [
@@ -93,10 +96,93 @@ describe("SummariesView verify flag", () => {
     render(
       <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
     );
-    const manual = screen.getByText("Manual check");
-    expect(manual).toHaveClass("ev-chip", "ev-chip-manual");
-    expect(manual).not.toHaveClass("ev-chip-review");
+    const look = screen.getByText("Needs a look");
+    expect(look).toHaveClass("ev-chip", "ev-chip-manual");
+    expect(look).not.toHaveClass("ev-chip-review");
+    expect(look).toHaveAttribute("title", SUMMARY_LOOK_TEXT.manual_check);
+    expect(screen.queryByText("Manual check")).toBeNull();
     expect(screen.getByText("AI-fixed")).toHaveClass("ev-chip-review");
+  });
+
+  const lookCard = (
+    idx: number,
+    over: Partial<Pick<SummaryItem, "manualCheck" | "pageChecks">>,
+  ): SummaryItem => ({
+    idx,
+    summaryTitle: `Report ${idx} (Pages ${idx + 1}-${idx + 1})`,
+    summaryDate: "01/02/2026",
+    summaryText: `Body ${idx}.`,
+    manualCheck: false,
+    excluded: false,
+    edited: false,
+    verified: true,
+    verifyChanged: false,
+    verifyIssues: [],
+    row: { start: idx + 1, end: idx + 1, category: "1" },
+    rowCategoryLive: "1",
+    ...over,
+  });
+
+  it("names every reason a summary needs a look, one per line", () => {
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [
+      lookCard(0, { manualCheck: true, pageChecks: ["hard_to_read", "pages_missing"] }),
+    ];
+    render(
+      <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
+    );
+    expect(screen.getByText("Needs a look")).toHaveAttribute(
+      "title",
+      [
+        SUMMARY_LOOK_TEXT.manual_check,
+        SUMMARY_LOOK_TEXT.hard_to_read,
+        SUMMARY_LOOK_TEXT.pages_missing,
+      ].join("\n"),
+    );
+  });
+
+  it("flags a summary whose pages alone need a look, and not one with nothing to say", () => {
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [lookCard(0, { pageChecks: ["pages_missing"] }), lookCard(1, {})];
+    render(
+      <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
+    );
+    expect(screen.getAllByText("Needs a look")).toHaveLength(1);
+  });
+
+  it("shows only the summaries that need a look once the filter is pressed", () => {
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [
+      lookCard(0, {}),
+      lookCard(1, { manualCheck: true }),
+      lookCard(2, { pageChecks: ["hard_to_read"] }),
+    ];
+    render(
+      <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
+    );
+    const filter = screen.getByRole("button", { name: "Needs a look (2)" });
+    expect(screen.getByText("Body 0.")).toBeInTheDocument();
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Body 0.")).toBeNull();
+    expect(screen.getByText("Body 1.")).toBeInTheDocument();
+    expect(screen.getByText("Body 2.")).toBeInTheDocument();
+    expect(screen.getByText(/2 matching/)).toBeInTheDocument();
+    fireEvent.click(filter);
+    expect(screen.getByText("Body 0.")).toBeInTheDocument();
+  });
+
+  it("offers no filter when nothing needs a look", () => {
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [lookCard(0, {}), lookCard(1, { pageChecks: [] })];
+    render(
+      <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
+    );
+    expect(screen.queryByRole("button", { name: /Needs a look/ })).toBeNull();
   });
 
   // 2026-11-12: an entry the patient's earlier record already covered is highlighted in yellow in
