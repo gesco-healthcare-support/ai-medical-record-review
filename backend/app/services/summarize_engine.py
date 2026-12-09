@@ -2076,7 +2076,11 @@ def without_address(title: str) -> str:
 
 def _separator_rank(sep: str) -> int:
     """A period ends an element, a comma or a dash only parts it."""
-    return 2 if "." in sep else 1 if "," in sep else 0
+    if "." in sep:
+        return 2
+    if "," in sep:
+        return 1
+    return 0
 
 
 def _kept_pieces(pieces: list[tuple[str, str]], drop: list[bool]) -> list[tuple[str, str]]:
