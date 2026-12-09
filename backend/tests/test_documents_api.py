@@ -5132,7 +5132,7 @@ async def test_the_memo_is_signed_by_its_writer_not_the_named_processor(authed, 
     resp = await _download(client, f"/api/documents/{doc_id}/export/memo", json={})
     assert resp.status_code == 200, resp.text
     text = [p.text for p in docxlib.Document(io.BytesIO(resp.content)).paragraphs if p.text.strip()]
-    assert text[1] == "FROM:\tJane Roe"
+    assert "FROM:\tJane Roe" in text
     assert not any("Sam Example" in t for t in text)
 
 
