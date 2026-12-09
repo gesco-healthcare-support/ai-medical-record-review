@@ -395,10 +395,14 @@ The workbench combines them (`frontend/lib/review-rows.ts`):
   paperwork today and whose `method` is not `llm+embedding`. General holds both "this is paperwork"
   and "nothing identified this"; only two agreeing votes or a rule settle the first. NULL counts as
   unknown, so old rows stay listed.
+- **"Check category"** (`categoryToCheck()`, with the reason worked out on the server by
+  `backend/app/services/row_checks.py` and sent as `category_check`): a category-1 row titled only
+  "progress note", "follow-up" or "progress report"; a row in 1, 2, 4, 10, 11 or 13 placed by the
+  model rather than a title rule; a category-3 row whose pages print no impression or findings. It
+  is part of the rows step's "Needs a look" filter. Each reason is measured in `row_checks.py`.
 - **Guessed category** (`categoryWasGuessed()`): a row outside General whose `method` is anything
-  but `rules` or `llm+embedding`. It is shown as a marker, not added to the filter, because the
-  filter reads the live category and clears when the reviewer re-categorizes, while `method` does
-  not change on save.
+  but `rules` or `llm+embedding`. Shown on the Summaries tab only: on the rows step it gave way to
+  "Check category", because those rows held fixes at the rate of any other row outside General.
 
 See [The frontend workbench](frontend-workbench.md).
 

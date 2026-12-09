@@ -244,7 +244,7 @@ Defined in `frontend/lib/types.ts` unless noted.
 | `FailedRow` | `idx` (position among included rows), `pages` (`"start-end"`), `reason` |
 | `DocumentListItem` | `id`, `original_filename`, `page_count`, `status`, `created_at`, `updated_at`, `active_job`, `rows_count`, `patient_first_name`, `patient_last_name`, `patient_name`, `patient_dob`, `law_firm`, `attorney_name?`, `doctor?`, `letter_type?`, `letter_date?`, `pages_received?` |
 | `DocumentDetail` | The `DocumentListItem` fields except `rows_count`, plus `rows: Row[]`, `categories: CategoryOption[]`, `doctors?`, `letter_types?` |
-| `Row` | `start`, `end`, `category`, `title`, `date`, `injury_date`, `flag`, `suggest_merge`, `include`, `ruled_paperwork?`, `method?`, `dupe_group?`, `dupe_primary?`, `dupe_dismissed?` |
+| `Row` | `start`, `end`, `category`, `title`, `date`, `injury_date`, `flag`, `suggest_merge`, `include`, `ruled_paperwork?`, `method?`, `dupe_group?`, `dupe_primary?`, `dupe_dismissed?`, `merged_pieces?`, `left_out_of_export?`, `category_check?` (`CategoryCheck`: `reason`, `category`) |
 | `EditorRow` (`frontend/lib/review-rows.ts`) | `Row` plus the client-only `_key`, stripped before sending |
 | `CategoryOption` | `id`, `name` |
 | `SummaryItem` | `idx`, `summaryTitle`, `summaryDate`, `summaryText`, `manualCheck`, `excluded`, `edited`, `verified`, `verifyChanged`, `verifyKeptRaw?`, `verifyFailed?`, `verifyIssues: VerifyIssue[]`, `originalText?` (nullable), `row: {start, end, category}`, `rowCategoryLive` (nullable), `rowMissing?`, `rowMethodLive?` |

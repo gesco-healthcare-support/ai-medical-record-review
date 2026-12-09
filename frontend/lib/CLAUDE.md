@@ -46,6 +46,9 @@
   edit.
 - `categoryWasGuessed()` must stay out of the "Could not identify" filter: `method` is frozen at segment
   time, so the reviewer could never clear it.
+- `categoryToCheck()` shows the server's `category_check` only while the LIVE category equals the one
+  it was worked out for. The reasons and their measurement live in `backend/app/services/row_checks.py`;
+  do not re-derive them here. `stripKeys()` drops `category_check` (read-only).
 
 ## Bundles (`bundle-api.ts`)
 

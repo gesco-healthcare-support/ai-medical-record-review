@@ -28,7 +28,7 @@ complexity comes from.
 | Duplicates tab | `frontend/components/review/duplicates-view.tsx` `DuplicatesView()` | Duplicate clusters beside the PDF |
 | Summaries tab | `frontend/components/review/summaries-view.tsx` `SummariesView()`, `frontend/components/review/export-dialog.tsx` `ExportDialog()` | Summary cards beside the PDF, the export dialog |
 | PDF pane | `frontend/components/review/pdf-viewer.tsx` `PdfViewer`, `frontend/components/review/split-pane.tsx` `SplitPane()` | The vendored pdf.js viewer in an iframe, and the resizable two-pane layout |
-| Row rules | `frontend/lib/review-rows.ts` | Keys, sorting, merge, validation, flag and boundary rules, the "could not identify" and "category guessed" tests |
+| Row rules | `frontend/lib/review-rows.ts` | Keys, sorting, merge, validation, flag and boundary rules, the "could not identify", "needs a look" and "category guessed" tests |
 | Downloads | `frontend/lib/download.ts` `downloadFile()`, `frontend/hooks/use-download-watch.ts` `useDownloadWatch()` | Hand a prepared export to the browser, then watch it |
 
 ```mermaid
@@ -290,7 +290,8 @@ rules before calling `onRowsChange()`:
 | Split | Asks for the first page of the second half, in `(start, end]`; the second half gets a new key, title `-`, the same category and dates, flag `x`, and the first half's `include` |
 | Insert document | Page range defaults to the page after the last row; the new row is category `100`, title "(added manually)", flag `x`, included |
 | Delete | Removes the row; a gap strip appears where it was |
-| Could not identify (N) | Filters the table to rows `couldNotIdentify()` returns true for; the button stays visible at 0 while the filter is on |
+| Needs a look (N) | Filters the table to rows `needsALook()` returns true for: a merge suggestion (the boundary may continue the document above) or a category to check (`categoryToCheck()`); the button stays visible at 0 while the filter is on |
+| Could not identify (N) | Filters the table to rows `couldNotIdentify()` returns true for; the button stays visible at 0 while the filter is on. One filter at a time: pressing one turns the other off |
 
 Selecting a row jumps the PDF viewer to the row's start page. The filter hides rows inside the render
 loop rather than narrowing the array, so row numbers and the gap strips ("pages X-Y not included
@@ -302,11 +303,19 @@ Each row can carry these chips:
 | --- | --- |
 | Could not summarize | The row's `start-end` is in the attention list of a summarize run that needed attention |
 | Could not identify | `couldNotIdentify()`: category `100` (General), not ruled paperwork, and `method` is not `llm+embedding`; a missing `method` counts as unknown |
-| Category guessed | `categoryWasGuessed()`: a category other than `100` whose `method` is present and is neither `rules` nor `llm+embedding` |
+| Check category | `categoryToCheck()`: the server's `category_check` on the row (backend `row_checks.py`), shown while the row is still in the category it was worked out for. The hover says why: a treating report titled only "progress note", "follow-up" or "progress report"; a category reviewers often change that the model chose without a title rule; a study whose pages print no impression or findings (often the order for the study) |
 
-The last two are disjoint by construction. "Category guessed" is deliberately not part of the filter:
-the filter is a to-do list that clears when the reviewer re-categorizes a row, while `method` is frozen
-at segment time and would never clear.
+The last two are disjoint by construction (no category check is worked out for General).
+
+"Needs a look" is the first check made fast (the senior reviewer, 2026-12-09: flag only what the
+system "really isn't sure about, like ... where the split was uncertain or it wasn't sure about the
+category"). It is where to look first, not a to-do list: a merge or a re-file takes a row out at
+once, while a category the reviewer confirms stays listed, because `method` is frozen at segment
+time. Measured on the live box, the merge suggestions and the category checks together list a
+third of a record's rows and hold about 70% of the fixes that reach the letter when
+`VISIT_MERGE_HINTS` is on (55% with the verify pass's suggestions only); `row_checks.py` has the
+numbers. The rows step no longer shows the cascade's "Category guessed" chip: those rows held fixes
+at the rate of any other row outside General. The Summaries tab still does (`categoryWasGuessed()`).
 
 Values are strings with sentinels: `flag` is `x` or `-`, an empty title or date is `-`, and category
 ids are strings (`100` is General). The [glossary](../reference/glossary.md) defines the terms.
@@ -649,8 +658,9 @@ The bundle pages (`/diagnostics`, `/depositions`) use the same two functions.
   rows in the next record.
 - **Merged rows keep `include` if either half had it.** Taking the upper row's value once dropped a
   52-page evaluation into an unchecked row.
-- **"Category guessed" is a chip, not a filter.** `method` is frozen at segment time, so a filter on it
-  could never be cleared by the reviewer.
+- **"Needs a look" is a view, not a to-do list.** `method` is frozen at segment time, so a category
+  the reviewer confirms stays listed; re-filing clears it because `categoryToCheck()` compares the
+  live category with the one the server's reason was worked out for.
 - **Two-stage Stop with the server's grace period.** A hard kill can land mid-transaction; a
   client-side grace value would drift from `job_cancel_grace_seconds`.
 - **Summaries are refetched after every settled summarize run.** `Summary.idx` is positional, so a stale

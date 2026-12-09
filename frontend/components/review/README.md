@@ -23,7 +23,7 @@ row rules live in `frontend/lib/review-rows.ts`.
 | `stepper.tsx` | `Stepper` and the `StepId` type; the type is used by the workflow hook, the component is rendered only by its test |
 | `review-page-client.test.tsx` | Tabs, gate reasons, banners, Stop escalation, restart, confirmations |
 | `review-editor.test.tsx` | Merge, split, insert, delete, the boundary and flag rules through `field()` |
-| `rows-table.test.tsx`, `rows-table.unidentified.test.tsx`, `rows-table.attention.test.tsx` | Row actions, the Could not identify and Category guessed chips, filtering, attention rows |
+| `rows-table.test.tsx`, `rows-table.unidentified.test.tsx`, `rows-table.attention.test.tsx` | Row actions, the Could not identify and Check category chips, filtering, attention rows |
 | `header-bar.test.tsx` | Save, Auto-fill and Re-detect, the doctor select, the pages-received value |
 | `patient-id-line.test.tsx` | The other-records line, the missing-ID prompt, saving on blur and Enter, no save when unchanged, a refused save |
 | `duplicates-view.test.tsx` | Cluster states, resolve actions, banners |

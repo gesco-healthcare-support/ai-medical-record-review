@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { RowsTable } from "@/components/review/rows-table";
-import type { EditorRow } from "@/lib/review-rows";
+import { CATEGORY_CHECK_HINTS, type EditorRow } from "@/lib/review-rows";
 
 const row = (over: Partial<EditorRow>): EditorRow => ({
   start: 1,
@@ -57,25 +57,36 @@ describe("RowsTable unidentified rows", () => {
     expect(screen.queryByText("Could not identify")).toBeNull();
   });
 
-  it("chips a row whose category the cascade guessed", () => {
-    // Reported by Adam 2026-08-31: an EMG report summarized as a QME evaluation, method
-    // llm-disagree, category 13, included. Nothing on screen said the category was a guess, and he
-    // found it by reading the PDF.
-    renderTable({ guessedKeys: new Set(["b"]) });
-    expect(screen.getAllByText("Category guessed")).toHaveLength(1);
+  it("chips a row whose category needs a look, saying why on hover", () => {
+    // The senior reviewer, 2026-12-09: flag only what the system "really isn't sure about". An
+    // MRI order filed as the MRI is one of the reasons (the chip's hover says which).
+    renderTable({ checkReasons: new Map([["b", "no_findings"]]) });
+    const chips = screen.getAllByText("Check category");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveAttribute("title", CATEGORY_CHECK_HINTS.no_findings);
   });
 
-  it("chips nothing when every category was settled", () => {
-    renderTable({ guessedKeys: new Set<string>() });
+  it("chips nothing when no category needs a look", () => {
+    renderTable({ checkReasons: new Map() });
+    expect(screen.queryByText("Check category")).toBeNull();
+  });
+
+  it("no longer shows the old guessed-category chip", () => {
+    // Measured 2026-12-09: rows the cascade guessed held fixes at the rate of any other row
+    // outside General, so the chip said nothing the reviewer could use.
+    renderTable({ checkReasons: new Map([["c", "model_category"]]) });
     expect(screen.queryByText("Category guessed")).toBeNull();
   });
 
   it("keeps the two chips distinguishable on one table", () => {
-    // They are disjoint by construction (categoryWasGuessed skips General), so a row never carries
-    // both - but the table must still render each on its own row rather than merging them.
-    renderTable({ unidentifiedKeys: new Set(["b"]), guessedKeys: new Set(["c"]) });
+    // They are disjoint by construction (no category check is worked out for General), so a row
+    // never carries both - but the table must still render each on its own row.
+    renderTable({
+      unidentifiedKeys: new Set(["b"]),
+      checkReasons: new Map([["c", "visit_title"]]),
+    });
     expect(screen.getAllByText("Could not identify")).toHaveLength(1);
-    expect(screen.getAllByText("Category guessed")).toHaveLength(1);
+    expect(screen.getAllByText("Check category")).toHaveLength(1);
   });
 
   it("does not render a hidden row", () => {
