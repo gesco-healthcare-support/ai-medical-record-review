@@ -139,6 +139,10 @@ front of the combined pages.
   (see [Summarization](summarization.md#title)).
 - No street, suite, city-and-state, ZIP or phone pieces (`summarize_engine.py` `without_address()`):
   none of the entry headers in the reviewers' reference deliverables carries one.
+- No date (`without_dates()`) and no license number (`without_license_numbers()`): the date is a
+  column of its own, and a license number is not a credential. Applied at generation, to the
+  audit's title, on the Summaries tab and at export, so a stored title is delivered without them;
+  a title a reviewer typed is left as typed.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
   Any other surname-first opening - `SMITH, JOHN MD.` with no comma before the credential, or

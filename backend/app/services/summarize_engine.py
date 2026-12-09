@@ -1814,24 +1814,28 @@ _STREET_SUFFIX = (
 # over titles a reviewer typed too, so even a hand-typed name was taken back out.
 _SUITE_NUMBER = r"(?:[A-Z]|[A-Z-]{0,3}\d[A-Z0-9-]{0,5})"
 _SUITE_KEYWORD = re.compile(r"SUITE|STE|UNIT|#", re.I)
+# 5300 CALIFORNIA AVE / 16530 VENTURA BLVD STE 510 / 9330 STOCKDALE HWY SUITE #100 / 1234 E. MAIN
+# DR 200. A word may carry a period (`E.`, `N.`): `without_address` keeps the period of a direction
+# after a street number from splitting the street in two. What may follow it in the same piece is
+# `_is_street_piece`'s.
+_STREET = re.compile(
+    rf"\d{{1,6}}[A-Z]?(?: [A-Z0-9'#/&.-]{{1,20}}){{1,5}} (?:{_STREET_SUFFIX})\.?"
+    + rf"(?: (?:SUITE|STE|UNIT|APT|#)\.?(?: ?#? ?{_SUITE_NUMBER})?)?(?: #?\d{{1,6}}[A-Z]?)?",
+    re.I,
+)
 _ADDRESS_PIECES = (
-    # 5300 CALIFORNIA AVE / 16530 VENTURA BLVD STE 510 / 9330 STOCKDALE HWY SUITE 100
+    # SUITE 105 B / STE 510 / UNIT 4 / #200 / SUITE # 300, a word allowed after the number (SUITE
+    # 2ND FLOOR). A bare "STE" piece - "STE. 100" splits on its own period - is
+    # `_mark_bare_suite`'s.
     re.compile(
-        rf"\d{{1,6}}[A-Z]?(?: [A-Z0-9'#/&-]{{1,20}}){{1,5}} (?:{_STREET_SUFFIX})"
-        rf"(?: (?:SUITE|STE|UNIT|#)(?: ?{_SUITE_NUMBER})?)?",
-        re.I,
-    ),
-    # SUITE 105 B / STE 510 / UNIT 4 / #200, a word allowed after the number (SUITE 2ND FLOOR). A
-    # bare "STE" piece - "STE. 100" splits on its own period - is `_mark_bare_suite`'s.
-    re.compile(
-        rf"(?:SUITE|STE|UNIT) {_SUITE_NUMBER}(?: [A-Z0-9-]{{1,6}})?"
+        rf"(?:SUITE|STE|UNIT|APT) (?:# ?)?{_SUITE_NUMBER}(?: [A-Z0-9-]{{1,6}})?"
         rf"|# ?{_SUITE_NUMBER}(?: [A-Z0-9-]{{1,6}})?",
         re.I,
     ),
     re.compile(r"(?:[A-Z][A-Z'-]{1,20} ){0,3}(?:CA|CALIFORNIA|[A-Z]{2}) \d{5}(?:-\d{4})?", re.I),
     re.compile(r"(?:PH|PHONE|TEL|FAX|F|T)?:? ?\(?\d{3}\)?[ -]?\d{3}-\d{4}", re.I),
 )
-_STATE_ZIP = _ADDRESS_PIECES[2]
+_STATE_ZIP = _ADDRESS_PIECES[1]
 # A number is address only when it follows an address piece - a suite number split off by its own
 # period, or a ZIP after a street. Anywhere else it is content: "WORK STATUS REPORT NO. 12345"
 # lost its report number when any five-digit piece was taken for a ZIP (Adrian, #396).
@@ -1867,18 +1871,171 @@ def _mark_bare_suite(pieces: list[tuple[str, str]], drop: list[bool]) -> None:
             drop[i] = drop[i + 1] = True
 
 
+def _mark_street_before(pieces: list[tuple[str, str]], drop: list[bool], city: int) -> None:
+    """Mark the street in front of the city at ``city`` as address, in place: a piece opening on a
+    street number (`_is_street_lead`), or a street a direction's period cut in two - `1234 E` and
+    the street's name after it."""
+    before = pieces[city - 1][1].strip()
+    if _is_street_lead(before):
+        drop[city - 1] = True
+    elif (
+        city >= 2
+        and _NUMBER_AND_DIRECTION.fullmatch(pieces[city - 2][1].strip())
+        and _PLACE_WORDS.fullmatch(before)
+        and not _names_no_place(before)
+    ):
+        drop[city - 2] = drop[city - 1] = True
+
+
 def _mark_city_state(pieces: list[tuple[str, str]], drop: list[bool]) -> None:
-    """Mark a city standing before a state (with or without its ZIP) as address, in place."""
+    """Mark a city standing before a state (with or without its ZIP) as address, in place - and
+    the street piece in front of that city, when it opens on a street number (`_is_street_lead`)."""
     for i, (_, raw) in enumerate(pieces):
         piece = raw.strip()
         if drop[i] or not i or _ORGANISATION.search(piece):
             continue
         nxt = pieces[i + 1][1].strip() if i + 1 < len(pieces) else ""
-        if _CITY.fullmatch(piece) and (_STATE_ZIP.fullmatch(nxt) or _STATE_ONLY.fullmatch(nxt)):
-            # Only a city can stand directly before a state.
+        is_city = _CITY.fullmatch(piece) or _SUITE_AND_CITY.fullmatch(piece)
+        if is_city and (_STATE_ZIP.fullmatch(nxt) or _STATE_ONLY.fullmatch(nxt)):
+            # Only a city can stand directly before a state - after its suite, at most.
             drop[i] = drop[i + 1] = True
+            _mark_street_before(pieces, drop, i)
         elif _CITY_STATE.fullmatch(piece):
             drop[i] = True
+
+
+# THE REST OF AN ADDRESS THE PIECE RULES ABOVE MISSED. A reviewer, 2026-12-09: "<NAME>, D.C.
+# 4240 <STREET> AVENUE <CITY>, DOCTOR'S FIRST REPORT OF OCCUPATIONAL INJURY OR ILLNESS" - the
+# city followed the street in the same piece, with no comma, so the street rule (a whole piece)
+# never matched. Measured on the live box the same day, over the titles shown to reviewers: 79
+# street addresses had got past the piece rules, and every reviewer who retyped such a title (63)
+# took the street out. Their shapes, each handled here:
+#
+#   - the city after the street, with no comma between ("4240 <STREET> AVENUE <CITY>");
+#   - a direction's own period splitting the street ("1234 E. <STREET> DR.");
+#   - the ZIP running straight into the next element ("..., CA 92501 TREATMENT NOTE"), and the
+#     state doing so without a ZIP after a street and its city ("..., <CITY>, CA PROGRESS NOTE");
+#   - a street printed without its suffix ("1234 S <STREET> UNIT B, <CITY>, CA 92501"), which is a
+#     street only because a city and state follow it.
+#
+# What stays: a facility whose name opens on a number ("168 <NAME> ACUPUNCTURE CENTER" - 7 titles in
+# the replay), because no street suffix, suite or city-and-state marks it as an address; and any
+# piece naming an organisation or a document, so a street never takes a facility or the document
+# type with it. Each rule needs a street number or a state with its ZIP before it acts.
+_DIRECTION = re.compile(r"(?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST)\.?", re.I)
+_PLACE_WORD = re.compile(r"[A-Z][A-Z'-]{1,20}", re.I)
+# A direction's own period inside a street, kept from splitting the street: `1234 E. MAIN DR` and
+# `1234 E. <NAME> E. <NAME> AVE.` - one more each pass, up to four. Only a direction the street's
+# suffix still follows: after the suffix ("1234 OAK AVE S. TREATMENT NOTE") the period ends the
+# street, and keeping it would hold the next element in the street's piece.
+_KEPT_PERIOD = "\ue000"
+_DIRECTION_PERIOD = re.compile(
+    r"(\b\d{1,6}[A-Z]?(?: [A-Z0-9'#/&\ue000-]{1,20}){0,4} [NSEW])\."
+    + rf"(?= (?:[A-Z0-9'#/&.\ue000-]{{1,20}} ){{0,4}}(?:{_STREET_SUFFIX})\b)",
+    re.I,
+)
+# A state and its ZIP inside a piece, with more of the title after it.
+_GLUED_ZIP = re.compile(r"\b(?:CA|CALIFORNIA)\.? \d{5}(?:-\d{4})?\b(?=[ \t]{1,4}\S)", re.I)
+# The state glued to the element after it, its ZIP missing or misread: `CA PROGRESS NOTE`.
+_GLUED_STATE = re.compile(
+    r"(?:CA|CALIFORNIA)\.?(?: \d{3,5}(?:-\d{1,4})?)?[ \t]{1,4}(?=[A-Z])", re.I
+)
+# A state after an address piece, its ZIP misread by a digit or two: `CA 9150`.
+_STATE_AFTER_ADDRESS = re.compile(r"(?:CA|CALIFORNIA)\.?(?: \d{3,5}(?:-\d{1,4})?)?", re.I)
+_STREET_LEAD = re.compile(r"\d{1,6}[A-Z]?(?: [A-Z0-9'#/&.-]{1,20}){1,6}", re.I)
+_NUMBER_AND_DIRECTION = re.compile(r"\d{1,6}[A-Z]? [NSEW]", re.I)
+_PLACE_WORDS = re.compile(r"[A-Z][A-Z'-]{1,20}(?: [A-Z][A-Z'-]{1,20}){0,3}", re.I)
+_SUITE_AT_END = re.compile(
+    r"\d{1,6}[A-Z]?(?: [A-Z0-9'/&.-]{1,20}){1,5}"
+    + rf" (?:SUITE|STE|UNIT|APT|#) ?#? ?{_SUITE_NUMBER}",
+    re.I,
+)
+# A suite and the city after it, before the state: `SUITE 100 <CITY>, CA 92501`.
+_SUITE_AND_CITY = re.compile(
+    rf"(?:(?:SUITE|STE|UNIT|APT) #? ?|# ?){_SUITE_NUMBER}(?: [A-Z][A-Z'-]{{1,20}}){{1,3}}", re.I
+)
+# ... and the same with the state in the piece too: `#100 <CITY> CA 92501`.
+_SUITE_CITY_STATE = re.compile(
+    rf"(?:(?:SUITE|STE|UNIT|APT) #? ?|# ?){_SUITE_NUMBER}(?: [A-Z][A-Z'-]{{1,20}}){{0,3}},?"
+    + r" (?:CA|CALIFORNIA)\.?(?: \d{3,5}(?:-\d{1,4})?)?",
+    re.I,
+)
+
+
+def _names_no_place(text: str) -> bool:
+    """Whether ``text`` names an organisation or a document, so it is not part of an address."""
+    return bool(_ORGANISATION.search(text) or _NAMES_A_DOCUMENT.search(text))
+
+
+def _is_street_piece(piece: str) -> bool:
+    """A street, with at most a direction and its city after it in the same piece. The street's
+    own name may be anything ("1234 MEDICAL CENTER DRIVE"); what follows it may not name an
+    organisation or a document, so a street never takes a facility or a document type with it."""
+    street = _STREET.match(piece)
+    if not street:
+        return False
+    rest = piece[street.end() :].split()
+    if rest and _DIRECTION.fullmatch(rest[0]):
+        rest = rest[1:]
+    return (
+        len(rest) <= 3
+        and all(_PLACE_WORD.fullmatch(word) for word in rest)
+        and not _names_no_place(" ".join(rest))
+    )
+
+
+def _is_street_lead(piece: str) -> bool:
+    """A piece that opens on a street number and names nothing else - a street printed without
+    its suffix. Address only when a city and state follow it (`_mark_city_state`)."""
+    return bool(_STREET_LEAD.fullmatch(piece)) and not _names_no_place(piece)
+
+
+def _is_address_piece(piece: str) -> bool:
+    if _is_street_piece(piece):
+        return True
+    if _SUITE_AT_END.fullmatch(piece) and not _names_no_place(piece):
+        return True
+    if _SUITE_CITY_STATE.fullmatch(piece):
+        return True
+    return any(p.fullmatch(piece) for p in _ADDRESS_PIECES)
+
+
+def _split_glued_zip(pieces: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Each piece in which a state and ZIP run into more text, cut into what stood before them, the
+    state and ZIP, and the rest as an element of its own."""
+    out: list[tuple[str, str]] = []
+    for sep, piece in pieces:
+        found = _GLUED_ZIP.search(piece)
+        if not found:
+            out.append((sep, piece))
+            continue
+        before, rest = piece[: found.start()].strip(), piece[found.end() :].strip()
+        if before:
+            out.append((sep, before))
+        out.append((" " if before else sep, found.group(0)))
+        out.append((". ", rest))
+    return out
+
+
+def _split_glued_state(pieces: list[tuple[str, str]], drop: list[bool]) -> None:
+    """A state with no ZIP glued to the next element, cut off it - only right after a street that
+    is already marked, or after a street and its city - in place."""
+    for i in range(len(pieces) - 1, 0, -1):
+        sep, piece = pieces[i]
+        found = _GLUED_STATE.match(piece)
+        if not found or drop[i]:
+            continue
+        after_street = drop[i - 1] and _is_street_piece(pieces[i - 1][1].strip())
+        city = pieces[i - 1][1].strip()
+        after_city = (
+            i > 1
+            and drop[i - 2]
+            and _CITY.fullmatch(city) is not None
+            and not _names_no_place(city)
+        )
+        if after_street or after_city:
+            pieces[i : i + 1] = [(sep, found.group(0).strip()), (". ", piece[found.end() :])]
+            drop[i : i + 1] = [False, False]
 
 
 def without_address(title: str) -> str:
@@ -1887,22 +2044,258 @@ def without_address(title: str) -> str:
     A piece is removed together with the separator in front of it, so the header keeps the shape
     ``AUTHOR, CREDENTIALS. FACILITY. DOCUMENT TYPE`` and no doubled punctuation is left behind.
     Everything that is not an address is returned byte for byte."""
-    parts = _TITLE_SEPARATOR_RE.split(title or "")
+    kept_periods = title or ""
+    for _ in range(4):
+        kept_periods, protected = _DIRECTION_PERIOD.subn(r"\1" + _KEPT_PERIOD, kept_periods)
+        if not protected:
+            break
+    parts = _TITLE_SEPARATOR_RE.split(kept_periods)
     # parts alternates piece, separator, piece, ... ; pair each piece with the separator before it.
-    pieces = [(parts[i - 1] if i else "", parts[i]) for i in range(0, len(parts), 2)]
-    drop = [any(p.fullmatch(piece.strip()) for p in _ADDRESS_PIECES) for _, piece in pieces]
+    pieces = [
+        (parts[i - 1] if i else "", parts[i].replace(_KEPT_PERIOD, "."))
+        for i in range(0, len(parts), 2)
+    ]
+    pieces = _split_glued_zip(pieces)
+    drop = [_is_address_piece(piece.strip()) for _, piece in pieces]
+    _split_glued_state(pieces, drop)
     _mark_bare_suite(pieces, drop)
     _mark_city_state(pieces, drop)
     for i in range(1, len(pieces)):
-        if drop[i - 1] and _BARE_NUMBER.fullmatch(pieces[i][1].strip()):
-            # `STE. 100` splits on its own period and leaves the number behind; a ZIP follows a street.
+        piece = pieces[i][1].strip()
+        if drop[i - 1] and (_BARE_NUMBER.fullmatch(piece) or _STATE_AFTER_ADDRESS.fullmatch(piece)):
+            # `STE. 100` splits on its own period and leaves the number behind; a ZIP follows a
+            # street, and so does a state, its ZIP sometimes misread.
             drop[i] = True
     if not any(drop):
         return title
-    kept = [(sep, piece) for (sep, piece), gone in zip(pieces, drop, strict=True) if not gone]
+    kept = _kept_pieces(pieces, drop)
     if kept and pieces and drop[0]:
         kept[0] = ("", kept[0][1])
     return _DOUBLED_SEPARATOR.sub(r"\1", "".join(sep + piece for sep, piece in kept)).strip()
+
+
+def _separator_rank(sep: str) -> int:
+    """A period ends an element, a comma or a dash only parts it."""
+    if "." in sep:
+        return 2
+    if "," in sep:
+        return 1
+    return 0
+
+
+def _kept_pieces(pieces: list[tuple[str, str]], drop: list[bool]) -> list[tuple[str, str]]:
+    """The pieces left once an address is cut. The piece after a cut keeps the stronger of its own
+    separator and the cut's first: "D.C. 4240 <STREET> AVENUE <CITY>, DOCTOR'S FIRST REPORT" ends
+    the author's element with the period it had, not the comma that followed the city."""
+    kept: list[tuple[str, str]] = []
+    cut_sep = None
+    for (sep, piece), gone in zip(pieces, drop, strict=True):
+        if gone:
+            cut_sep = sep if cut_sep is None else cut_sep
+            continue
+        if cut_sep is not None and _separator_rank(cut_sep) > _separator_rank(sep):
+            sep = cut_sep
+        kept.append((sep, piece))
+        cut_sep = None
+    return kept
+
+
+# NO DATE IN A TITLE. TITLE_PROMPT says "Never include ... dates": the date is a column of its own
+# on the Summaries tab and in the letter. A reviewer, 2026-12-09, on both models: "WORK STATUS
+# REPORT (4/24/2026)" over a summary dated 04/23/2026, and "... CT OF THE LEFT UPPER EXTREMITY WITHOUT
+# CONTRAST 10/20/2023." Measured on the live box the same day, over 23,535 summaries: 194 titles
+# carried a date (173 at the end, 10 in brackets, 15 inside the line); where the title's date could
+# be set beside the summary's own, 34 of 151 named a DIFFERENT day; and of the reviewers who retyped
+# such a title, 115 of 117 took the date out - none ever typed a date into a title that had none.
+#
+# So a date comes out, whatever the model wrote, with the word that introduced it ("DATED", "DOS",
+# "DATE OF SERVICE", "ON", "OF" ...), the brackets around it, and the second date of a range. Only a
+# whole date: a day, month and year in figures (01/20/2026, 1-20-26, 2026-01-20) or with the month's
+# name ("JANUARY 20, 2026", "20 JAN 2026", "JANUARY 2026"). A bare year, a month and day without a
+# year, a spine level ("L4-5") or a form's number are left alone, and a title with no date is
+# returned byte for byte. A reviewer's own title is never touched (`presentable_title`).
+_MONTH_NAME = (
+    r"(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?"
+    r"|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)"
+)
+_A_DATE = (
+    r"(?:(?P<m>\d{1,2})(?P<s>[/.-])(?P<d>\d{1,2})(?P=s)(?:\d{4}|\d{2})"
+    r"|(?:19|20)\d{2}-(?P<im>\d{1,2})-(?P<id>\d{1,2})"
+    rf"|{_MONTH_NAME}\.? \d{{1,2}}(?:ST|ND|RD|TH)?,? (?:19|20)\d{{2}}"
+    rf"|\d{{1,2}} {_MONTH_NAME}\.?,? (?:19|20)\d{{2}}"
+    rf"|{_MONTH_NAME}\.?,? (?:19|20)\d{{2}})(?![0-9A-Z/])"
+)
+_TITLE_DATE = re.compile(r"(?<![A-Z0-9/.-])" + _A_DATE, re.I)
+# The second date of a range is read without the look-behind: it stands right after the dash.
+_RANGE_END = re.compile(r"[ \t]{0,3}(?:-|\u2013|TO|THROUGH|THRU|AND|&)[ \t]{0,3}" + _A_DATE, re.I)
+# What introduces a date, longest first so "DATE OF SERVICE" goes whole, not as "OF".
+_DATE_LEADS = (
+    "DATES OF SERVICE",
+    "DATE OF SERVICE",
+    "DATE OF INJURY",
+    "DATE OF EXAM",
+    "DATE OF VISIT",
+    "D.O.S.",
+    "AS OF",
+    "TAKEN ON",
+    "SIGNED ON",
+    "DATED",
+    "DATE",
+    "DOS",
+    "ON",
+    "FROM",
+    "OF",
+    "FOR",
+)
+# What is left where a date was cut out of the middle: ", ." and a doubled period.
+_COMMA_BEFORE_PERIOD = re.compile(r",[ \t]{0,4}\.")
+_SPACES = re.compile(r"[ \t]{2,}")
+_JOINT_PUNCTUATION = " ,;:-\u2013"
+
+
+def _is_whole_date(found: re.Match) -> bool:
+    """Whether a numeric match is a real day: a month of 1-12 and a day of 1-31."""
+    month = found.group("m") or found.group("im")
+    day = found.group("d") or found.group("id")
+    if month is None:
+        return True
+    return 1 <= int(month) <= 12 and 1 <= int(day) <= 31
+
+
+def _ends_with_word(text: str, word: str) -> bool:
+    """Whether ``text`` ends with ``word`` as a whole word."""
+    if not text.upper().endswith(word):
+        return False
+    before = text[: len(text) - len(word)]
+    return not before or not before[-1].isalnum()
+
+
+def _date_lead(text: str) -> tuple[int, bool]:
+    """Where the words that introduce a date start at the end of ``text`` - up to two of them, a
+    colon after one, and an opening bracket before them - and whether a bracket was taken."""
+    end = len(text.rstrip())
+    for _ in range(2):
+        head = text[:end].rstrip().rstrip(":").rstrip()
+        word = next((w for w in _DATE_LEADS if _ends_with_word(head, w)), None)
+        if word is None:
+            break
+        end = len(head) - len(word)
+    head = text[:end].rstrip()
+    if head.endswith("("):
+        return len(head) - 1, True
+    return end, False
+
+
+def _joined(left: str, right: str, *, comma_ends_element: bool = False) -> str:
+    """``left`` and ``right`` put back together where something was cut out between them, with no
+    stray separator. With ``comma_ends_element``, a comma before a word that is not a credential
+    ends the element: the author's credential slot was emptied, so what follows is the facility."""
+    left, right = left.rstrip(), right.lstrip()
+    if left.endswith("(") and right.startswith(")"):
+        # an empty bracket is left where the cut thing stood alone inside it
+        left, right = left[:-1].rstrip(), right[1:].lstrip()
+    if comma_ends_element and left.endswith(",") and right.startswith(","):
+        right = right[1:].lstrip()
+    if not left:
+        return right.lstrip(_JOINT_PUNCTUATION + ".")
+    if not right:
+        return left.rstrip(_JOINT_PUNCTUATION)
+    if right[0] in ".,;:)":
+        return left.rstrip(_JOINT_PUNCTUATION) + right
+    if comma_ends_element and left.endswith(","):
+        first = right.split(maxsplit=1)[0].rstrip(",.")
+        if not (_CREDENTIAL.fullmatch(first) or _CREDENTIAL.fullmatch(first + ".")):
+            return left[:-1] + ". " + right
+    return left + " " + right
+
+
+def _tidy_joints(text: str) -> str:
+    """One space, one period: what a cut can leave behind."""
+    text = _COMMA_BEFORE_PERIOD.sub(".", _SPACES.sub(" ", text))
+    return _DOUBLED_PERIOD.sub(".", text).strip()
+
+
+def _date_span(core: str, found: re.Match) -> tuple[int, int]:
+    """The span to cut for one date: the words introducing it, its brackets, and a range's end."""
+    end = found.end()
+    while (more := _RANGE_END.match(core, end)) and _is_whole_date(more):
+        end = more.end()
+    start, bracket = _date_lead(core[: found.start()])
+    closing = re.match(r"[ \t]{0,3}\)", core[end:])
+    if bracket and closing:
+        end += closing.end()
+    return start, end
+
+
+def without_dates(title: str) -> str:
+    """``title`` with every whole date taken out - see the note above. Decoration is kept where it
+    was, so this is safe on a stored title. Returns ``title`` itself, byte for byte, when it names
+    no date."""
+    head, core, tail = split_decoration(title or "")
+    cleaned, at = core, 0
+    while found := _TITLE_DATE.search(cleaned, at):
+        if not _is_whole_date(found):
+            at = found.end()
+            continue
+        start, end = _date_span(cleaned, found)
+        cleaned = _joined(cleaned[:start], cleaned[end:])
+        at = min(start, len(cleaned))
+    if cleaned == core:
+        return title
+    return head + _tidy_joints(cleaned) + tail
+
+
+# NO LICENSE NUMBER IN A TITLE. A reviewer, 2026-12-09: "<NAME>, LIC. AC<NUMBER>. <CLINIC>.
+# ACUPUNCTURE TREATMENT NOTE." - the signature block printed "Lic# AC<NUMBER>" where a credential
+# goes,
+# and the title model copied it into the credential's place. A license number is not a credential,
+# and names nobody a reader knows. Measured on the live box the same day: titles carrying "STATE
+# LIC. 12345", "LIC. AC12345", "LICENSE 12345", "STATE BAR NO. 12345" or a bare "AC12345" where the
+# credential goes; every reviewer who retyped one (38) took the number out, and none of them put a
+# credential in its place - "L.AC." included - so nothing is put there here either. The number goes
+# with the word that names it ("LIC", "LICENSE", "STATE LIC", "BAR", "NPI"); a credential slot left
+# holding only "STATE LIC." goes too, and when the slot is left empty the author's element ends
+# with the name. "LICENSED ..." and "DRIVER LICENSE" - a document type, with no number - stay.
+_LICENSE_NUMBER = re.compile(
+    r"(?<![A-Z0-9])(?:(?:STATE|CA|CAL\.?|CALIF\.?|CALIFORNIA)[ \t]{1,3})?"
+    + r"(?:LIC(?:ENSE)?|BAR)\b\.?(?:[ \t]{0,3}(?:NO\b\.?|NUMBER|#))?[ \t,]{0,3}[:#]?[ \t]{0,3}"
+    + r"(?P<id>[A-Z]{0,3}[ -]?\d{3,9})(?![0-9])"
+    + r"|(?<![A-Z0-9])NPI(?:[ \t]{0,3}(?:NO\b\.?|#))?:?[ \t]{0,3}\d{10}(?![0-9])",
+    re.I,
+)
+# What can be left in the credential slot once the number is gone, or what stood there alone.
+_LICENSE_SLOT = re.compile(
+    r"(?:(?:STATE|CA|CAL\.?|CALIF\.?|CALIFORNIA)[ \t]{1,3})?"
+    + r"LIC(?:ENSE)?\b\.?(?=[ \t]{0,3}(?:[,.]|$))"
+    + r"|[A-Z]{1,3}\d{4,9}\b\.?(?=[ \t]{0,3}(?:[,.]|$))",
+    re.I,
+)
+
+
+def _without_license_slot(core: str) -> str:
+    """``core`` with a credential slot that holds only a license word or a license code emptied."""
+    name, comma, rest = core.partition(", ")
+    found = _LICENSE_SLOT.match(rest) if comma and name.strip() else None
+    if not found:
+        return core
+    return _joined(name + ",", rest[found.end() :], comma_ends_element=True)
+
+
+def without_license_numbers(title: str) -> str:
+    """``title`` with every license number taken out - see the note above. Decoration is kept where
+    it was. Returns ``title`` itself, byte for byte, when it carries none."""
+    head, core, tail = split_decoration(title or "")
+    cleaned = core
+    while found := _LICENSE_NUMBER.search(cleaned):
+        end = found.end()
+        if found.group("id") and _STREET.match(cleaned, found.start("id")):
+            # "STATE LIC, 1234 <STREET> AVE": the number opens a street, not a license
+            end = found.start("id")
+        cleaned = _joined(cleaned[: found.start()], cleaned[end:], comma_ends_element=True)
+    cleaned = _without_license_slot(cleaned)
+    if cleaned == core:
+        return title
+    return head + _tidy_joints(cleaned) + tail
 
 
 # FIRST NAME FIRST. The title prompt asks for "JANE SMITH, M.D.", but a letterhead or signature
@@ -2730,9 +3123,11 @@ def tidy_report_type(title: str) -> str:
 
 def tidy_title(title: str) -> str:
     """The deterministic clean-up every generated and every delivered title goes through: no
-    address (`without_address`), the author first-name-first, a health system's name only, and one
-    name for a PR-2 (`tidy_report_type`)."""
-    return tidy_report_type(tidy_author_and_facility(without_address(title)))
+    license number (`without_license_numbers`), no date (`without_dates`), no address
+    (`without_address`), the author first-name-first, a health system's name only, and one name for
+    a PR-2 (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
+    head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
+    return tidy_report_type(tidy_author_and_facility(head + without_address(core) + tail))
 
 
 # ONE spelling per provider across a record. Titles are generated one sub-document at a time, each
