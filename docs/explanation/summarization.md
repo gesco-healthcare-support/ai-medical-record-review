@@ -381,9 +381,28 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   overflowed the 512-character column and killed a 124-row job.
 - The segmentation title fallback is **truncated** to `MAX_STORED_TITLE` (512 minus the length of the
   three decorations), because a long segmentation title is a real header that is merely long.
-- An accepted title passes through `tidy_title()`. Its `without_address()` step drops pieces of the
+- An accepted title passes through `tidy_title()`. Its `without_license_numbers()` step takes out
+  a license number and the word naming it (`LIC. AC12345`, `STATE LIC, 12345`, `LICENSE #12345`,
+  `STATE BAR NO. 123456`, an `NPI`), and a credential slot left holding only `STATE LIC.` or a
+  bare code; when the slot is emptied the author's element ends with the name. Nothing is put in
+  its place: every reviewer who retyped such a title on the live box (38, 2026-12-09) took the
+  number out and typed no credential. Its `without_dates()` step takes out every whole date - a
+  day, month and year in figures or with the month's name - with the word that introduced it
+  (`DATED`, `DOS`, `DATE OF SERVICE`, `ON`, `OF`, ...), its brackets and the second date of a
+  range; a bare year, a month and day, a spine level or a form number stay. The prompt already
+  forbids a date, and the date has its own column, but 194 stored titles carried one, 34 of 151
+  naming a different day from the summary's own; reviewers took it out 115 times in 117 and
+  never typed one in. Its `without_address()` step drops pieces of the
   title that are unmistakably an address (street, suite, city before a state or ZIP, `CA` after a
-  city, a phone number) and keeps everything else byte for byte. A suite is `SUITE`, `STE`, `UNIT`
+  city, a phone number) and keeps everything else byte for byte. Since 2026-12-09 it also takes a
+  street with its city after it in the same piece (`4240 <STREET> AVENUE <CITY>`), a street a
+  direction's own period had cut in two (`1234 E. <STREET> DR.`), a state and ZIP running into
+  the next element (`CA 92501 TREATMENT NOTE`, cut there and the rest kept), a street printed
+  without its suffix when a city and state follow it, a suite with its city, and a ZIP misread
+  by a digit after a street; the piece after a cut keeps the stronger separator, so the author's
+  element still ends with its period. A street's own name may read like a facility (`MEDICAL
+  CENTER DRIVE`); a piece after it that names an organisation or a document stays, and so does a
+  facility whose name opens on a number. A suite is `SUITE`, `STE`, `UNIT`
   or `#` followed by a number or a single letter (`STE 510`, `SUITE A`, `STE. 100`); a word after
   them is not one, so `STEVEN DOE`, `UNITED HEALTH` and `STE. MARIE` stay (until 2026-11-23 the
   first name of every author called Steve, Steven, Stephen or Stella was taken out as a suite, on

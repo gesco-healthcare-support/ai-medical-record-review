@@ -3445,7 +3445,8 @@ def test_a_usable_audited_title_still_comes_through(monkeypatch):
         "extract_pages_with_report",
         lambda path, pages, mark_pages=False, **_kw: ("Source text", _clean(pages)),
     )
-    corrected = "PROGRESS NOTE - DR SMITH. 09/25/2023."
+    # No date in it: a date never survives into a title (`without_dates`).
+    corrected = "PROGRESS NOTE - DR SMITH."
     monkeypatch.setattr(
         se,
         "verify_summary",
