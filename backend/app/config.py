@@ -1221,6 +1221,13 @@ class Settings(BaseSettings):
     # on every record. Empty by default: each field is turned on once its extraction has been
     # replayed against what reviewers typed and matches about 90% of the time.
     header_prefill_fields: str = ""
+    # The name the record review's Labor Code paragraph credits with the record work ("...were
+    # performed by <name>, Medical Record Processor"), in the Word letter and the linked PDF,
+    # whoever downloads the record. The senior reviewer, 2026-12-08: his name on every record for
+    # now, "even for the ones that Brian may download". Empty (the default): the downloading
+    # account's display name, as before. A person's name, so it lives in each box's `.env`, never
+    # in this public repository. The memo is not affected: its FROM line is whoever writes it.
+    report_processor_name: str = ""
     bundle_summarize_cap: int = 40
 
     def effective_job_timeout(self, pages: int) -> int:
