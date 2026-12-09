@@ -108,6 +108,92 @@ describe("ReviewEditor could-not-identify filter", () => {
   });
 });
 
+const lookToggle = () => screen.queryByRole("button", { name: /Needs a look/ });
+
+// Four documents: one the verify pass thinks continues the one above, one whose title is only
+// "progress note", one nothing identified, and one with nothing to check.
+const unsure = [
+  row({ _key: "a", start: 1, end: 2, title: "Settled report", category: "1" }),
+  row({ _key: "b", start: 3, end: 4, title: "Its second piece", category: "1", suggest_merge: true }),
+  row({
+    _key: "c",
+    start: 5,
+    end: 6,
+    title: "Progress note",
+    category: "1",
+    category_check: { reason: "visit_title", category: "1" },
+  }),
+  row({ _key: "d", start: 7, end: 8, title: "Unidentified one", category: "100" }),
+];
+
+describe("ReviewEditor needs-a-look filter", () => {
+  it("offers no toggle when nothing needs a look", () => {
+    render(<Harness initial={[unsure[0], unsure[3]]} />);
+    expect(lookToggle()).toBeNull();
+  });
+
+  it("counts the uncertain boundaries and the categories to check, nothing else", () => {
+    render(<Harness initial={unsure} />);
+    expect(lookToggle()).toHaveTextContent("Needs a look (2)");
+  });
+
+  it("shows only those documents once pressed, keeping their numbers", () => {
+    const { container } = render(<Harness initial={unsure} />);
+    fireEvent.click(lookToggle()!);
+    expect(titles().map((i) => i.value)).toEqual(["Its second piece", "Progress note"]);
+    expect([...container.querySelectorAll("td.col-num.rc-titletd")].map((td) => td.textContent)).toEqual([
+      "2",
+      "3",
+    ]);
+    expect(lookToggle()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not count a merge suggestion on the first document", () => {
+    // Nothing is above it to merge with.
+    render(<Harness initial={[row({ _key: "a", suggest_merge: true }), unsure[3]]} />);
+    expect(lookToggle()).toBeNull();
+  });
+
+  it("drops a document as soon as it is re-filed, with no save", () => {
+    render(<Harness initial={unsure} />);
+    fireEvent.click(lookToggle()!);
+    fireEvent.change(screen.getAllByLabelText("Category")[1], { target: { value: "5" } });
+    expect(lookToggle()).toHaveTextContent("Needs a look (1)");
+    expect(titles().map((i) => i.value)).toEqual(["Its second piece"]);
+  });
+
+  it("drops the piece once it is merged into the document above", () => {
+    render(<Harness initial={unsure} />);
+    fireEvent.click(lookToggle()!);
+    fireEvent.click(screen.getByRole("button", { name: /merge\?/ }));
+    expect(lookToggle()).toHaveTextContent("Needs a look (1)");
+    expect(titles().map((i) => i.value)).toEqual(["Progress note"]);
+  });
+
+  it("keeps the toggle at zero while on, and says nothing matches", () => {
+    render(<Harness initial={[unsure[0], unsure[2]]} />);
+    fireEvent.click(lookToggle()!);
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "5" } });
+    expect(lookToggle()).toHaveTextContent("Needs a look (0)");
+    expect(screen.getByText("No documents match this filter.")).toBeInTheDocument();
+    fireEvent.click(lookToggle()!);
+    expect(titles()).toHaveLength(2);
+    expect(lookToggle()).toBeNull();
+  });
+
+  it("runs one filter at a time", () => {
+    render(<Harness initial={unsure} />);
+    fireEvent.click(lookToggle()!);
+    fireEvent.click(toggle()!);
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(lookToggle()).toHaveAttribute("aria-pressed", "false");
+    expect(titles().map((i) => i.value)).toEqual(["Unidentified one"]);
+    fireEvent.click(lookToggle()!);
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(titles().map((i) => i.value)).toEqual(["Its second piece", "Progress note"]);
+  });
+});
+
 const firsts = () => screen.getAllByLabelText("First page") as HTMLInputElement[];
 const lasts = () => screen.getAllByLabelText("Last page") as HTMLInputElement[];
 
@@ -229,11 +315,15 @@ describe("ReviewEditor row edits", () => {
     expect(titles()).toHaveLength(1);
   });
 
-  it("chips a document whose category the cascade guessed", () => {
-    // A guessed category ships: the document IS summarized under it, and without the chip nothing
-    // on screen says the choice was a coin-flip.
-    render(<Harness initial={[row({ _key: "a", category: "5", method: "llm" })]} />);
-    expect(screen.getByText("Category guessed")).toBeInTheDocument();
+  it("chips a document whose category needs a look", () => {
+    render(
+      <Harness
+        initial={[
+          row({ _key: "a", category: "1", category_check: { reason: "visit_title", category: "1" } }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Check category")).toBeInTheDocument();
   });
 });
 
