@@ -29,8 +29,9 @@ MEASURED 2026-12-09 on the live box, read-only: 259 records uploaded since 2026-
 - ``model_category``: 2,154 rows; re-filed 268, joined 904, unticked 344. These six categories are
   the ones whose model-placed rows were re-filed most (13 24%, 4 26%, 2 16-18%, 10 12-15%, 11 49% of
   35 rows, 1 9%); the model's rows in 5, 3, 14, 7, 8 and 12 were re-filed 0-6% of the time.
-- ``no_findings``: 145 rows; unticked 84, re-filed 2, joined or re-cut 26, kept as a ticked study 33.
-  With the findings words on the page the same rows were unticked or re-filed 19% of the time.
+- ``no_findings``: 145 rows; unticked 84, re-filed 2, joined or re-cut 26, kept as a ticked
+  study 33. With the findings words on the page, category-3 rows were unticked or re-filed 19% of
+  the time.
 
 With the merge suggestions (the verify pass's and VISIT_MERGE_HINTS'), the first two reasons list
 a third of a record (median 30% of its rows) and hold 69% of the fixes that reach the letter - 69%
@@ -43,8 +44,8 @@ records separately: 69% and 69%. With the verify pass's suggestions only (VISIT_
 
 The category the reason was worked out for travels with it (`category_checks` returns both), so the
 client drops the reason as soon as the reviewer re-files the row, without waiting for a save.
-Measured too and left out: the cascade's own "guessed" verdict (`llm-disagree`) on its own - its rows
-hold fixes at the rate of any other row outside General - and the summary's own title naming
+Measured too and left out: the cascade's own "guessed" verdict (`llm-disagree`) on its own - its
+rows hold fixes at the rate of any other row outside General - and the summary's own title naming
 another category (527 summaries; none re-filed to the category it named).
 """
 
@@ -67,7 +68,8 @@ MODEL_CATEGORIES = frozenset({"1", "2", "4", "10", "11", "13"})
 _RULES = "rules"
 # The words a report of findings prints and an order, a requisition or a referral does not.
 _FINDINGS = re.compile(
-    r"\bimpressions?\b|\bfindings?\b|\bconclusions?\b|\binterpretation\b|\bresults?\b|\btechnique\b",
+    r"\bimpressions?\b|\bfindings?\b|\bconclusions?\b"
+    r"|\binterpretation\b|\bresults?\b|\btechnique\b",
     re.IGNORECASE,
 )
 

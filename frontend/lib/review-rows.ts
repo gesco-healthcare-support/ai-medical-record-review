@@ -306,9 +306,9 @@ export function categoryToCheck(
  *
  * The split half is the row's merge suggestion (the verify pass's, or the visit-piece and
  * deposition hints when VISIT_MERGE_HINTS is on): it may continue the document above. The first
- * row has nothing above it. The category half is `categoryToCheck`. Measured on the live box (backend
- * `row_checks`): with the hints on, a third of a record's rows, holding about 70% of the fixes that
- * reach the letter.
+ * row has nothing above it. The category half is `categoryToCheck`. Measured on the live box
+ * (backend `row_checks`): with the hints on, a third of a record's rows, holding about 70% of the
+ * fixes that reach the letter.
  */
 export function needsALook(rows: readonly Row[], index: number): boolean {
   const row = rows[index];

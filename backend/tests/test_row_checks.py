@@ -145,7 +145,7 @@ def _checks(doc_id, rows):
         return category_checks(session, doc_id, rows)
 
 
-async def test_a_records_rows_get_their_reasons_and_the_category_they_were_for(authed):  # noqa: F811
+async def test_a_records_rows_get_their_reasons_and_their_category(authed):  # noqa: F811
     """DEMONSTRATES: one call over the record; the study's reason needs every page read."""
     client, _ = authed
     rows = [

@@ -219,9 +219,10 @@ export function RowsTable({
    *  reviewers often change. Separate from `unidentifiedKeys` because the two chips say different
    *  things. */
   checkReasons?: Map<string, CategoryCheckReason>;
-  /** _keys the row filter ("Needs a look", "Could not identify") is hiding. Rows are dropped INSIDE the map below,
-   *  never by narrowing this array: `#` is `i + 1` and the gap strips come from `previousEnd`,
-   *  so a filtered array would renumber every document and invent gaps that are not real. */
+  /** _keys the row filter ("Needs a look", "Could not identify") is hiding. Rows are dropped
+   *  INSIDE the map below, never by narrowing this array: `#` is `i + 1` and the gap strips come
+   *  from `previousEnd`, so a filtered array would renumber every document and invent gaps that
+   *  are not real. */
   hiddenKeys?: Set<string>;
 }>) {
   const splitRef = useRef<HTMLInputElement>(null);
