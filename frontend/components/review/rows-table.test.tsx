@@ -185,20 +185,14 @@ describe("RowsTable", () => {
     expect(screen.queryByText(/not included/)).toBeNull();
   });
 
-  it("reflects and toggles the review flag (case-insensitive 'x')", async () => {
-    const user = userEvent.setup();
-    const { onField } = renderTable([erow({ flag: "X" })]);
-    expect(screen.getByLabelText("Flag for manual review")).toBeChecked(); // 'X' -> checked
-    await user.click(screen.getByLabelText("Flag for manual review"));
-    expect(onField).toHaveBeenCalledWith(0, { flag: "-" }); // was checked -> unchecks -> '-'
-  });
-
-  // The reviewers (2026-10-28) asked for the manual check to stand out from the other flags. The
-  // review box carries the manual-check colour; the Summarize box keeps the plain one.
-  it("draws the manual-check box in its own colour", () => {
+  // The senior reviewer, 2026-12-09: the manual check belongs on the Summaries tab, "so we know
+  // those are the ones to take a second look at". The first check shows no review box; the row's
+  // flag still sets the summary's manual check.
+  it("shows no manual-check box on the identification step", () => {
     renderTable([erow({ flag: "x" })]);
-    expect(screen.getByLabelText("Flag for manual review")).toHaveClass("ev-cb", "ev-cb-manual");
-    expect(screen.getByLabelText("Include in summarization")).not.toHaveClass("ev-cb-manual");
+    expect(screen.queryByLabelText("Flag for manual review")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Review" })).toBeNull();
+    expect(screen.getByLabelText("Include in summarization")).toBeChecked();
   });
 
   // A document occupies TWO rows - the title line and the dense fields line - and both must select

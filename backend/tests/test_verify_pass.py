@@ -22,6 +22,14 @@ from app.services.llm import ImagePart, TextPart
 from app.services.verify_pass import SHORT_ROW_PAGES, suspect_indices
 
 
+@pytest.fixture(autouse=True)
+def _every_boundary_is_asked(monkeypatch):
+    """The verify pass as it runs with VISIT_MERGE_HINTS off: it asks about every suspect boundary.
+    The setting is on by default since 2026-12-09, and then it asks only about two rows of the same
+    known date; the tests of that narrower question turn it back on themselves."""
+    monkeypatch.setattr(get_settings(), "visit_merge_hints", False)
+
+
 def _row(start, end, category="1", date="-"):
     return {"start": start, "end": end, "category": category, "date": date, "title": "-"}
 

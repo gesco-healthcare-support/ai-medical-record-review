@@ -231,7 +231,6 @@ textarea:focus-visible, a:focus-visible {
 }
 .ev-cb { width: 17px; height: 17px; accent-color: var(--navy-600); cursor: pointer; }
 /* The Review & correct table's manual-check box: violet, like the Manual check chip. */
-.ev-cb-manual { accent-color: var(--violet-600); }
 
 /* ---------- chips ---------- */
 

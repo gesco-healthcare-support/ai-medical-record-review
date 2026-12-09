@@ -448,8 +448,10 @@ def test_a_boundary_the_verify_pass_already_hinted_is_not_counted_twice():
     assert out[1]["suggest_merge"] is True
 
 
-def test_the_hint_setting_is_off_by_default():
-    assert get_settings().__class__.model_fields["visit_merge_hints"].default is False
+def test_the_hint_setting_is_on_by_default():
+    """The senior reviewer, 2026-12-09: same-date pieces of one visit are offered as merges and the
+    reviewer decides (the workbench's "Needs a look" lists them). False turns it off."""
+    assert get_settings().__class__.model_fields["visit_merge_hints"].default is True
 
 
 def _segment_with_hints(monkeypatch, hints, merge):
