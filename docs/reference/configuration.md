@@ -151,6 +151,7 @@ vLLM thinking is `VLLM_THINKING_STAGES` in the vLLM group. OpenAI takes no think
 | `SUMMARIZE_RESUME_DELAY` | int | `60` | - | no | none | Seconds before a paused summarize run resumes |
 | `BUNDLE_SUMMARIZE_CAP` | int | `40` | - | no | none | Maximum matched rows for the synchronous bundle summarize route; more returns 409 (`backend/app/api/documents.py`) |
 | `REPORT_PROCESSOR_NAME` | str | `""` | `""` | yes | none | The name the record review's Labor Code paragraph credits with the record work ("...were performed by <name>, Medical Record Processor"), in the Word letter and the linked PDF, whatever account downloads the record (`documents._processor_name()`). Empty: the downloading account's display name. Not the memo, whose `FROM:` line is the account writing it. A person's name, so it is set in each box's `.env`, never committed |
+| `REPORT_PROCESSOR_CREDENTIAL` | str | `""` | `""` | yes | none | What follows that name in the same paragraph: the named processor's own qualification ("...were performed by <name>, <qualification>"; `documents._processor_credential()`). Used only when `REPORT_PROCESSOR_NAME` is set, so a downloading account's name never gets another person's qualification. Empty: "Medical Record Processor" (`reporting.REVIEWER_CREDENTIAL`). Set in each box's `.env`, beside the name |
 
 ## Injury-date and transcript page reads
 

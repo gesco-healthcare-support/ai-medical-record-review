@@ -266,8 +266,11 @@ I have received {covering-letter clause}<N> pages of medical records{sender clau
   took "Trained" out on 2026-12-08) - and the statute citation (`LABOR_CODE_CITE`). The name is
   `REPORT_PROCESSOR_NAME` when the deployment sets one (one name on every record, whoever
   downloads it), else the signed-in reviewer's display name (`documents._processor_name()`).
-  Without a name it is omitted, because a legal assertion with a blank name in it is not
-  something to ship.
+  With a named processor, `REPORT_PROCESSOR_CREDENTIAL` replaces "Medical Record Processor"
+  with that person's own qualification (the senior reviewer, 2026-12-09: "<name>, Bachelor of
+  Science in Biology"; `documents._processor_credential()`); it never follows the downloading
+  account's name. Without a name it is omitted, because a legal assertion with a blank name in
+  it is not something to ship.
 
 N is the typed cover-sheet page count when one was entered on the review page, else the PDF's own
 page count.

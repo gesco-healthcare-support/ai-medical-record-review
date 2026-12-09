@@ -109,7 +109,8 @@ entry list (`documents.py`):
 5. **Record facts.** `ReportDetails` carries the doctor (Word typeface only), the attorney, law firm,
    covering-letter type and date, the processor's name (`REPORT_PROCESSOR_NAME` when the
    deployment sets one, else the signed-in reviewer's display name; it switches on the Labor Code
-   sentences), and the page accounting computed from the review rows
+   sentences), the named processor's qualification (`REPORT_PROCESSOR_CREDENTIAL`, with the name
+   only), and the page accounting computed from the review rows
    (`_record_accounting()`).
 
 The page count the letter states is the cover-sheet figure typed on the review page when there is

@@ -124,7 +124,9 @@ LETTER_LABELS: dict[str, str] = {
 # text: they were asked what goes in the credential slot and answered "Trained Medical Record
 # Processor" - one string for everyone rather than a qualification per person. The senior
 # reviewer took "Trained" out on 2026-12-08 ("could you update it to say ... Medical Record
-# Processor"); the qualifications are to follow later.
+# Processor"). A deployment that names one processor (`REPORT_PROCESSOR_NAME`) can give that
+# person's own qualification instead (`REPORT_PROCESSOR_CREDENTIAL`, passed in as
+# `reviewer_credential`); this is the wording otherwise.
 #
 # It names who did the record work, and it cites the statute that requires saying so. The
 # reviewers flagged that this part may still need Patrick and Richard, so it is emitted ONLY
@@ -159,6 +161,8 @@ class ReportDetails:
     letter_type: str = ""
     letter_date: str = ""
     reviewer_name: str = ""
+    # What follows the name in the Labor Code sentence; empty means `REVIEWER_CREDENTIAL`.
+    reviewer_credential: str = ""
 
 
 def header_lines(patient_name, patient_dob) -> tuple[str, str]:
@@ -214,6 +218,7 @@ def intro_sentence(
     letter_type="",
     letter_date="",
     reviewer_name="",
+    reviewer_credential="",
 ) -> str:
     """The letter's opening paragraph, shared by the Word and linked-PDF renderers.
 
@@ -245,9 +250,10 @@ def intro_sentence(
     reviewer = (reviewer_name or "").strip()
     if not reviewer:
         return opening
+    credential = (reviewer_credential or "").strip() or REVIEWER_CREDENTIAL
     return (
         f"{opening} The initial organization, outlining, and excerpting of medical records "
-        f"were performed by {reviewer}, {REVIEWER_CREDENTIAL}. I personally reviewed the "
+        f"were performed by {reviewer}, {credential}. I personally reviewed the "
         "excerpts, the entire outline, and the pages that were received, making additional "
         "inquiries and examinations as necessary to determine the relevant medical issues. "
         f"{LABOR_CODE_CITE}"
@@ -1268,6 +1274,7 @@ def build_mrr_document(
             letter_type=details.letter_type,
             letter_date=details.letter_date,
             reviewer_name=details.reviewer_name,
+            reviewer_credential=details.reviewer_credential,
         ),
         # JUSTIFIED, in both renderers. The reviewers sent the correct form on 2026-09-24 beside
         # ours, flush on both edges. #268 had made it ragged on purpose to stop the renderers

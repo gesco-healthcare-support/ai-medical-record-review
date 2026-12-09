@@ -53,6 +53,7 @@ Values the routes take from the record or the session rather than the body:
 | Pages received | `documents.pages_received`, else the office count the uploader typed (`documents.office_count`, `Document.letter_pages_received`), else `documents.page_count` | Opening paragraph count; accounting |
 | Patient first and last name | `documents.patient_first_name`, `documents.patient_last_name` | Filenames |
 | Reviewer name | `REPORT_PROCESSOR_NAME` when set, else the signed-in user's display name | Labor Code sentences (Word letter, linked PDF) |
+| Reviewer qualification | `REPORT_PROCESSOR_CREDENTIAL` when it and `REPORT_PROCESSOR_NAME` are set, else "Medical Record Processor" | After the name in the Labor Code sentences |
 | Memo author | Signed-in user's display name | Memo `FROM:` and signature |
 | Page accounting | The record's review rows | Letter, linked PDF and memo closing sentences |
 

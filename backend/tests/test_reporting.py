@@ -1448,6 +1448,25 @@ def test_the_credential_no_longer_says_trained():
     assert "Trained" not in text
 
 
+def test_a_qualification_replaces_the_shared_wording():
+    """DEMONSTRATES: the named processor's own qualification follows the name (the senior
+    reviewer, 2026-12-09); blank or absent keeps the shared wording."""
+    text = intro_sentence(
+        8, "Acme LLP", reviewer_name="Jane Roe", reviewer_credential="  Doctor of Examples  "
+    )
+    assert "Jane Roe, Doctor of Examples. I personally reviewed" in text
+    assert "Medical Record Processor" not in text
+    blank = intro_sentence(8, "Acme LLP", reviewer_name="Jane Roe", reviewer_credential=" ")
+    assert "Jane Roe, Medical Record Processor. I personally reviewed" in blank
+
+
+def test_a_qualification_without_a_name_prints_nothing():
+    """GUARD: the Labor Code sentences still need a name; a qualification alone adds none."""
+    text = intro_sentence(8, "Acme LLP", reviewer_credential="Doctor of Examples")
+    assert "Doctor of Examples" not in text
+    assert "4628" not in text
+
+
 def test_the_paragraph_is_unchanged_when_no_new_field_is_supplied():
     """GUARD. Every added clause is conditional, so a record that predates the header fields renders
     the sentence it always did - apart from the requested wording change above."""
