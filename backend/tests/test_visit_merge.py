@@ -454,6 +454,15 @@ def test_the_hint_setting_is_on_by_default():
     assert get_settings().__class__.model_fields["visit_merge_hints"].default is True
 
 
+def test_compose_passes_the_hint_setting_on_by_default():
+    """GUARD: compose names the setting for every backend container, so ITS default is what a box
+    without the line in `.env` runs - a `false` left there would keep the hints off everywhere."""
+    from pathlib import Path
+
+    compose = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text("utf-8")
+    assert "VISIT_MERGE_HINTS: ${VISIT_MERGE_HINTS:-true}" in compose
+
+
 def _segment_with_hints(monkeypatch, hints, merge):
     import app.services.segment_engine as se
 
