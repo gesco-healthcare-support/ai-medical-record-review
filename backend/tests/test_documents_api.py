@@ -5118,6 +5118,37 @@ async def test_without_a_named_processor_the_downloading_reviewer_is_credited(au
     assert "performed by Jane Roe, Medical Record Processor." in pdf_text
 
 
+async def test_the_named_processor_carries_their_own_qualification(authed, monkeypatch):
+    """DEMONSTRATES the senior reviewer's request of 2026-12-09: with REPORT_PROCESSOR_CREDENTIAL
+    set beside the name, the letter and the linked PDF print that qualification after it."""
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "report_processor_name", "Sam Example")
+    monkeypatch.setattr(get_settings(), "report_processor_credential", " Doctor of Examples ")
+    doc_id = await _upload(client, pages=8)
+    await _one_summary(doc_id, user_id, "Jane Roe")
+
+    intro, pdf_text = await _letter_and_pdf_intros(client, doc_id)
+    assert "performed by Sam Example, Doctor of Examples. I personally" in intro
+    assert "Medical Record Processor" not in intro
+    assert "performed by Sam Example, Doctor of Examples." in pdf_text
+
+
+async def test_a_qualification_never_follows_the_downloading_reviewers_name(authed, monkeypatch):
+    """GUARD: with no named processor the downloading account is credited, with the shared
+    wording - one person's qualification must not follow another person's name."""
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "report_processor_name", "")
+    monkeypatch.setattr(get_settings(), "report_processor_credential", "Doctor of Examples")
+    doc_id = await _upload(client, pages=8)
+    await _one_summary(doc_id, user_id, "Jane Roe")
+
+    intro, pdf_text = await _letter_and_pdf_intros(client, doc_id)
+    assert "performed by Jane Roe, Medical Record Processor." in intro
+    assert "Doctor of Examples" not in intro
+    assert "performed by Jane Roe, Medical Record Processor." in pdf_text
+    assert "Doctor of Examples" not in pdf_text
+
+
 async def test_the_memo_is_signed_by_its_writer_not_the_named_processor(authed, monkeypatch):
     """GUARD. The setting names who did the record work in the letter; the memo's FROM line and
     signature stay the account that writes it."""

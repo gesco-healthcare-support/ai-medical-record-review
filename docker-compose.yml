@@ -334,6 +334,9 @@ x-backend-env: &backend-env
   # The name the record review's Labor Code paragraph credits with the record work, on every
   # download. Empty by default: the downloading account's display name. Read by the api.
   REPORT_PROCESSOR_NAME: ${REPORT_PROCESSOR_NAME:-}
+  # That person's own qualification after the name (with REPORT_PROCESSOR_NAME only); empty
+  # prints "Medical Record Processor".
+  REPORT_PROCESSOR_CREDENTIAL: ${REPORT_PROCESSOR_CREDENTIAL:-}
   # Per-attempt deadline (ms). NOT merely a client-side stall guard: google-genai forwards it to
   # Vertex as the SERVER-side deadline, so exceeding it returns a server 504 DEADLINE_EXCEEDED
   # (proven 2026-08-12 - an 8000 value produced a server 504 at 6.2s). It is therefore the ceiling on

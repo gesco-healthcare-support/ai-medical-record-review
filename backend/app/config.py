@@ -1238,6 +1238,12 @@ class Settings(BaseSettings):
     # account's display name, as before. A person's name, so it lives in each box's `.env`, never
     # in this public repository. The memo is not affected: its FROM line is whoever writes it.
     report_processor_name: str = ""
+    # What follows that name in the paragraph: the named processor's own qualification. The
+    # senior reviewer, 2026-12-09: "<name>, Bachelor of Science in Biology". Used only together
+    # with `report_processor_name` (an account's name never gets another person's
+    # qualification). Empty (the default): "Medical Record Processor"
+    # (`reporting.REVIEWER_CREDENTIAL`). Set in each box's `.env`, beside the name.
+    report_processor_credential: str = ""
     bundle_summarize_cap: int = 40
 
     def effective_job_timeout(self, pages: int) -> int:
