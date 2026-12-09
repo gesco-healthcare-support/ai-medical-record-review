@@ -3305,11 +3305,13 @@ def _redraft_row(session, document: Document, summary: Summary, row: dict, outpu
         session.delete(leftover)
     targets = siblings[: len(outputs)]
     while len(targets) < len(outputs):
-        # Same row, same pages: reviewed before exactly when its siblings were.
+        # Same row, same pages: reviewed before exactly when its siblings were, and the same
+        # pages say the same about it (`page_checks`).
         added = Summary(
             document_id=document.id,
             job_id=summary.job_id,
             reviewed_before=summary.reviewed_before,
+            page_checks=summary.page_checks,
         )
         session.add(added)
         targets.append(added)
