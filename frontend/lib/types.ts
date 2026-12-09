@@ -149,6 +149,20 @@ export type Row = {
    *  export" box on the Summaries tab). A bundle that lists only the documents being summarized
    *  leaves it out too. Absent means it is in the export, or not summarized yet. */
   left_out_of_export?: boolean;
+  /** Server-computed, read-only: why this row's category needs a look, and the category that was
+   *  worked out for (backend `row_checks.category_checks`). `categoryToCheck` shows it only while
+   *  the row is still in that category, so a re-file drops it without waiting for a save. Absent
+   *  means nothing to check. */
+  category_check?: CategoryCheck;
+};
+
+/** Why a row's category needs a look on the identification step (`Row.category_check`). */
+export type CategoryCheck = {
+  /** `visit_title`: a treating report (1) titled only "progress note", "follow-up" or "progress
+   *  report". `model_category`: the model, not a title rule, put it in a category reviewers often
+   *  change. `no_findings`: a study (3) whose pages print no impression or findings. */
+  reason: "visit_title" | "model_category" | "no_findings";
+  category: string;
 };
 
 /** One draft piece of a row the automatic visit merge made (`Row.merged_pieces`). */

@@ -3,7 +3,12 @@
 import { Fragment, useRef, type MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 import type { CategoryOption, Row } from "@/lib/types";
-import { mergedPieces, type EditorRow } from "@/lib/review-rows";
+import {
+  CATEGORY_CHECK_HINTS,
+  mergedPieces,
+  type CategoryCheckReason,
+  type EditorRow,
+} from "@/lib/review-rows";
 
 /** Exported so the Summaries tab's per-card select offers the IDENTICAL list, including the
  *  synthesized entry for a `current` value the catalog no longer carries: two divergent option lists
@@ -37,8 +42,8 @@ const stop = (e: MouseEvent) => e.stopPropagation();
 function RowChips({
   failed,
   unidentified,
-  guessed,
-}: Readonly<{ failed: boolean; unidentified: boolean; guessed: boolean }>) {
+  check,
+}: Readonly<{ failed: boolean; unidentified: boolean; check: CategoryCheckReason | null }>) {
   return (
     <>
       {failed ? (
@@ -59,15 +64,12 @@ function RowChips({
           Could not identify
         </span>
       ) : null}
-      {/* Mutually exclusive with the chip above by construction - categoryWasGuessed
-          skips General - so a row never carries both, which is the same reason the
-          comment above keeps this column to one signal. */}
-      {guessed ? (
-        <span
-          className="rc-unid-chip"
-          title="The category was a guess: no rule matched and the two classifiers did not agree. This document IS being summarized under it."
-        >
-          Category guessed
+      {/* Mutually exclusive with the chip above by construction - no category check is
+          ever worked out for General - so a row never carries both, which is the same reason
+          the comment above keeps this column to one signal. */}
+      {check ? (
+        <span className="rc-unid-chip" title={CATEGORY_CHECK_HINTS[check]}>
+          Check category
         </span>
       ) : null}
     </>
@@ -192,7 +194,7 @@ export function RowsTable({
   onDelete,
   attentionPages,
   unidentifiedKeys,
-  guessedKeys,
+  checkReasons,
   hiddenKeys,
 }: Readonly<{
   rows: EditorRow[];
@@ -213,12 +215,14 @@ export function RowsTable({
   attentionPages?: Set<string>;
   /** _keys of the rows nothing identified (issue #144). Chipped, never removed. */
   unidentifiedKeys?: Set<string>;
-  /** Rows whose category the cascade GUESSED - a real category, but not a settled one.
-   *  Separate from `unidentifiedKeys` because the two chips say different things. */
-  guessedKeys?: Set<string>;
-  /** _keys the "could not identify" filter is hiding. Rows are dropped INSIDE the map below,
-   *  never by narrowing this array: `#` is `i + 1` and the gap strips come from `previousEnd`,
-   *  so a filtered array would renumber every document and invent gaps that are not real. */
+  /** Why a row's category needs a look (`categoryToCheck`), by _key: a real category, but one
+   *  reviewers often change. Separate from `unidentifiedKeys` because the two chips say different
+   *  things. */
+  checkReasons?: Map<string, CategoryCheckReason>;
+  /** _keys the row filter ("Needs a look", "Could not identify") is hiding. Rows are dropped
+   *  INSIDE the map below, never by narrowing this array: `#` is `i + 1` and the gap strips come
+   *  from `previousEnd`, so a filtered array would renumber every document and invent gaps that
+   *  are not real. */
   hiddenKeys?: Set<string>;
 }>) {
   const splitRef = useRef<HTMLInputElement>(null);
@@ -266,7 +270,7 @@ export function RowsTable({
             attentionPages?.has(`${row.start}-${row.end}`) ?? false;
           // A sub-document that landed in General with no rule putting it there.
           const unidentified = unidentifiedKeys?.has(row._key) ?? false;
-          const guessed = guessedKeys?.has(row._key) ?? false;
+          const check = checkReasons?.get(row._key) ?? null;
 
           return (
             <Fragment key={row._key}>
@@ -303,7 +307,7 @@ export function RowsTable({
                     <RowChips
                       failed={failed}
                       unidentified={unidentified}
-                      guessed={guessed}
+                      check={check}
                     />
                     <span className="rc-rowactions">
                       {splitting === i ? (

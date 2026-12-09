@@ -102,6 +102,7 @@ from app.services.reporting import (
     parsed_date,
     record_accounting,
 )
+from app.services.row_checks import category_checks
 from app.services.rows import validate_rows
 from app.services.summarize_engine import (
     category_title,
@@ -1290,21 +1291,30 @@ def _left_out(session: Session, document: Document) -> set[tuple[int, int]]:
 
 def _editor_rows(session: Session, document: Document) -> list[dict]:
     """Every review row for the editor (`_editor_row`), with ``merged_pieces`` on a row the
-    automatic visit merge made and the reviewer has not re-spanned (`_auto_merged_pieces`), and
+    automatic visit merge made and the reviewer has not re-spanned (`_auto_merged_pieces`),
     ``left_out_of_export`` on a row whose summaries are all left out of the export (`_left_out`),
-    which the bundle page needs to list what a bundle download holds. Both are read-only: the
-    client never sends them back."""
+    which the bundle page needs to list what a bundle download holds, and ``category_check`` on a
+    row whose category needs a look (`row_checks.category_checks`: the reason and the category it
+    was worked out for), which the workbench's "Needs a look" filter reads. All three are
+    read-only: the client never sends them back."""
     pieces = _auto_merged_pieces(session, document)
     left_out = _left_out(session, document)
+    rows = [_editor_row(row) for row in document.review_rows]
+    checks = category_checks(session, document.id, rows)
     return [
-        _editor_row(row)
+        row
         | (
-            {"merged_pieces": pieces[(row.start, row.end)]}
-            if (row.start, row.end) in pieces
+            {"merged_pieces": pieces[(row["start"], row["end"])]}
+            if (row["start"], row["end"]) in pieces
             else {}
         )
-        | ({"left_out_of_export": True} if (row.start, row.end) in left_out else {})
-        for row in document.review_rows
+        | ({"left_out_of_export": True} if (row["start"], row["end"]) in left_out else {})
+        | (
+            {"category_check": checks[(row["start"], row["end"])]}
+            if (row["start"], row["end"]) in checks
+            else {}
+        )
+        for row in rows
     ]
 
 

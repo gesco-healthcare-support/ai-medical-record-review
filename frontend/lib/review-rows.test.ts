@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyServerRowChanges,
+  categoryToCheck,
   categoryWasGuessed,
   clearFlagOnEdit,
   couldNotIdentify,
@@ -9,6 +10,7 @@ import {
   mergeRows,
   mergedPieces,
   moveSharedBoundary,
+  needsALook,
   newKey,
   rowErrors,
   sortRows,
@@ -673,5 +675,59 @@ describe("left_out_of_export", () => {
     const [stripped] = stripKeys(withKeys([{ ...row(1, 3), left_out_of_export: true }]));
     expect("left_out_of_export" in stripped).toBe(false);
     expect(stripped.start).toBe(1);
+  });
+});
+
+describe("categoryToCheck", () => {
+  const checked = (category: string): Row => ({
+    ...row(1, 2),
+    category,
+    category_check: { reason: "visit_title", category: "1" },
+  });
+
+  it("gives the server's reason while the row is in the category it was worked out for", () => {
+    expect(categoryToCheck(checked("1"))).toBe("visit_title");
+  });
+
+  it("drops it once the row is re-filed, before any save", () => {
+    expect(categoryToCheck(checked("5"))).toBeNull();
+  });
+
+  it("compares categories as strings", () => {
+    expect(categoryToCheck({ ...checked("1"), category: 1 as unknown as string })).toBe("visit_title");
+  });
+
+  it("is null on a row with nothing to check", () => {
+    expect(categoryToCheck(row(1, 2))).toBeNull();
+  });
+
+  it("is never sent back on a save", () => {
+    const [stripped] = stripKeys(withKeys([checked("1")]));
+    expect("category_check" in stripped).toBe(false);
+  });
+});
+
+describe("needsALook", () => {
+  const rows: Row[] = [
+    { ...row(1, 2), suggest_merge: true }, // the first row: nothing above to merge with
+    row(3, 4),
+    { ...row(5, 6), suggest_merge: true },
+    { ...row(7, 8), category: "3", category_check: { reason: "no_findings", category: "3" } },
+    { ...row(9, 9), category: "5", category_check: { reason: "model_category", category: "13" } },
+  ];
+
+  it("lists a boundary that may continue the document above", () => {
+    expect(needsALook(rows, 2)).toBe(true);
+  });
+
+  it("lists a category to check", () => {
+    expect(needsALook(rows, 3)).toBe(true);
+  });
+
+  it("leaves out the first row's suggestion, a settled row, a re-filed row and no row", () => {
+    expect(needsALook(rows, 0)).toBe(false);
+    expect(needsALook(rows, 1)).toBe(false);
+    expect(needsALook(rows, 4)).toBe(false);
+    expect(needsALook(rows, 9)).toBe(false);
   });
 });

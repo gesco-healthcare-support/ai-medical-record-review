@@ -1,4 +1,4 @@
-import type { Row, RowPiece } from "@/lib/types";
+import type { CategoryCheck, Row, RowPiece } from "@/lib/types";
 
 /** A row plus a stable client key, so React keeps input focus/cursor when rows re-sort. */
 export type EditorRow = Row & { _key: string };
@@ -39,6 +39,7 @@ export function stripKeys(rows: EditorRow[]): Row[] {
     // Read-only and server-computed: the save never stores them, so they are not sent.
     delete copy.merged_pieces;
     delete copy.left_out_of_export;
+    delete copy.category_check;
     return copy as Row;
   });
 }
@@ -266,6 +267,53 @@ const DECIDED = new Set(["rules", CONFIDENT_PAPERWORK]);
 export function categoryWasGuessed(row: Pick<Row, "category" | "method">): boolean {
   if (String(row.category) === GENERAL) return false; // couldNotIdentify owns that half
   return Boolean(row.method) && !DECIDED.has(String(row.method));
+}
+
+/** Why a row's category needs a look (`Row.category_check`). */
+export type CategoryCheckReason = CategoryCheck["reason"];
+
+/** The hover text of the "Check category" chip, by reason. */
+export const CATEGORY_CHECK_HINTS: Record<CategoryCheckReason, string> = {
+  visit_title:
+    "The title only says progress note, follow-up or progress report. Reviewers often move these to therapy notes (5).",
+  model_category:
+    "No title rule decided this category; the AI chose it, and reviewers often change it for these documents.",
+  no_findings:
+    "These pages print no impression or findings. It may be the order or request for a study, not the study itself.",
+};
+
+/**
+ * Why this row's CATEGORY needs a look on the identification step, or null - the category half of
+ * the "Needs a look" filter (`needsALook`).
+ *
+ * The server works the reason out on the saved row (backend `row_checks`, which is where the
+ * measurement behind each reason is) and says which category it was for. It applies only while the
+ * row is still in that category, so re-filing it drops it at once, with no save. Confirming the
+ * category leaves it listed: this is where to look first, not a to-do list.
+ */
+export function categoryToCheck(
+  row: Pick<Row, "category" | "category_check">,
+): CategoryCheckReason | null {
+  const check = row.category_check;
+  if (!check || String(row.category) !== String(check.category)) return null;
+  return check.reason;
+}
+
+/**
+ * Does this row need a look on the identification step? The senior reviewer, 2026-12-09: make the
+ * first check much faster by flagging only what the system "really isn't sure about, like ... where
+ * the split was uncertain or it wasn't sure about the category".
+ *
+ * The split half is the row's merge suggestion (the verify pass's, or the visit-piece and
+ * deposition hints when VISIT_MERGE_HINTS is on): it may continue the document above. The first
+ * row has nothing above it. The category half is `categoryToCheck`. Measured on the live box
+ * (backend `row_checks`): with the hints on, a third of a record's rows, holding about 70% of the
+ * fixes that reach the letter.
+ */
+export function needsALook(rows: readonly Row[], index: number): boolean {
+  const row = rows[index];
+  if (!row) return false;
+  return (index > 0 && Boolean(row.suggest_merge)) || categoryToCheck(row) !== null;
 }
 
 /**

@@ -5,14 +5,16 @@ import { cn } from "@/lib/utils";
 import type { CategoryOption, Row } from "@/lib/types";
 import type { OneEntryPerDateResult } from "@/lib/review-api";
 import {
-  categoryWasGuessed,
+  categoryToCheck,
   clearFlagOnEdit,
   couldNotIdentify,
   mergeRows,
   mergedPieces,
   moveSharedBoundary,
+  needsALook,
   newKey,
   rowErrors,
+  type CategoryCheckReason,
   type EditorRow,
 } from "@/lib/review-rows";
 import { RowsTable } from "./rows-table";
@@ -105,6 +107,75 @@ function OneEntryPerDateControls({
   );
 }
 
+/** Which rows the table shows: all of them, the ones that need a look, or the ones nothing
+ *  identified. One filter at a time. */
+type RowFilter = "all" | "look" | "unidentified";
+
+/** The keys the filter keeps, or null when it keeps every row. */
+function shownBy(
+  filter: RowFilter,
+  lookKeys: Set<string>,
+  unidentifiedKeys: Set<string>,
+): Set<string> | null {
+  if (filter === "look") return lookKeys;
+  if (filter === "unidentified") return unidentifiedKeys;
+  return null;
+}
+
+/** Each row's category reason (`categoryToCheck`), by key, for the "Check category" chip. */
+function categoryChecks(rows: readonly EditorRow[]): Map<string, CategoryCheckReason> {
+  const reasons = new Map<string, CategoryCheckReason>();
+  for (const row of rows) {
+    const reason = categoryToCheck(row);
+    if (reason) reasons.set(row._key, reason);
+  }
+  return reasons;
+}
+
+/** The two filter buttons. Each stays rendered at zero while it is ON: clearing the last row must
+ *  not remove the only control that turns the filter back off. Pressing one turns the other off. */
+function RowFilters({
+  filter,
+  lookCount,
+  unidentifiedCount,
+  onChange,
+}: Readonly<{
+  filter: RowFilter;
+  lookCount: number;
+  unidentifiedCount: number;
+  onChange: (filter: RowFilter) => void;
+}>) {
+  const toggle = (which: RowFilter) => onChange(filter === which ? "all" : which);
+  const pressed = (which: RowFilter) =>
+    cn("ev-btn ev-btn-sm", filter === which ? "ev-btn-primary" : "ev-btn-outline");
+  return (
+    <>
+      {lookCount > 0 || filter === "look" ? (
+        <button
+          type="button"
+          className={pressed("look")}
+          aria-pressed={filter === "look"}
+          title="Show only the documents the system was unsure about: a boundary that may continue the document above, or a category reviewers often change"
+          onClick={() => toggle("look")}
+        >
+          Needs a look ({lookCount})
+        </button>
+      ) : null}
+      {unidentifiedCount > 0 || filter === "unidentified" ? (
+        <button
+          type="button"
+          className={pressed("unidentified")}
+          aria-pressed={filter === "unidentified"}
+          title="Show only the documents nothing identified, so they can be checked before summarizing"
+          onClick={() => toggle("unidentified")}
+        >
+          Could not identify ({unidentifiedCount})
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The "Review & correct" workbench body (DS §3): a slim toolbar (Insert document, apply suggested
  * merges, first validation error) over a resizable SplitPane - the single-row sub-documents table
@@ -140,7 +211,7 @@ export function ReviewEditor({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [splittingKey, setSplittingKey] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [onlyUnidentified, setOnlyUnidentified] = useState(false);
+  const [filter, setFilter] = useState<RowFilter>("all");
   const [addStart, setAddStart] = useState("");
   const [addEnd, setAddEnd] = useState("");
 
@@ -153,13 +224,14 @@ export function ReviewEditor({
   // already dealt with. The chips stay on whether the filter is on or off, so a row is still
   // recognisable in the full list.
   const unidentifiedKeys = new Set(rows.filter(couldNotIdentify).map((r) => r._key));
-  // The other half of the same question, and the half that SHIPS: the cascade was unsure and
-  // picked a real category anyway, so the row is summarized under that category's point list
-  // with nothing saying the choice was a guess. A chip only, deliberately - see
-  // categoryWasGuessed on why this must not join the filter.
-  const guessedKeys = new Set(rows.filter(categoryWasGuessed).map((r) => r._key));
-  const hiddenKeys = onlyUnidentified
-    ? new Set(rows.filter((r) => !unidentifiedKeys.has(r._key)).map((r) => r._key))
+  // The first check, made fast: the rows the system was unsure about - a boundary that may continue
+  // the document above, or a category reviewers often change (needsALook). Live too, so a merge or
+  // a re-file takes the row out at once.
+  const lookKeys = new Set(rows.filter((_, i) => needsALook(rows, i)).map((r) => r._key));
+  const checkReasons = categoryChecks(rows);
+  const shownKeys = shownBy(filter, lookKeys, unidentifiedKeys);
+  const hiddenKeys = shownKeys
+    ? new Set(rows.filter((r) => !shownKeys.has(r._key)).map((r) => r._key))
     : undefined;
   const firstError = errors.size
     ? `row ${[...errors.keys()][0] + 1}: ${[...errors.values()][0]}`
@@ -352,22 +424,12 @@ export function ReviewEditor({
             setSplittingKey(null);
           }}
         />
-        {/* Stays rendered at zero while the filter is ON: clearing the last one must not remove the
-            only control that turns the filter back off. */}
-        {unidentifiedKeys.size > 0 || onlyUnidentified ? (
-          <button
-            type="button"
-            className={cn(
-              "ev-btn ev-btn-sm",
-              onlyUnidentified ? "ev-btn-primary" : "ev-btn-outline",
-            )}
-            aria-pressed={onlyUnidentified}
-            title="Show only the documents nothing identified, so they can be checked before summarizing"
-            onClick={() => setOnlyUnidentified((on) => !on)}
-          >
-            Could not identify ({unidentifiedKeys.size})
-          </button>
-        ) : null}
+        <RowFilters
+          filter={filter}
+          lookCount={lookKeys.size}
+          unidentifiedCount={unidentifiedKeys.size}
+          onChange={setFilter}
+        />
         {firstError ? <span className="error-text">{firstError}</span> : null}
       </div>
 
@@ -392,10 +454,10 @@ export function ReviewEditor({
               onDelete={remove}
               attentionPages={attentionPages}
               unidentifiedKeys={unidentifiedKeys}
-              guessedKeys={guessedKeys}
+              checkReasons={checkReasons}
               hiddenKeys={hiddenKeys}
             />
-            {onlyUnidentified && unidentifiedKeys.size === 0 ? (
+            {shownKeys?.size === 0 ? (
               <p className="rc-empty-filter">No documents match this filter.</p>
             ) : null}
           </div>
