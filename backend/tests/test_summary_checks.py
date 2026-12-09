@@ -83,7 +83,7 @@ def test_a_missing_page_found_elsewhere_in_the_record_is_not_missing():
     [
         [_numbered(1, 2), _numbered(2, 2)],  # complete
         [_numbered(2, 3), _numbered(3, 3)],  # starts after page 1: a first page is often unnumbered
-        [_numbered(1, 3), _PROSE],  # a page without the label
+        [_numbered(1, 4), _PROSE, _numbered(2, 4)],  # a page without the label: it may be page 3
         [_numbered(1, 3)],  # one labelled page proves no numbering
         [_numbered(1, 90), _numbered(2, 90)],  # a fax or Bates counter, not a document's own
         [_PROSE, _PROSE],  # no labels at all
@@ -194,6 +194,67 @@ def test_the_end_of_a_summarize_run_marks_the_record():
         tasks._mark_page_checks(session, doc_id)
         session.expire_all()
         assert _checks(session, doc_id) == [[HARD_TO_READ]]
+
+
+def _summarize(monkeypatch, doc_id: str) -> None:
+    """One summarize job on the record, the model call stubbed."""
+    import app.services.summarize_engine as se
+    from app.services import jobs
+    from app.worker.tasks import summarize_document
+
+    monkeypatch.setattr(
+        se,
+        "summarize_row",
+        lambda pdf_path, row, model=None, prompt=None, standalone_studies=None, **_kw: {
+            "summaryTitle": "ENTRY",
+            "summaryDate": "01/02/2026",
+            "summaryText": "A synthetic summary.",
+            "manualCheck": "",
+            "sourceText": "x",
+        },
+    )
+    with get_sessionmaker()() as session:
+        job_id = jobs.create_job(session, doc_id, "summarize", model="m", prompt_version="1").id
+    summarize_document(job_id)
+    with get_sessionmaker()() as session:
+        assert session.get(Job, job_id).state == "done"
+
+
+def test_a_summarize_run_marks_its_summaries_when_it_ends(monkeypatch, tmp_path):
+    """DEMONSTRATES both ends of a run: one that summarizes, and one with nothing left to do."""
+    from app.config import get_settings
+    from app.models import ReviewRow
+
+    monkeypatch.setattr(get_settings(), "upload_folder", str(tmp_path))
+    with get_sessionmaker()() as session:
+        doc_id = _record(session, {1: _PROSE, 2: _GARBLED}, [])
+        for idx, page in enumerate((1, 2)):
+            session.add(
+                ReviewRow(
+                    document_id=doc_id,
+                    idx=idx,
+                    start=page,
+                    end=page,
+                    category="1",
+                    title="A",
+                    date="01/02/2026",
+                    injury_date="-",
+                    flag="-",
+                    include=True,
+                )
+            )
+        session.commit()
+
+    _summarize(monkeypatch, doc_id)
+    with get_sessionmaker()() as session:
+        assert _checks(session, doc_id) == [[], [HARD_TO_READ]]
+        for summary in session.scalars(select(Summary).where(Summary.document_id == doc_id)):
+            summary.page_checks = None
+        session.commit()
+
+    _summarize(monkeypatch, doc_id)  # nothing left to summarize: the record is marked again
+    with get_sessionmaker()() as session:
+        assert _checks(session, doc_id) == [[], [HARD_TO_READ]]
 
 
 def test_a_failed_check_never_costs_the_run(monkeypatch):
