@@ -125,7 +125,8 @@ def test_a_page_poppler_drew_white_is_drawn_by_mupdf(tmp_path):
     assert image.mode == "RGB"
     assert image.size == pytest.approx((850, 1100), abs=2)  # 8.5 x 11 in at 100 dpi
     [gray] = redraw_blank_pages(path, [_white("L")], 1, 100)
-    assert gray.mode == "L" and not is_blank(gray)
+    assert gray.mode == "L"
+    assert not is_blank(gray)
 
 
 def test_mupdf_draws_the_reported_page_shape(tmp_path):
@@ -143,7 +144,8 @@ def test_a_page_poppler_drew_with_ink_is_never_drawn_again(tmp_path, monkeypatch
     monkeypatch.setattr(page_render.pymupdf, "open", lambda *a, **k: opened.append(a))
     drawn = [_inked(), _inked("L")]
     out = redraw_blank_pages(path, drawn, 1, 100)
-    assert out[0] is drawn[0] and out[1] is drawn[1]
+    assert out[0] is drawn[0]
+    assert out[1] is drawn[1]
     assert opened == []
 
 
@@ -160,7 +162,8 @@ def test_pages_are_counted_from_the_first_page_drawn(tmp_path):
     first, second = _white(), _white()
     out = redraw_blank_pages(path, [first, second], 2, 72)
     assert out[0] is first  # page 2 is blank in MuPDF too
-    assert out[1] is not second and not is_blank(out[1])  # page 3 has text
+    assert out[1] is not second
+    assert not is_blank(out[1])  # page 3 has text
 
 
 def test_a_file_mupdf_cannot_open_keeps_poppler_s_drawings(tmp_path):
@@ -293,7 +296,8 @@ def test_a_page_that_still_reads_nothing_is_not_stored(tmp_path, poppler_draws_w
     document_id = _record(_pdf(tmp_path, "broken"), {1: ""})
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id], apply=True)
-    assert found.stored == 0 and _texts(document_id) == {1: ""}
+    assert found.stored == 0
+    assert _texts(document_id) == {1: ""}
 
 
 def test_nothing_is_stored_once_the_record_holds_another_file(
@@ -304,7 +308,8 @@ def test_nothing_is_stored_once_the_record_holds_another_file(
     document_id = _record(_pdf(tmp_path, "broken"), {1: ""})
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id], apply=True)
-    assert found.stored == 0 and _texts(document_id) == {1: ""}
+    assert found.stored == 0
+    assert _texts(document_id) == {1: ""}
 
 
 def test_a_page_another_reader_filled_meanwhile_is_left_as_it_is(
@@ -327,7 +332,8 @@ def test_a_page_another_reader_filled_meanwhile_is_left_as_it_is(
     monkeypatch.setattr(pt, "_extract", read_while_another_reader_stores)
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id], apply=True)
-    assert found.stored == 0 and _texts(document_id) == {1: "read meanwhile"}
+    assert found.stored == 0
+    assert _texts(document_id) == {1: "read meanwhile"}
 
 
 def test_a_missing_file_is_passed_over_and_said(tmp_path, poppler_draws_white):
@@ -335,7 +341,8 @@ def test_a_missing_file_is_passed_over_and_said(tmp_path, poppler_draws_white):
     document_id = _record(str(tmp_path / "gone.pdf"), {1: ""})
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id], apply=True)
-    assert found.skipped == "file missing" and found.stored == 0
+    assert found.skipped == "file missing"
+    assert found.stored == 0
 
 
 def test_the_command_lists_then_reads_again(tmp_path, poppler_draws_white, capsys):
@@ -344,8 +351,10 @@ def test_the_command_lists_then_reads_again(tmp_path, poppler_draws_white, capsy
     document_id = _record(_pdf(tmp_path, "broken", "blank"), {1: "", 2: ""})
     assert main(["pages", "reread-blank", "--document", document_id[:12]]) == 0
     listing = capsys.readouterr().out
-    assert f"{document_id[:8]}" in listing and "1 of 2 blank page(s)" in listing
-    assert "Dry run" in listing and "synthetic.pdf" not in listing
+    assert f"{document_id[:8]}" in listing
+    assert "1 of 2 blank page(s)" in listing
+    assert "Dry run" in listing
+    assert "synthetic.pdf" not in listing
     assert _texts(document_id) == {1: "", 2: ""}
     assert main(["pages", "reread-blank", "--document", document_id, "--apply"]) == 0
     assert "Stored text for 1 page(s) on 1 record(s)." in capsys.readouterr().out
