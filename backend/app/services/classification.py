@@ -398,6 +398,20 @@ _FOLLOWUP_YIELDS_TO = frozenset({"3", "8", "9", "14"})  # imaging, operative, de
 _AUTHORIZATION_SOURCE = r"\brfa\b|request for authorization"
 _AUTHORIZATION = re.compile(_AUTHORIZATION_SOURCE)
 
+# A primary treating physician's report that also carries a request for authorization (the two
+# rules after rule 1): the PTP named, a word naming the report, and the RFA.
+_PTP_NAMED_SOURCE = r"primary treating|\bptp\b"
+_TREATING_REPORT_WORD = (
+    r"\b(?:re-?evaluation|re-?eval|evaluation|report|progress|follow-?up|visit|exam(?:ination)?)\b"
+)
+_PTP_REPORT_WITH_RFA = (
+    rf"^(?=.*(?:{_AUTHORIZATION_SOURCE}))(?=.*(?:{_PTP_NAMED_SOURCE}))"
+    + rf"(?=.*{_TREATING_REPORT_WORD})(?!.*\binitial\b)"
+)
+_PTP_INITIAL_WITH_RFA = (
+    rf"^(?=.*(?:{_AUTHORIZATION_SOURCE}))(?=.*(?:{_PTP_NAMED_SOURCE}))(?=.*\binitial\b)"
+)
+
 # A prescription, or an order for a named study (the ORDERS AND PRESCRIPTIONS rule below).
 _ORDERS_SOURCE = (
     r"\bprescriptions?\b"
@@ -663,6 +677,27 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # follow-up withholding IS this rule minus that one token, by construction. Written out
         # twice, the pair drifted twice - see the note on `_TREATING_VISIT_TOKENS`.
         (rf"{_TREATING_VISIT_TOKENS}|{_FOLLOWUP_TOKEN_SOURCE}", "1"),
+        # A PRIMARY TREATING PHYSICIAN'S REPORT THAT ALSO CARRIES AN RFA, added 2026-12-10. The
+        # senior reviewer, on "Primary Treating Physician's Re-Evaluation Request for
+        # Authorization" filed 10: "This is a PTP Progress Report (Category 1), but it also
+        # includes an RFA, so it gets tricked ... Category 1 should supersede category 10." Such a
+        # title carries no rule-1 token ("progress report", "PR-2"), so the authorization rule
+        # below answered 10. Placed after rule 1 so every title it already claims is untouched, and
+        # above the orders and authorization rules.
+        #
+        # The report is the primary treating physician's (or the PTP's) - required: on the live box
+        # the two titles naming another treating physician that these words would take were RFA
+        # forms the reviewer kept at 10. A report word (re-evaluation, evaluation, report, progress,
+        # follow-up, visit, exam) names the report. An INITIAL report goes to the next rule.
+        #
+        # Replayed on the live box (2026-12-10, finished records, each draft row against the
+        # reviewer's final row at the same start): the rule changes 22 reviewed rows from 10 and
+        # the reviewer filed all 22 as 1.
+        (_PTP_REPORT_WITH_RFA, "1"),
+        # ... and its INITIAL report with an RFA is a comprehensive evaluation (2), as reviewers
+        # file a doctor's first report: the same replay changes 27 reviewed rows from 10, and the
+        # reviewer filed 26 of them 2 and 1 of them 1.
+        (_PTP_INITIAL_WITH_RFA, "2"),
         # ORDERS AND PRESCRIPTIONS -> 100 (General, left out), the senior reviewer
         # 2026-11-05: "Prescriptions and lab orders I think we can leave out since they are
         # usually included in the progress/visit notes." The question named lab AND imaging
@@ -1058,7 +1093,7 @@ _TOKENS_BUT_PROGRESS_REPORT = re.compile(
         + [_FOLLOWUP_TOKEN_SOURCE]
     )
 )
-_PRIMARY_TREATING = re.compile(r"primary treating|\bptp\b")
+_PRIMARY_TREATING = re.compile(_PTP_NAMED_SOURCE)
 
 
 def bare_progress_report(title):
@@ -1099,6 +1134,11 @@ def _rule_one_by_itself(title, text):
 # also carries a rule-1 token already answers 1 (rule 1 sits above the authorization rule) and is
 # not touched; a bare "Request for Authorization" stays 10, which reviewers chose on 288 of 292
 # rows.
+#
+# Since 2026-12-10 the primary treating physician's report with an RFA is answered by its own rules
+# after rule 1 (`_PTP_REPORT_WITH_RFA` -> 1, `_PTP_INITIAL_WITH_RFA` -> 2), on both models, so this
+# deferral is left with what they do not claim: another treating physician's report, and the PTP's
+# own request with no word naming a report.
 _TREATING_PHYSICIAN = re.compile(r"treating physician|\bptp\b|primary treating")
 _AUTHORIZATION_CATEGORY = "10"
 
