@@ -51,10 +51,11 @@ _ALLERGY_OR_IMMUNIZATION_SOURCE = (
 )
 _ALLERGY_OR_IMMUNIZATION = re.compile(_ALLERGY_OR_IMMUNIZATION_SOURCE)
 
-# A deposition's paperwork, named as such - see the deposition rule in `_RULES`, which no longer
-# claims the word "deposition" in these phrases.
+# A deposition's notice, named as such - see the deposition rule in `_RULES`, which no longer
+# claims the word "deposition" in these phrases. A deposition SUBPOENA needs no entry here: the
+# word "subpoena" is already an administrative pattern below.
 _DEPOSITION_PAPERWORK = (
-    r"\bdepositions?\s+(?:subpoena|notice)|\bnotice\s+of\s+(?:taking\s+)?(?:the\s+)?deposition"
+    r"\bdepositions?\s+notice|\bnotice\s+of\s+(?:taking\s+)?(?:the\s+)?deposition"
 )
 # The word "deposition" anywhere else in a title: rule 9. Lookbehinds are fixed-width, hence three.
 _DEPOSITION_WORD = (

@@ -185,9 +185,10 @@ paperwork that wraps a record:
     reports." "Panel QME" before the evaluator token is the evaluator's name, not a panel list, so
     it does not count.
 
-13. A deposition's paperwork (`_DEPOSITION_PAPERWORK`): a deposition subpoena, a deposition
-    notice, a notice of (taking the) deposition. The word "deposition" in those phrases no longer
-    reaches rule 16, so the paperwork answers 100 and its proof of service with it. The senior
+13. A deposition's notice (`_DEPOSITION_PAPERWORK`): a deposition notice, a notice of (taking
+    the) deposition. The word "deposition" in those phrases, and in "deposition subpoena", no
+    longer reaches rule 16, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
+    of service with it. The senior
     reviewer, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when they should
     probably just be disregarded". A title that also names the deposition itself keeps 9: "Notice
     of Deposition and Deposition Transcript", "Subpoena for Deposition Transcript".
