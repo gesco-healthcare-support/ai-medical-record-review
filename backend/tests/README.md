@@ -27,7 +27,7 @@ shared `conftest.py`.
 | `test_catalog.py` | Category and prompt catalog accessors, seeding and row validation, on an in-memory SQLite session. |
 | `test_classification.py` | The categorization model call uses the classify model by default and honours an override. |
 | `test_classify_prompt_ab.py` | The categorization prompt A/B script's control arm. |
-| `test_cli.py` | The admin command-line tool (`app/cli.py`): granting, revoking and listing admins. Its `queue unstarted` command is tested in `test_team_queue.py`. |
+| `test_cli.py` | The admin command-line tool (`app/cli.py`): granting, revoking and listing admins. Its `queue unstarted` command is tested in `test_team_queue.py`, its `pages reread-blank` in `test_page_render.py`. |
 | `test_config_bounds.py` | Settings with a lower bound (for example `GENAI_MAX_RETRIES` at least 1) refuse to boot below it. |
 | `test_docs_reference_drift.py` | The reference pages give every setting, route, migration, compose service, frontend page and CI job a row of its own. |
 | `test_docs_guides.py` | Every file is named in its folder's README, every path and symbol a doc cites exists, every CLAUDE.md stays at 200 lines or fewer. |
@@ -73,6 +73,7 @@ shared `conftest.py`.
 | `test_ocr_cap_word_recall.py` | The eval instrument for word recall under a capped OCR render. |
 | `test_openai_config_guards.py` | Startup guards for the OpenAI provider settings. |
 | `test_pacing.py` | Adaptive pacing of model calls: request and token meters and the controller. |
+| `test_page_render.py` | A page Poppler draws pure white is drawn again with MuPDF (the reported malformed-page shape included), nothing Poppler drew with ink is touched, the three places a page is drawn, and `pages reread-blank`. |
 | `test_page_text.py` | The per-page OCR text store: extract once, reuse, keep errored and blank pages distinct; two passes over one record share the pages. |
 | `test_previous_reviews.py` | Entries reviewed before: the page-content rule (a new page, an excluded earlier entry, no readable page, a partial match, another patient), the record finished last, the summarize run's hook and its best-effort failure, the patient-ID change and the listing, the fold, and the yellow in the Word letter and the linked PDF. |
 | `test_summary_checks.py` | The page reasons of the Summaries tab's "Needs a look": a page not read, blank, almost without letters or garbled is hard to read, a row is when at least half its pages are; a "k of n" numbering that stops short or skips, the missing pages nowhere in the record, has pages missing (complete, starting after 1, an unlabelled page, one labelled page, a huge total or pages found elsewhere do not); every summary of the record marked, the worker's end-of-run hook, a failure never costing the run, the listing's `pageChecks` |

@@ -15,6 +15,7 @@ from pdf2image import convert_from_path
 from app.config import get_settings
 from app.services.llm import ImagePart, Part, TextPart, provider_for_stage
 from app.services.ocr import extract_text_from_image, render_dpi
+from app.services.page_render import redraw_blank_pages
 from app.services.pools import PoolTimeout, drain_pool
 from app.worker.failures import JobCancelled
 
@@ -44,7 +45,9 @@ _MAX_IMAGE_MEGAPIXELS = 54
 def _page_image(pdf_path, page, dpi=120):
     """Rasterize one page ONCE; the caller reuses it for both PNG evidence and OCR."""
     dpi = render_dpi(pdf_path, dpi, page, page, max_megapixels=_MAX_IMAGE_MEGAPIXELS)
-    return convert_from_path(pdf_path, first_page=page, last_page=page, dpi=dpi)[0]
+    drawn = convert_from_path(pdf_path, first_page=page, last_page=page, dpi=dpi)
+    # A page Poppler drew pure white is drawn again with MuPDF (see `page_render`).
+    return redraw_blank_pages(pdf_path, drawn, page, dpi)[0]
 
 
 def _png_bytes(image):

@@ -398,11 +398,34 @@ _FOLLOWUP_YIELDS_TO = frozenset({"3", "8", "9", "14"})  # imaging, operative, de
 _AUTHORIZATION_SOURCE = r"\brfa\b|request for authorization"
 _AUTHORIZATION = re.compile(_AUTHORIZATION_SOURCE)
 
+# A primary treating physician's report that also carries a request for authorization (the two
+# rules after rule 1): the PTP named, a word naming the report, and the RFA.
+_PTP_NAMED_SOURCE = r"primary treating|\bptp\b"
+_TREATING_REPORT_WORD = (
+    r"\b(?:re-?evaluation|re-?eval|evaluation|report|progress|follow-?up|visit|exam(?:ination)?)\b"
+)
+_PTP_REPORT_WITH_RFA = (
+    rf"^(?=.*(?:{_AUTHORIZATION_SOURCE}))(?=.*(?:{_PTP_NAMED_SOURCE}))"
+    + rf"(?=.*{_TREATING_REPORT_WORD})(?!.*\binitial\b)"
+)
+_PTP_INITIAL_WITH_RFA = (
+    rf"^(?=.*(?:{_AUTHORIZATION_SOURCE}))(?=.*(?:{_PTP_NAMED_SOURCE}))(?=.*\binitial\b)"
+)
+
 # A prescription, or an order for a named study (the ORDERS AND PRESCRIPTIONS rule below).
 _ORDERS_SOURCE = (
     r"\bprescriptions?\b"
     + r"|\b(?:lab|laboratory|imaging|radiolog\w*|x-? ?ray|mri|ct|ekg|ecg|emg|ncs)\s+orders?\b"
     + r"|\borders?\s+for\s+(?:an?\s+)?(?:lab|laboratory|imaging|radiolog\w*|x-? ?ray|mri|ct)\b"
+)
+
+# A physical therapist's visit named "PT" or "P.T." with a visit word, and no prothrombin-time lab
+# word (the "PT" rule below rule 5). Lowercase, like every rule: `match_rules` lowercases the title.
+_PT_LAB = r"\binr\b|\bptt\b|protime|prothrombin"
+_PT_VISIT = (
+    rf"^(?!.*(?:{_PT_LAB}))(?=.*(?:\bpt\b|\bp\.t\.))"
+    + r"(?=.*(?:note|eval|progress|treatment|visit|daily|initial|discharge|soap"
+    + r"|plan of care|report))"
 )
 
 # A title that is ONLY the position-in-care token. A category-1 rule that does not match this
@@ -590,6 +613,24 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
             + r"|shock[- ]?wave (therapy|treatment)|functional improvement",
             "5",
         ),
+        # A physical therapist's visit named "PT" (or "P.T."), added 2026-12-10. The rule above
+        # knew "PT" only as "PT initial" and "PT progress", so "Transcription - PT Re-Eval Progress
+        # Note", "Progress Notes - PT Visit" and "PT Follow-Up Note" fell to rule 1 on their
+        # "progress note" or follow-up token, and reviewers re-filed them 5.
+        #
+        # Replayed on the live box (2026-12-10, finished records, each draft row against the
+        # reviewer's final row at the same start): the rule changes the answer on 148 reviewed rows
+        # and the reviewer filed 144 of them 5. Of the 23 that rule 1 answered, the reviewer
+        # re-filed 20 to 5 and kept 3 at 1; the rest had no rule and were left to the model. 60
+        # distinct titles on the box change.
+        #
+        # "PT" also means prothrombin time: "PT/INR", "PT PTT" are lab results the reviewers file
+        # 14, so a title naming INR, PTT, protime or prothrombin is left to the lab rule. And "PT"
+        # must stand with a visit word (note, evaluation, progress, treatment, visit, daily,
+        # initial, discharge, SOAP, plan of care, report): "PT" alone, or "PT referral" from a
+        # doctor, is not claimed - measured with "PT" anywhere, it took lab, paperwork and RFA rows
+        # as well.
+        (_PT_VISIT, "5"),
         (
             r"\bpr-?4\b|permanent and stationary|\bp ?& ?s\b|maximum medical improvement"
             r"|\bmmi\b|doctor'?s first report|\bdfr\b|initial.{0,20}consultation",
@@ -636,6 +677,27 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # follow-up withholding IS this rule minus that one token, by construction. Written out
         # twice, the pair drifted twice - see the note on `_TREATING_VISIT_TOKENS`.
         (rf"{_TREATING_VISIT_TOKENS}|{_FOLLOWUP_TOKEN_SOURCE}", "1"),
+        # A PRIMARY TREATING PHYSICIAN'S REPORT THAT ALSO CARRIES AN RFA, added 2026-12-10. The
+        # senior reviewer, on "Primary Treating Physician's Re-Evaluation Request for
+        # Authorization" filed 10: "This is a PTP Progress Report (Category 1), but it also
+        # includes an RFA, so it gets tricked ... Category 1 should supersede category 10." Such a
+        # title carries no rule-1 token ("progress report", "PR-2"), so the authorization rule
+        # below answered 10. Placed after rule 1 so every title it already claims is untouched, and
+        # above the orders and authorization rules.
+        #
+        # The report is the primary treating physician's (or the PTP's) - required: on the live box
+        # the two titles naming another treating physician that these words would take were RFA
+        # forms the reviewer kept at 10. A report word (re-evaluation, evaluation, report, progress,
+        # follow-up, visit, exam) names the report. An INITIAL report goes to the next rule.
+        #
+        # Replayed on the live box (2026-12-10, finished records, each draft row against the
+        # reviewer's final row at the same start): the rule changes 22 reviewed rows from 10 and
+        # the reviewer filed all 22 as 1.
+        (_PTP_REPORT_WITH_RFA, "1"),
+        # ... and its INITIAL report with an RFA is a comprehensive evaluation (2), as reviewers
+        # file a doctor's first report: the same replay changes 27 reviewed rows from 10, and the
+        # reviewer filed 26 of them 2 and 1 of them 1.
+        (_PTP_INITIAL_WITH_RFA, "2"),
         # ORDERS AND PRESCRIPTIONS -> 100 (General, left out), the senior reviewer
         # 2026-11-05: "Prescriptions and lab orders I think we can leave out since they are
         # usually included in the progress/visit notes." The question named lab AND imaging
@@ -1031,7 +1093,7 @@ _TOKENS_BUT_PROGRESS_REPORT = re.compile(
         + [_FOLLOWUP_TOKEN_SOURCE]
     )
 )
-_PRIMARY_TREATING = re.compile(r"primary treating|\bptp\b")
+_PRIMARY_TREATING = re.compile(_PTP_NAMED_SOURCE)
 
 
 def bare_progress_report(title):
@@ -1072,6 +1134,11 @@ def _rule_one_by_itself(title, text):
 # also carries a rule-1 token already answers 1 (rule 1 sits above the authorization rule) and is
 # not touched; a bare "Request for Authorization" stays 10, which reviewers chose on 288 of 292
 # rows.
+#
+# Since 2026-12-10 the primary treating physician's report with an RFA is answered by its own rules
+# after rule 1 (`_PTP_REPORT_WITH_RFA` -> 1, `_PTP_INITIAL_WITH_RFA` -> 2), on both models, so this
+# deferral is left with what they do not claim: another treating physician's report, and the PTP's
+# own request with no word naming a report.
 _TREATING_PHYSICIAN = re.compile(r"treating physician|\bptp\b|primary treating")
 _AUTHORIZATION_CATEGORY = "10"
 

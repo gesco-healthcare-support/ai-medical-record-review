@@ -24,10 +24,14 @@ the unique constraint makes any page both happen to read harmless (see ``_store`
 
 import hashlib
 import logging
+import os
 import uuid
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from pdf2image.exceptions import PDFPageCountError, PDFSyntaxError
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
@@ -35,6 +39,7 @@ from app.db import get_sessionmaker
 from app.errors import OcrUnavailableError
 from app.models import Document, PageText
 from app.services.ocr import extract_pages_with_report
+from app.services.page_render import drawn_blank_by_poppler_only
 from app.services.pools import drain_pool
 
 logger = logging.getLogger(__name__)
@@ -404,3 +409,95 @@ def get_row_text_with_report(session, document_id: str, pages, pdf_path=None):
             report["blank"].append(page)
         parts.append(text)
     return "".join(parts), report
+
+
+# --- pages stored as read with no text, read again (the CLI's `pages reread-blank`) -------------
+
+
+@dataclass
+class BlankPages:
+    """One record's pages stored as read with no text, and which of them a second renderer draws."""
+
+    document_id: str
+    owner_id: int | None
+    blank: int
+    drawable: list[int] = field(default_factory=list)
+    stored: int = 0
+    # Why the record was passed over: "file missing" or "file unreadable"; None when it was read.
+    skipped: str | None = None
+
+
+def reread_blank_pages(
+    session, document_ids: Sequence[str] = (), apply: bool = False
+) -> list[BlankPages]:
+    """Every record with pages stored as read with no text that Poppler draws pure white but MuPDF
+    draws with ink (`page_render.drawn_blank_by_poppler_only`); with `apply`, those pages read
+    again through `_extract` - which now draws them with MuPDF - and their text stored.
+
+    A stored page that reads blank is never read again (see `populate_document`), so a record read
+    before the redraw existed keeps its blank pages until this runs. Summarize itself re-reads a row
+    whose stored text is blank, so its summaries need no step; the other stages read the store (the
+    duplicate check, the hard-to-read check, categorization on our model).
+
+    Only a page still stored as read with no text is overwritten, and only while the record's file
+    is the one read (`_still_reads`). Records are committed one at a time. Limited to
+    `document_ids` when given. A record whose file is gone or that Poppler cannot open is passed
+    over and says so (`skipped`); a missing Poppler or Tesseract still raises, as everywhere."""
+    query = (
+        select(PageText.document_id, PageText.page)
+        .where(PageText.extract_ok.is_(True), PageText.char_count == 0)
+        .order_by(PageText.document_id, PageText.page)
+    )
+    if document_ids:
+        query = query.where(PageText.document_id.in_(list(document_ids)))
+    pages_of: dict[str, list[int]] = {}
+    for document_id, page in session.execute(query).all():
+        pages_of.setdefault(document_id, []).append(int(page))
+    session.rollback()
+    found = []
+    for document_id, pages in pages_of.items():
+        document = session.get(Document, document_id)
+        if document is None:
+            continue
+        record = BlankPages(document_id, document.user_id, len(pages))
+        path = document.stored_path
+        session.rollback()
+        if not path or not os.path.exists(path):
+            record.skipped = "file missing"
+            found.append(record)
+            continue
+        try:
+            record.drawable = [page for page in pages if drawn_blank_by_poppler_only(path, page)]
+        except (PDFPageCountError, PDFSyntaxError):
+            record.skipped = "file unreadable"
+            found.append(record)
+            continue
+        if record.drawable and apply:
+            record.stored = _store_reread(session, document_id, path, record.drawable)
+        found.append(record)
+    return found
+
+
+def _store_reread(session, document_id: str, path, pages: list[int]) -> int:
+    """Read `pages` again and store each that now has text; how many were stored."""
+    stored = 0
+    for page in pages:
+        text, ok = _extract(path, page)
+        if not (ok and text.strip()):
+            continue
+        if not _still_reads(session, document_id, path):
+            session.rollback()
+            return stored
+        changed = session.execute(
+            update(PageText)
+            .where(
+                PageText.document_id == document_id,
+                PageText.page == page,
+                PageText.extract_ok.is_(True),
+                PageText.char_count == 0,
+            )
+            .values(text=text, char_count=len(text))
+        )
+        session.commit()
+        stored += 1 if isinstance(changed, CursorResult) and changed.rowcount else 0
+    return stored
