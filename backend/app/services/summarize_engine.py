@@ -3614,7 +3614,18 @@ def _format_groups(titles: list[str], categories: list, formats: list) -> list[l
         if str(category) == _THERAPY_CATEGORY and formats[i] and _author_parts(title or "")
     ]
     discipline = {i: _discipline(titles[i]) for i in notes}
-    parent = {i: i for i in notes}
+
+    def linked(i: int, j: int) -> bool:
+        one_discipline = bool(discipline[i]) and discipline[i] == discipline[j]
+        return one_discipline and same_format(formats[i], formats[j])
+
+    return _linked_groups(notes, linked)
+
+
+def _linked_groups(items: list[int], linked) -> list[list[int]]:
+    """``items`` grouped by the pairs ``linked(i, j)`` joins, through any chain of them; two or more
+    to a group, each in the order given."""
+    parent = {i: i for i in items}
 
     def root(i: int) -> int:
         while parent[i] != i:
@@ -3622,13 +3633,12 @@ def _format_groups(titles: list[str], categories: list, formats: list) -> list[l
             i = parent[i]
         return i
 
-    for at, i in enumerate(notes):
-        for j in notes[at + 1 :]:
-            if discipline[i] and discipline[i] == discipline[j]:
-                if same_format(formats[i], formats[j]):
-                    parent[root(i)] = root(j)
+    for at, i in enumerate(items):
+        for j in items[at + 1 :]:
+            if linked(i, j):
+                parent[root(i)] = root(j)
     groups: dict[int, list[int]] = {}
-    for i in notes:
+    for i in items:
         groups.setdefault(root(i), []).append(i)
     return [members for members in groups.values() if len(members) > 1]
 
@@ -3695,13 +3705,16 @@ def _one_facility(titles: list[str], members: list[int], locked: list[bool]) -> 
 
 
 def same_format_titles(
-    titles: list[str], categories: list, formats: list, locked: list[bool] | None = None
+    titles: list[str], categories: list, formats: list | None, locked: list[bool] | None = None
 ) -> list[str]:
     """``titles`` with each group of one-format category 5 notes given one visit-note wording and
     one facility - see the note above. ``formats`` is each title's first page format
-    (`title_formats.page_format`), None where unknown; ``locked`` marks reviewer-edited titles."""
-    locked = locked or [False] * len(titles)
+    (`title_formats.page_format`), None where unknown; no list at all (a caller without the
+    record's page text) changes nothing. ``locked`` marks reviewer-edited titles."""
     out = list(titles)
+    if formats is None:
+        return out
+    locked = locked or [False] * len(titles)
     for members in _format_groups(out, categories, formats):
         _one_wording(out, members, locked, _discipline(out[members[0]]))
         _one_facility(out, members, locked)
@@ -3862,7 +3875,7 @@ def consistent_titles(
                     mine,
                     [categories[i] for i in picked],
                     [lock[i] for i in picked],
-                    [formats[i] for i in picked] if formats is not None else None,
+                    _picked(formats, picked),
                 )
             for i, title in zip(picked, done, strict=True):
                 result[i] = title
@@ -3870,9 +3883,12 @@ def consistent_titles(
     titles = first_name_first_in_record(titles, locked)
     titles = consistent_facilities(consistent_authors(titles, locked), locked)
     titles = consistent_report_types(consistent_systems(titles, locked), categories, locked)
-    if formats is None:
-        return titles
     return same_format_titles(titles, categories, formats, locked)
+
+
+def _picked(values: list | None, picked: list[int]) -> list | None:
+    """``values`` at the indices ``picked``, in that order; None stays None."""
+    return None if values is None else [values[i] for i in picked]
 
 
 # One entry per visit. The reviewers, 2026-08-21: "mostly when one visit produces a work status
