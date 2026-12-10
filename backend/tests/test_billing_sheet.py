@@ -507,7 +507,7 @@ async def test_the_billing_fields_typed_at_upload_are_stored(client):
     document = _document(resp.json()["id"])
     assert document.visit_type == "AME"
     assert document.doctor == DOCTORS[1]
-    assert document.review_source is None
+    assert document.review_source == "in_house"
     assert document.interpreter is True
     assert document.claim_numbers == "ADJ0000001, ADJ0000002"
     assert document.location == "Main office"
@@ -598,16 +598,16 @@ async def test_a_billing_field_the_sheet_cannot_hold_is_refused(client, override
         assert session.scalars(select(Document).where(Document.user_id == user_id)).all() == []
 
 
-async def test_who_reviews_the_records_is_not_asked(client):
-    """DEMONSTRATES: the upload needs no reviewer of the records, and a page left open from before
-    the change that still sends one is not refused for it."""
+async def test_who_reviews_the_records_is_in_house_when_not_said(client):
+    """GUARD: the upload needs no reviewer of the records - not sent, it is in house (2026-12-10,
+    tests/test_outside_vendor.py) - and the billing sheet's own form does not carry it."""
     _, email = _user()
     await _login(client, email)
 
-    resp = await _combine(client, review_source="outside")
+    resp = await _combine(client)
 
     assert resp.status_code == 201, resp.text
-    assert _document(resp.json()["id"]).review_source is None
+    assert _document(resp.json()["id"]).review_source == "in_house"
     got = (await client.get(f"/api/documents/{resp.json()['id']}/billing")).json()
     assert "review_source" not in got
 

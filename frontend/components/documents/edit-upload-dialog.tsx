@@ -64,6 +64,8 @@ function recordForm(upload: UploadEdit): RecordForm {
     firstName: upload.first_name,
     dateReceived: upload.date_received,
     recordsFrom: upload.records_from,
+    // A server from before the choice sends none: in house, as every record was then.
+    reviewSource: upload.review_source ?? "in_house",
     billing: {
       visit_type: upload.visit_type,
       appointment_date: upload.appointment_date,
@@ -137,7 +139,7 @@ function EditUploadForm({
   }
 
   async function submit() {
-    const { lastName, firstName, dateReceived, recordsFrom, billing } = form.value;
+    const { lastName, firstName, dateReceived, recordsFrom, reviewSource, billing } = form.value;
     try {
       const saved = await save.mutateAsync({
         id: documentId,
@@ -148,6 +150,7 @@ function EditUploadForm({
           dateReceived,
           // Save is enabled only when `ready`, so a party has been chosen.
           recordsFrom: recordsFrom as RecordsFrom,
+          reviewSource,
           billing,
           files: editedFiles(items),
           filesVersion: upload.files_version,

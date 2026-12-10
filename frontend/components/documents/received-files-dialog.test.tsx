@@ -335,6 +335,7 @@ describe("ReceivedFilesDialog sending", () => {
       patientId: "801234",
       dateReceived: "2026-11-03",
       recordsFrom: "applicant",
+      reviewSource: "in_house",
       billing: {
         visit_type: "QME",
         appointment_date: "2026-12-01",
@@ -385,6 +386,40 @@ describe("ReceivedFilesDialog sending", () => {
     );
   });
 
+  it("keeps a record for an outside vendor in the uploader's own records", async () => {
+    // The office's ask, 2026-12-10: some records are put together only to send them out; nobody in
+    // house reviews them, so they must not reach the team queue.
+    const user = userEvent.setup();
+    combine.mutateAsync.mockResolvedValue({
+      id: "d1",
+      page_count: 1,
+      patient_records: 0,
+      in_team_queue: false,
+      outside_vendor: true,
+    });
+    render(<ReceivedFilesDialog open onOpenChange={vi.fn()} />);
+    addFiles([pdf("records.pdf")]);
+    await allRead(1);
+    await fillPatient(user);
+    expect(screen.getByLabelText("Reviewed by")).toHaveValue("in_house");
+    expect(screen.queryByText(/does not go to the team queue/)).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText("Reviewed by"), "outside_vendor");
+
+    expect(
+      screen.getByText("Stays in your records. It does not go to the team queue."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+    await waitFor(() =>
+      expect(combine.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ reviewSource: "outside_vendor" }),
+      ),
+    );
+    expect(vi.mocked(toast).success).toHaveBeenCalledWith(
+      "Record uploaded, 1 page, in your records for the outside vendor.",
+    );
+  });
+
   it("reads the patient ID from the files' names when they agree", async () => {
     const user = userEvent.setup();
     combine.mutateAsync.mockResolvedValue({ id: "d1", page_count: 2, patient_records: 0 });
@@ -427,8 +462,8 @@ describe("ReceivedFilesDialog sending", () => {
     expect(send()).toBeDisabled();
     set("Appointment date", "2026-12-01");
     expect(send()).toBeDisabled();
-    // Who reviews the records is not asked (2026-11-20): the sheet always says IN-HOUSE.
-    expect(screen.queryByLabelText("Reviewed by")).toBeNull();
+    // Who reviews the records starts as in house (2026-12-10), so it never holds the upload back.
+    expect(screen.getByLabelText("Reviewed by")).toHaveValue("in_house");
     await user.selectOptions(screen.getByLabelText("Interpreter"), "yes");
     // Still reading the file.
     expect(send()).toBeDisabled();

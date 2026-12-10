@@ -63,6 +63,22 @@ def never_started(session: Session, owners: Collection[int] = ()) -> list[Docume
     return list(session.scalars(query.order_by(Document.created_at)).all())
 
 
+def join_queue(session: Session, document: Document) -> bool:
+    """Put one record into the team queue, at its upload time, if nobody has started it and nobody
+    chose its account for it (`_never_started`) - the record an uploader marked for an outside
+    vendor and then marked in house again. Nothing is committed here. Returns whether it went."""
+    changed = session.execute(
+        update(Document)
+        .where(Document.id == document.id, _never_started())
+        .values(team_queue_since=Document.created_at)
+        .execution_options(synchronize_session=False)
+    )
+    went = isinstance(changed, CursorResult) and changed.rowcount == 1
+    if went:
+        session.refresh(document, ["team_queue_since"])
+    return went
+
+
 def put_in_queue(session: Session, documents: Iterable[Document], by: User) -> int:
     """Put each record into the team queue, at its upload time; return how many went.
 

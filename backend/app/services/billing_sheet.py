@@ -52,7 +52,7 @@ import pymupdf
 from redis.exceptions import RedisError
 from sqlalchemy import select
 
-from app.models import VISITS_WITHOUT_APPOINTMENT, Document, PageText
+from app.models import OUTSIDE_VENDOR, VISITS_WITHOUT_APPOINTMENT, Document, PageText
 from app.services.ocr import has_condensed_sheets
 from app.services.reporting import DOCTOR_NAMES
 from app.worker.queues import get_redis
@@ -72,11 +72,22 @@ VISIT_LABELS: dict[str, str] = {LATE_MEDS: "LATE MEDS"}
 # received (models.Document.due_on).
 NO_APPOINTMENT: tuple[str, ...] = VISITS_WITHOUT_APPOINTMENT
 
-# Who reviews the records - the title line of the sheet. The office's form offers E-DATA,
-# IN-HOUSE and LEONARDO, but the office reviews every record in house, so the sheet always says
-# IN-HOUSE and the uploader is not asked (2026-11-20). `documents.review_source`, asked before
-# that, is no longer read.
-REVIEWED_BY = "IN-HOUSE"
+# Who reviews the records - the title line of the sheet (`documents.review_source`). The office's
+# form offers E-DATA, IN-HOUSE and LEONARDO; the office reviews its records in house, and since
+# 2026-12-10 the uploader may say a record goes to an OUTSIDE VENDOR instead: it is put together
+# and its billing sheet made here, but nobody in house reviews it, so it stays with the uploader
+# and never enters the team queue. Any other value stored (E-DATA and LEONARDO were asked until
+# 2026-11-20) prints IN-HOUSE, as it has since then.
+IN_HOUSE = "in_house"
+REVIEW_SOURCES: tuple[str, ...] = (IN_HOUSE, OUTSIDE_VENDOR)
+REVIEWED_BY: dict[str, str] = {IN_HOUSE: "IN-HOUSE", OUTSIDE_VENDOR: "OUTSIDE VENDOR"}
+
+
+def review_source(stored: str | None) -> str:
+    """Who reviews a record, as one of ``REVIEW_SOURCES``: an outside vendor only when stored as
+    one; anything else, unset included, is in house."""
+    return OUTSIDE_VENDOR if stored == OUTSIDE_VENDOR else IN_HOUSE
+
 
 # The rows of the party table, in the sheet's order (received_files.PARTIES).
 _PARTY_ROWS: tuple[tuple[str, str], ...] = (
@@ -292,6 +303,7 @@ class Sheet:
     office_count: int | None = None
     discrepancy_reason: str = ""
     date_received: str = ""
+    reviewed_by: str = REVIEWED_BY[IN_HOUSE]
 
 
 def us_date(value: date | None) -> str:
@@ -353,6 +365,7 @@ def sheet_for(document: Document, counts: Counts | None) -> Sheet:
         office_count=office,
         discrepancy_reason=document.discrepancy_reason or "",
         date_received=us_date(document.received_on),
+        reviewed_by=REVIEWED_BY[review_source(document.review_source)],
     )
 
 
@@ -480,7 +493,8 @@ def _radio(page, x: float, y: float, filled: bool) -> None:
 
 
 def _draw_top(page, sheet: Sheet) -> None:
-    _text(page, (_PAGE_W - _width(REVIEWED_BY, _BOLD, 16)) / 2, 26, REVIEWED_BY, _BOLD, 16)
+    title = sheet.reviewed_by
+    _text(page, (_PAGE_W - _width(title, _BOLD, 16)) / 2, 26, title, _BOLD, 16)
 
     doctor, size = _fitted(doctor_name(sheet.doctor), _BOLD, 22, _DOCTOR_ROOM)
     _text(page, 20.8, 58, doctor, _BOLD, size)

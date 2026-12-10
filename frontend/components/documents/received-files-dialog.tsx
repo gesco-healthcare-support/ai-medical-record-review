@@ -38,8 +38,11 @@ import {
   RECEIVED_KINDS,
   RECORDS_FROM,
   RECORDS_FROM_LABELS,
+  REVIEW_SOURCE_LABELS,
+  REVIEW_SOURCES,
   type ReceivedKind,
   type RecordsFrom,
+  type ReviewSource,
   shownKind,
   type UploadedBefore,
   uploadedBeforeLine,
@@ -614,7 +617,12 @@ function sendLabel(count: number, owner: Owner | null, pending: boolean, asking:
  *  where it went, and the patient's other records. */
 function madeMessage(
   count: number,
-  created: { page_count: number; in_team_queue?: boolean; patient_records: number },
+  created: {
+    page_count: number;
+    in_team_queue?: boolean;
+    outside_vendor?: boolean;
+    patient_records: number;
+  },
   owner: Owner | null,
 ): string {
   const pages = created.page_count === 1 ? "1 page" : `${created.page_count} pages`;
@@ -623,6 +631,7 @@ function madeMessage(
   let where = `${made}.`;
   if (owner) where = `${made}, in ${owner.name}'s records.`;
   else if (created.in_team_queue) where = `${made}, in the team queue.`;
+  else if (created.outside_vendor) where = `${made}, in your records for the outside vendor.`;
   const others = otherRecordsLine(created.patient_records);
   return others ? `${where} ${others}` : where;
 }
@@ -758,6 +767,8 @@ export type RecordForm = {
   firstName: string;
   dateReceived: string;
   recordsFrom: RecordsFrom | "";
+  /** In house unless the uploader says an outside vendor reviews the records. */
+  reviewSource: ReviewSource;
   billing: BillingDraft;
 };
 
@@ -766,6 +777,7 @@ export const EMPTY_RECORD_FORM: RecordForm = {
   firstName: "",
   dateReceived: "",
   recordsFrom: "",
+  reviewSource: "in_house",
   billing: EMPTY_BILLING,
 };
 
@@ -896,6 +908,28 @@ export function RecordFields({
               </option>
             ))}
           </select>
+        </div>
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={`${idPrefix}ReviewedBy`}>
+            Reviewed by
+          </label>
+          <select
+            id={`${idPrefix}ReviewedBy`}
+            className="ev-inp"
+            value={value.reviewSource}
+            onChange={(e) => form.set({ reviewSource: e.target.value as ReviewSource })}
+          >
+            {REVIEW_SOURCES.map((source) => (
+              <option key={source} value={source}>
+                {REVIEW_SOURCE_LABELS[source]}
+              </option>
+            ))}
+          </select>
+          {value.reviewSource === "outside_vendor" ? (
+            <output className="hd-muted text-xs">
+              Stays in your records. It does not go to the team queue.
+            </output>
+          ) : null}
         </div>
       </div>
 
@@ -1045,7 +1079,7 @@ export function ReceivedFilesDialog({
   async function submit() {
     const single = items.length === 1;
     try {
-      const { lastName, firstName, dateReceived, recordsFrom, billing } = form.value;
+      const { lastName, firstName, dateReceived, recordsFrom, reviewSource, billing } = form.value;
       const created = await combine.mutateAsync({
         lastName,
         firstName,
@@ -1054,6 +1088,7 @@ export function ReceivedFilesDialog({
         // Send is enabled only when `ready`, so a party has been chosen and the billing sheet's
         // required fields are filled.
         recordsFrom: recordsFrom as RecordsFrom,
+        reviewSource,
         billing,
         // ...and every file has been read, so every file has its token. A file alone is the
         // record as it came: its pages are the medical records, whatever its first page reads as.

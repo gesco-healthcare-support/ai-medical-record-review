@@ -185,7 +185,9 @@ class UploadEditPayload(BaseModel):
     it (GET .../upload's `files_version`): a change to the files is refused when the record's file
     has changed since. `office_count`, `depo_pages` and `discrepancy_reason` - the billing sheet's
     counts and reason, asked at upload too - stay as they are when NOT SENT (null); an empty
-    string clears them, a count going back to the one worked out from the record."""
+    string clears them, a count going back to the one worked out from the record. So does
+    `review_source` (who reviews the records, `in_house` or `outside_vendor`): not sent, it stays
+    as it is; an empty string is in house."""
 
     last_name: str = ""
     first_name: str = ""
@@ -203,6 +205,7 @@ class UploadEditPayload(BaseModel):
     office_count: str | None = None
     depo_pages: str | None = None
     discrepancy_reason: str | None = None
+    review_source: str | None = None
     files: list[UploadEditFile] | None = None
     files_version: str = ""
 

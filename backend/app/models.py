@@ -47,6 +47,8 @@ _CASCADE_DELETE_ORPHAN = "all, delete-orphan"
 # received; any other visit's is due on its appointment date (the office's answer, 2026-11-25).
 VISITS_WITHOUT_APPOINTMENT: tuple[str, ...] = ("SUPP", "LATE")
 REPORT_DAYS_AFTER_RECEIVED = 40
+# `documents.review_source` for a record an outside vendor reviews (services/billing_sheet.py).
+OUTSIDE_VENDOR = "outside_vendor"
 
 
 def _iso_day(value: date | None) -> str:
@@ -399,6 +401,8 @@ class Document(Base):
             "visit_type": self.visit_type or "",
             "due_on": _iso_day(self.due_on()),
             "in_team_queue": self.team_queue_since is not None,
+            # An outside vendor reviews it: it stays with its uploader (2026-12-10).
+            "outside_vendor": self.review_source == OUTSIDE_VENDOR,
         }
 
 

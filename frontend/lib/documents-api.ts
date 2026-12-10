@@ -5,7 +5,12 @@ import {
   type BillingSheetEdit,
   takesAppointment,
 } from "@/lib/billing-sheet";
-import type { ReceivedKind, RecordsFrom, UploadedBefore } from "@/lib/received-files";
+import type {
+  ReceivedKind,
+  RecordsFrom,
+  ReviewSource,
+  UploadedBefore,
+} from "@/lib/received-files";
 import type { DocumentListItem } from "@/lib/types";
 
 /** GET /api/documents - the landing list (owner-scoped, newest first, with active_job + rows_count).
@@ -77,6 +82,9 @@ export type ReceivedFilesUpload = {
   /** `YYYY-MM-DD`, as the browser's date box gives it. */
   dateReceived: string;
   recordsFrom: RecordsFrom;
+  /** In house (the team queue), or an outside vendor (stays with the uploader). Not sent, the
+   *  server reads in house on an upload and leaves the record's own on an edit. */
+  reviewSource?: ReviewSource;
   billing: BillingDraft;
   files: { token: string; kind: ReceivedKind }[];
   owner?: number | null;
@@ -115,6 +123,7 @@ export function combineReceivedFiles(upload: ReceivedFilesUpload) {
   form.append("patient_id", upload.patientId);
   form.append("date_received", upload.dateReceived);
   form.append("records_from", upload.recordsFrom);
+  if (upload.reviewSource) form.append("review_source", upload.reviewSource);
   appendBilling(form, upload.billing);
   if (upload.owner != null) form.append("owner", String(upload.owner));
   for (const { token, kind } of upload.files) {
@@ -128,6 +137,8 @@ export function combineReceivedFiles(upload: ReceivedFilesUpload) {
       parts: { kind: ReceivedKind; start: number; end: number }[];
       /** Put in the team queue (anyone may take it), rather than in a named reviewer's account. */
       in_team_queue?: boolean;
+      /** An outside vendor reviews it: kept in the uploader's own records. */
+      outside_vendor?: boolean;
     } & PatientFields
   >("/documents/combine", { method: "POST", body: form });
 }
@@ -154,6 +165,7 @@ export type UploadEdit = BillingDraft & {
   patient_id: string;
   date_received: string;
   records_from: RecordsFrom | "";
+  review_source: ReviewSource;
   files: UploadedFile[];
   files_version: string;
   files_locked: boolean;
@@ -197,6 +209,7 @@ export function saveUploadEdit(id: string, edit: UploadEditSave) {
       patient_id: edit.patientId,
       date_received: edit.dateReceived,
       records_from: edit.recordsFrom,
+      review_source: edit.reviewSource,
       ...edit.billing,
       // A visit with no appointment (a supplemental report, late meds) has no date.
       appointment_date: takesAppointment(visit) ? edit.billing.appointment_date : "",
