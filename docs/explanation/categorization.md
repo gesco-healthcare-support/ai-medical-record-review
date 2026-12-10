@@ -71,7 +71,7 @@ title plus the text. Rules always look at the title.
 `match_rules(title)` lowercases the title and tests two separate lists of regular expressions.
 Both are code in `classification.py`; nothing in the admin console can change them.
 
-**Document-type rules (`_RULES`).** 24 ordered patterns, each mapping to a category. Order is
+**Document-type rules (`_RULES`).** 25 ordered patterns, each mapping to a category. Order is
 precedence: specific categories sit above the categories they are confused with, and each rule's
 comment in the code records why it sits where it does. In order:
 
@@ -84,25 +84,26 @@ comment in the code records why it sits where it does. In order:
 | 5 | Utilization review, independent medical review, IMR | 15 |
 | 6 | Return-to-work and voucher, both present | 1 |
 | 7 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
-| 8 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
-| 9 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
-| 10 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
-| 11 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
-| 12 | Operative report, pathology, operation performed | 8 |
-| 13 | Deposition | 9 |
-| 14 | RFA, request for authorization | 10 |
-| 15 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
-| 16 | Comprehensive interval history, medical decision making | 11 |
-| 17 | GI outpatient, outpatient procedure H&P | 4 |
-| 18 | Lab or test results, lab discharge summary | 14 |
-| 19 | Emergency department record, report or visit; emergency patient record | 1 |
-| 20 | Emergency nursing assessment form | 100 |
-| 21 | History and physical, H&P | 1 |
-| 22 | A title that starts with referral (optionally "patient" or "medical") | 100 |
-| 23 | Discharge summary | 16 |
-| 24 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
+| 8 | PT or P.T. together with a visit word (note, evaluation, progress, treatment, visit, daily, initial, discharge, SOAP, plan of care, report), and no prothrombin-time lab word (INR, PTT, protime, prothrombin) | 5 |
+| 9 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
+| 10 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
+| 11 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
+| 12 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
+| 13 | Operative report, pathology, operation performed | 8 |
+| 14 | Deposition | 9 |
+| 15 | RFA, request for authorization | 10 |
+| 16 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
+| 17 | Comprehensive interval history, medical decision making | 11 |
+| 18 | GI outpatient, outpatient procedure H&P | 4 |
+| 19 | Lab or test results, lab discharge summary | 14 |
+| 20 | Emergency department record, report or visit; emergency patient record | 1 |
+| 21 | Emergency nursing assessment form | 100 |
+| 22 | History and physical, H&P | 1 |
+| 23 | A title that starts with referral (optionally "patient" or "medical") | 100 |
+| 24 | Discharge summary | 16 |
+| 25 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
 
-Four placements show the pattern:
+Five placements show the pattern:
 
 - The preliminary-form rule sits above both evaluator rules, which would answer its QME/AME
   token first. Before it, "Preliminary Report AME/QME" answered 13 and was ticked for summary,
@@ -110,10 +111,14 @@ Four placements show the pattern:
   filed it 13 too. Reviewers had unticked 28 of the 29 reviewed rows with such a title. A title
   that says more than the heading is not claimed: the few such rows reviewers ticked were a
   previous evaluator's filled-in form.
+- The PT rule (8) sits above the treating-visit rule (10), so "Transcription - PT Re-Eval Progress
+  Note" is a therapy note (5) rather than a progress note (1). Before it, rule 7 knew "PT" only as
+  "PT initial" and "PT progress", and reviewers re-filed such titles 5 by hand. It needs a visit
+  word and leaves a prothrombin-time lab ("PT/INR") to the lab rule (19).
 - The supplemental-request rule sits above the supplemental-report rule, and is directional (the
   request words must come before "supplement"), because "Supplemental Report in Response to Your
   Request" is the real report and must not be sent to General.
-- Orders (rule 10) sit above imaging (rule 11), so "Radiology Order" is an order, not a study.
+- Orders (rule 11) sit above imaging (rule 12), so "Radiology Order" is an order, not a study.
 - Emergency department, discharge summary and job description sit last, so a title that also
   names a more specific document ("Discharge Summary - Operative Report") keeps that document's
   answer.
