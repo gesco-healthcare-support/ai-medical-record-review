@@ -352,7 +352,7 @@ def test_wrapper_paperwork_still_yields_to_the_document_it_carries(title, expect
     assert classification.match_rules(title) == expected
 
 
-# A named document type outranks a bare evaluator mention. Rule 13 is second in _RULES and
+# A named document type outranks a bare evaluator mention. Rule 13 is near the top of _RULES and
 # first-match-wins, so "AME Deposition Transcript" answered 13 - the AME being QUESTIONED, filed as
 # the AME's own report and summarized with the evaluation prompt, which asks for diagnoses,
 # causation and apportionment a transcript does not carry.
@@ -2956,5 +2956,49 @@ def test_a_letter_or_notice_about_a_qme_or_ame_is_general(title):
     ],
 )
 def test_the_evaluator_letter_rule_leaves_the_evaluators_reports_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected
+
+
+# AN EVALUATOR'S PRELIMINARY REPORT FORM, 2026-12-09: the blank status sheet a records request
+# asks the examining doctor to fill in after the exam, filed with the letter. Reviewers unticked 28
+# of the 29 reviewed rows whose title is that heading. The physician name below is invented.
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Preliminary Report IME", None),
+        ("Preliminary Report AME/QME", "13"),
+        ("Preliminary Report QME", "13"),
+        ("Preliminary Report - PQME", "13"),
+        ("Preliminary Report (IME)", None),
+        ("QME Preliminary Report", "13"),
+        ("AME Preliminary Status Sheet", "13"),
+        ("PRELIMINARY REPORT IME", None),
+    ],
+)
+def test_an_evaluators_preliminary_report_form_is_general(title, before):
+    """DEMONSTRATES: the form's own heading answers 100; it answered 13 (or nothing) before."""
+    assert before != "100"
+    assert classification.match_rules(title) == "100"
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # No evaluator named: a radiologist's preliminary read, a treating doctor's form, a study.
+        ("Preliminary Report", None),
+        ("Preliminary Treatment and Disability Information", None),
+        ("US Preliminary Report", None),
+        # More than the heading: left to the rules and the model as before (reviewers ticked the
+        # longer titles - a previous evaluator's filled-in form).
+        ("Preliminary Report IME - Dr Sample Comprehensive", None),
+        ("QME Preliminary Report and Comprehensive Evaluation", "13"),
+        # The evaluator's own reports are untouched.
+        ("QME Report", "13"),
+        ("Preliminary QME Supplemental Report", "12"),
+        ("IME Report", None),
+    ],
+)
+def test_the_preliminary_form_rule_leaves_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rule existed."""
     assert classification.match_rules(title) == expected
