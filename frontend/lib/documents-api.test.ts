@@ -183,6 +183,29 @@ describe("uploading", () => {
     expect(body.get("discrepancy_reason")).toBe("One page short");
   });
 
+  it("says who reviews the records when the uploader chose", async () => {
+    await combineReceivedFiles({
+      lastName: "Synthetic",
+      firstName: "Patient",
+      patientId: "801234",
+      dateReceived: "2026-11-03",
+      recordsFrom: "insurance",
+      reviewSource: "outside_vendor",
+      billing: BILLING,
+      files: [{ token: "t1", kind: "records" }],
+    });
+    expect((lastCall().init.body as FormData).get("review_source")).toBe("outside_vendor");
+
+    await saveUploadEdit("d1", {
+      ...UPLOAD,
+      reviewSource: "in_house",
+      billing: BILLING,
+      files: [{ part: 0, kind: "records" }],
+      filesVersion: "v1",
+    });
+    expect(JSON.parse(lastCall().init.body as string).review_source).toBe("in_house");
+  });
+
   it("saves an edited upload with its counts and reason trimmed", async () => {
     await saveUploadEdit("d 1", {
       ...UPLOAD,
