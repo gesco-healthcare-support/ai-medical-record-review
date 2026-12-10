@@ -3002,3 +3002,59 @@ def test_an_evaluators_preliminary_report_form_is_general(title, before):
 def test_the_preliminary_form_rule_leaves_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rule existed."""
     assert classification.match_rules(title) == expected
+
+
+# A PHYSICAL THERAPIST'S VISIT NAMED "PT", 2026-12-10: "Transcription - PT Re-Eval Progress Note"
+# was answered 1 on its "progress note"; the reviewers file such notes 5 (replayed on the live box:
+# 144 of the 148 reviewed rows the rule changes).
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Transcription - PT Re-Eval Progress Note", "1"),
+        ("Progress Notes - PT Visit", "1"),
+        ("PT Follow-Up Note", "1"),
+        ("Transcription - Progress Report PT", "1"),
+        ("PT Daily Note", None),
+        ("PT Evaluation", None),
+        ("P.T. Initial Evaluation", None),
+        ("Daily Treatment Note - PT", None),
+        ("PT/OT Report", None),
+        ("PT Discharge Summary", "16"),
+    ],
+)
+def test_a_pt_visit_is_a_therapy_note(title, before):
+    """DEMONSTRATES: "PT" with a visit word answers 5; it answered 1, 16 or nothing before."""
+    assert before != "5"
+    assert classification.match_rules(title) == "5"
+
+
+def test_a_pt_progress_note_is_no_longer_left_to_the_pages_on_our_model():
+    """DEMONSTRATES: the rule now decides, so the bare-progress-note deferral (our model reads the
+    pages when "progress note" is a title's only category-1 reason) no longer applies to it."""
+    assert not classification.bare_progress_note("Transcription - PT Re-Eval Progress Note")
+    assert not classification.bare_progress_note("Progress Notes - PT Visit")
+    assert classification.bare_progress_note("Progress Note")
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # "PT" is also prothrombin time: lab results stay with the lab rule, or with nothing.
+        ("PT/INR Test Results", "14"),
+        ("PT INR Lab Results", "14"),
+        ("PT PTT Results", None),
+        ("Prothrombin Time (PT) Result", None),
+        # "PT" with no visit word: a doctor's referral, an authorization.
+        ("PT Referral", None),
+        ("PT Authorization", "100"),
+        # "PTP" is the primary treating physician, not "PT".
+        ("PTP Progress Report", "1"),
+        ("Progress Note", "1"),
+        # Already therapy before this rule.
+        ("Physical Therapy Progress Note", "5"),
+        ("PT Progress Note", "5"),
+    ],
+)
+def test_the_pt_rule_leaves_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected

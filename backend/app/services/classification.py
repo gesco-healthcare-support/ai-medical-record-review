@@ -405,6 +405,15 @@ _ORDERS_SOURCE = (
     + r"|\borders?\s+for\s+(?:an?\s+)?(?:lab|laboratory|imaging|radiolog\w*|x-? ?ray|mri|ct)\b"
 )
 
+# A physical therapist's visit named "PT" or "P.T." with a visit word, and no prothrombin-time lab
+# word (the "PT" rule below rule 5). Lowercase, like every rule: `match_rules` lowercases the title.
+_PT_LAB = r"\binr\b|\bptt\b|protime|prothrombin"
+_PT_VISIT = (
+    rf"^(?!.*(?:{_PT_LAB}))(?=.*(?:\bpt\b|\bp\.t\.))"
+    + r"(?=.*(?:note|eval|progress|treatment|visit|daily|initial|discharge|soap"
+    + r"|plan of care|report))"
+)
+
 # A title that is ONLY the position-in-care token. A category-1 rule that does not match this
 # answers 1 for some other reason, which is what `_answered_for_another_reason` asks.
 _FOLLOWUP_ONLY = "follow-up"
@@ -590,6 +599,24 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
             + r"|shock[- ]?wave (therapy|treatment)|functional improvement",
             "5",
         ),
+        # A physical therapist's visit named "PT" (or "P.T."), added 2026-12-10. The rule above
+        # knew "PT" only as "PT initial" and "PT progress", so "Transcription - PT Re-Eval Progress
+        # Note", "Progress Notes - PT Visit" and "PT Follow-Up Note" fell to rule 1 on their
+        # "progress note" or follow-up token, and reviewers re-filed them 5.
+        #
+        # Replayed on the live box (2026-12-10, finished records, each draft row against the
+        # reviewer's final row at the same start): the rule changes the answer on 148 reviewed rows
+        # and the reviewer filed 144 of them 5. Of the 23 that rule 1 answered, the reviewer
+        # re-filed 20 to 5 and kept 3 at 1; the rest had no rule and were left to the model. 60
+        # distinct titles on the box change.
+        #
+        # "PT" also means prothrombin time: "PT/INR", "PT PTT" are lab results the reviewers file
+        # 14, so a title naming INR, PTT, protime or prothrombin is left to the lab rule. And "PT"
+        # must stand with a visit word (note, evaluation, progress, treatment, visit, daily,
+        # initial, discharge, SOAP, plan of care, report): "PT" alone, or "PT referral" from a
+        # doctor, is not claimed - measured with "PT" anywhere, it took lab, paperwork and RFA rows
+        # as well.
+        (_PT_VISIT, "5"),
         (
             r"\bpr-?4\b|permanent and stationary|\bp ?& ?s\b|maximum medical improvement"
             r"|\bmmi\b|doctor'?s first report|\bdfr\b|initial.{0,20}consultation",
