@@ -3084,6 +3084,10 @@ def test_the_pt_rule_leaves_other_titles_alone(title, expected):
         ("Primary Treating Physician's Report & RFA", "10"),
         # A study named as the service requested: the report, not the study.
         ("PTP Re-Evaluation Report with Request for Authorization for MRI", "3"),
+        # Each word that names the report.
+        ("Primary Treating Physician's Orthopedic Examination and Request for Authorization", "10"),
+        ("Primary Treating Physician's Visit - Request for Authorization", "10"),
+        ("PTP Re-Eval and RFA", "10"),
     ],
 )
 def test_a_primary_treating_physicians_report_with_an_rfa_is_the_report(title, before):
@@ -3132,6 +3136,7 @@ def test_the_ptp_report_with_an_rfa_is_no_longer_left_to_the_pages_on_our_model(
         ("Primary Treating Physician's Progress Report and Request for Authorization", "1"),
         ("PR-2 and RFA", "1"),
         ("Primary Treating Physician's Initial Orthopedic Consultation and RFA", "2"),
+        ("Primary Treating Physician's Initial Progress Report and Request for Authorization", "1"),
         # No RFA: not these rules.
         ("Primary Treating Physician's Report", None),
     ],
