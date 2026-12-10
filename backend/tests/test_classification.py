@@ -3044,6 +3044,12 @@ def test_a_pt_progress_note_is_no_longer_left_to_the_pages_on_our_model():
         ("PT INR Lab Results", "14"),
         ("PT PTT Results", None),
         ("Prothrombin Time (PT) Result", None),
+        # ... even with a visit word beside it: each lab word on its own keeps the rule away.
+        ("PT/INR Report", None),
+        ("PT PTT Lab Report", None),
+        ("Protime PT Report", None),
+        ("Prothrombin Time (PT) Report", None),
+        ("PT INR Monitoring Visit", None),
         # "PT" with no visit word: a doctor's referral, an authorization.
         ("PT Referral", None),
         ("PT Authorization", "100"),
