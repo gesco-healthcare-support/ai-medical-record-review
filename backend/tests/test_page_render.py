@@ -93,10 +93,6 @@ def _inked(mode: str = "RGB") -> Image.Image:
     return image
 
 
-def _never_open(*_a, **_k):
-    raise AssertionError("MuPDF must not be asked to draw this page")
-
-
 # --- telling a blank drawing -------------------------------------------------------------------
 
 
@@ -106,8 +102,8 @@ def test_a_pure_white_image_is_blank_and_one_dark_pixel_is_not():
     assert is_blank(_white("L"))
     assert not is_blank(_inked("RGB"))
     assert not is_blank(_inked("L"))
-    off_white = Image.new("RGB", (40, 40), (254, 255, 255))
-    assert not is_blank(off_white)
+    for almost in ((254, 255, 255), (255, 254, 255), (255, 255, 200)):
+        assert not is_blank(Image.new("RGB", (40, 40), almost)), almost
 
 
 def test_something_that_is_not_an_image_is_never_blank():
@@ -143,10 +139,12 @@ def test_a_page_poppler_drew_with_ink_is_never_drawn_again(tmp_path, monkeypatch
     """GUARD: every page Poppler draws with any ink - every page read today - is returned as it is,
     the very same image, and MuPDF is never opened."""
     path = _pdf(tmp_path, "text", "text")
-    monkeypatch.setattr(page_render.pymupdf, "open", _never_open)
+    opened = []
+    monkeypatch.setattr(page_render.pymupdf, "open", lambda *a, **k: opened.append(a))
     drawn = [_inked(), _inked("L")]
     out = redraw_blank_pages(path, drawn, 1, 100)
     assert out[0] is drawn[0] and out[1] is drawn[1]
+    assert opened == []
 
 
 def test_a_page_blank_in_both_keeps_poppler_s_drawing(tmp_path):
@@ -307,6 +305,29 @@ def test_nothing_is_stored_once_the_record_holds_another_file(
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id], apply=True)
     assert found.stored == 0 and _texts(document_id) == {1: ""}
+
+
+def test_a_page_another_reader_filled_meanwhile_is_left_as_it_is(
+    tmp_path, poppler_draws_white, monkeypatch
+):
+    """GUARD: only a page STILL stored as read with no text is overwritten, and only such a write
+    is counted."""
+    document_id = _record(_pdf(tmp_path, "broken"), {1: ""})
+
+    def read_while_another_reader_stores(_path, page):
+        with get_sessionmaker()() as other:
+            row = other.scalar(
+                select(PageText).where(PageText.document_id == document_id, PageText.page == page)
+            )
+            assert row is not None
+            row.text, row.char_count = "read meanwhile", len("read meanwhile")
+            other.commit()
+        return f"text of page {page}", True
+
+    monkeypatch.setattr(pt, "_extract", read_while_another_reader_stores)
+    with get_sessionmaker()() as session:
+        [found] = pt.reread_blank_pages(session, [document_id], apply=True)
+    assert found.stored == 0 and _texts(document_id) == {1: "read meanwhile"}
 
 
 def test_a_missing_file_is_passed_over_and_said(tmp_path, poppler_draws_white):
