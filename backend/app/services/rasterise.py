@@ -27,6 +27,7 @@ from pypdf import PdfReader
 
 from app.config import get_settings
 from app.services.llm import DocumentPart, ImagePart, Part, TextPart
+from app.services.page_render import redraw_blank_pages
 from app.services.pdf import slice_pdf
 
 logger = logging.getLogger(__name__)
@@ -217,12 +218,10 @@ def page_image_parts(
             # preceded it. `_to_messages` puts every part in ONE user message and preserves
             # caller order, so the pairing survives the transport.
             parts.append(TextPart(f"Page {offset}"))
-        for image in convert_from_path(
-            pdf_path,
-            first_page=page,
-            last_page=page,
-            dpi=_dpi_for_long_edge(edges[page - 1], settings, long_edge_px, max_dpi),
-        ):
+        dpi = _dpi_for_long_edge(edges[page - 1], settings, long_edge_px, max_dpi)
+        drawn = convert_from_path(pdf_path, first_page=page, last_page=page, dpi=dpi)
+        # A page Poppler drew pure white is drawn again with MuPDF (see `page_render`).
+        for image in redraw_blank_pages(pdf_path, drawn, page, dpi):
             buffer = io.BytesIO()
             image.convert("RGB").save(buffer, format="JPEG", quality=_JPEG_QUALITY)
             parts.append(ImagePart(data=buffer.getvalue(), mime_type="image/jpeg"))

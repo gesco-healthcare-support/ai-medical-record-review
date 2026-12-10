@@ -58,6 +58,7 @@ from pypdf import PdfReader
 
 from app.config import get_settings
 from app.errors import OcrUnavailableError, PdfUnreadableError
+from app.services.page_render import redraw_blank_pages
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +318,9 @@ def _rasterize(pdf_path, **kwargs):
         # deleted path, an unmounted volume - all of which happen on a perfectly healthy install.
         # Labelling it "Poppler unavailable" sends the operator to check a binary that is fine.
         raise PdfUnreadableError(f"cannot read the PDF ({pdf_path}): {exc}") from exc
+    # A page Poppler drew pure white is drawn again with MuPDF (`page_render`): Poppler gives up on
+    # some malformed pages without raising, and the OCR then stored them as read with no text.
+    images = redraw_blank_pages(pdf_path, images, first or 1, dpi)
     for image in images:
         image.info["dpi"] = (dpi, dpi)
     return images

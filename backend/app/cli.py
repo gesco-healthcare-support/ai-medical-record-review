@@ -1,5 +1,5 @@
 """Admin CLI: grant, revoke, and list admin accounts by email; put records nobody started into the
-team queue.
+team queue; read again the pages stored as read with no text that a second renderer reads.
 
 Mirrors the Flask `mrr_ai/cli.py` admin group. There is no seed script and self-registration only
 creates ordinary accounts, so this bootstraps the first admin(s). Runs on a synchronous session
@@ -12,11 +12,19 @@ Usage (from backend/, with the DB env set):
     python -m app.cli admin list
     python -m app.cli queue unstarted [--owner ID ...]                   # lists, moves nothing
     python -m app.cli queue unstarted --apply --by admin@example.com    # moves them
+    python -m app.cli pages reread-blank [--document ID ...]            # lists, changes nothing
+    python -m app.cli pages reread-blank --apply                        # reads them again
 
 `queue unstarted` (the office's answer, 2026-11-30): every record nobody has started goes into the
 team queue, as a new upload does (`services/team_queue.py` says which records qualify). It lists
 ids, owners, dates and page counts - never a file name - and moves nothing without `--apply`; each
 record moved is audited under the admin named by `--by`.
+
+`pages reread-blank` (a record that could not summarize, 2026-12-09): a page Poppler drew pure
+white was stored as read with no text, and a stored page is never read again. The page reader now
+draws such a page with MuPDF (`services/page_render.py`); this finds the pages stored before that
+and, with `--apply`, reads them again (`page_text.reread_blank_pages`). `--document` takes a
+record's id or its first characters. It prints ids, owners and page counts - never a file name.
 """
 
 import argparse
@@ -27,8 +35,8 @@ from datetime import date
 from sqlalchemy import select
 
 from app.db import get_sessionmaker
-from app.models import User
-from app.services import team_queue
+from app.models import Document, User
+from app.services import page_text, team_queue
 
 
 def _set_admin(email: str, value: bool) -> int:
@@ -87,6 +95,53 @@ def _queue_unstarted(owners: list[int], apply: bool, by: str | None) -> int:
         return 0
 
 
+def _record_ids(session, prefixes: list[str]) -> list[str] | None:
+    """The record id each prefix names; None (after saying why) when one names none or several."""
+    ids = []
+    for prefix in prefixes:
+        matches = session.scalars(select(Document.id).where(Document.id.startswith(prefix))).all()
+        if len(matches) != 1:
+            print(f"{prefix} matches {len(matches)} records; give more of the id.", file=sys.stderr)
+            return None
+        ids.append(matches[0])
+    return ids
+
+
+def _blank_line(record: page_text.BlankPages, apply: bool) -> str:
+    """One record's line: its id prefix, owner and page counts, or why it was passed over."""
+    head = f"  {record.document_id[:8]}  owner {record.owner_id}"
+    if record.skipped:
+        return f"{head}  {record.skipped} - skipped"
+    line = f"{head}  {len(record.drawable)} of {record.blank} blank page(s)"
+    return line + (f", {record.stored} now hold text" if apply else "")
+
+
+def _reread_blank(prefixes: list[str], apply: bool) -> int:
+    """List the records whose blank-stored pages a second renderer reads; with `apply`, read those
+    pages again and store their text. Exit 1, changing nothing, when a --document matches no single
+    record."""
+    with get_sessionmaker()() as session:
+        ids = _record_ids(session, prefixes)
+        if ids is None:
+            return 1
+        found = page_text.reread_blank_pages(session, ids, apply=apply)
+        blank = sum(record.blank for record in found)
+        print(f"{blank} page(s) stored as read with no text, on {len(found)} record(s).")
+        readable = sum(bool(record.drawable) for record in found)
+        print(f"{readable} record(s) have pages a second renderer reads:")
+        for record in found:
+            if record.drawable or record.skipped:
+                print(_blank_line(record, apply))
+        if not apply:
+            print("Dry run: nothing changed. Add --apply to read those pages again.")
+            return 0
+        stored = sum(record.stored for record in found)
+        print(
+            f"Stored text for {stored} page(s) on {sum(bool(r.stored) for r in found)} record(s)."
+        )
+        return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     groups = parser.add_subparsers(dest="group", required=True)
@@ -113,7 +168,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     unstarted.add_argument("--apply", action="store_true", help="Move them; without it, only list.")
     unstarted.add_argument("--by", help="The admin's email, recorded on each record moved.")
 
+    pages = groups.add_parser("pages", help="Read again pages stored as read with no text.")
+    page_actions = pages.add_subparsers(dest="action", required=True)
+    reread = page_actions.add_parser(
+        "reread-blank",
+        help="List records whose pages were stored as read with no text but a second renderer "
+        "draws; with --apply, read those pages again.",
+    )
+    reread.add_argument(
+        "--document",
+        action="append",
+        default=[],
+        help="Only this record: its id or the first characters of it (repeatable).",
+    )
+    reread.add_argument("--apply", action="store_true", help="Read them again; else only list.")
+
     args = parser.parse_args(argv)
+    if args.group == "pages":
+        return _reread_blank(args.document, args.apply)
     if args.group == "queue":
         if args.apply and not args.by:
             parser.error("--apply needs --by <admin email>")
