@@ -2547,7 +2547,7 @@ def test_on_our_model_no_vote_on_the_pages_keeps_the_rule_answer_flagged(monkeyp
         ("Progress Note", None, "100", "1"),
         ("Progress Note", "100", None, "1"),
         # The authorization deferral is held to the same rule: its rule answers 10.
-        ("Primary Treating Physician's Report and Request for Authorization", "100", "100", "10"),
+        ("Treating Physician Report - Request for Authorization", "100", "100", "10"),
     ],
 )
 def test_on_our_model_a_deferred_title_is_never_answered_general(
@@ -2636,9 +2636,14 @@ def test_on_gemini_categorize_never_reads_the_pages_of_a_progress_note(monkeypat
 @pytest.mark.parametrize(
     ("title", "deferred"),
     [
-        ("Primary Treating Physician's Report and Request for Authorization", True),
-        ("PTP Report / RFA", True),
         ("Treating Physician Report - Request for Authorization", True),
+        ("Secondary Treating Physician's Report and Request for Authorization", True),
+        # The PTP's own request, naming no report: still the authorization rule's 10, deferred.
+        ("Primary Treating Physician's Request for Authorization", True),
+        # Since 2026-12-10 the PRIMARY treating physician's report with an RFA has its own rule
+        # (1, its initial report 2) on both models, so it is no longer the authorization rule's.
+        ("Primary Treating Physician's Report and Request for Authorization", False),
+        ("PTP Report / RFA", False),
         # A rule-1 token already answers 1: rule 1 sits above the authorization rule.
         ("Primary Treating Physician's PR-2 and Request for Authorization", False),
         # The authorization request on its own keeps 10 - reviewers chose it on 288 of 292 rows.
@@ -2656,7 +2661,7 @@ def test_on_gemini_a_treating_report_with_an_authorization_keeps_the_rule(monkey
     """GUARD: Gemini is untouched - the authorization rule answers 10 and no model is asked."""
     _on_backend(monkeypatch, "gemini")
     _no_model_call(monkeypatch)
-    title = "Primary Treating Physician's Report and Request for Authorization"
+    title = "Treating Physician Report - Request for Authorization"
 
     for page_text in (None, "Primary treating physician report. Request for authorization below."):
         result = classification.classify(title, page_text=page_text)
@@ -2665,7 +2670,7 @@ def test_on_gemini_a_treating_report_with_an_authorization_keeps_the_rule(monkey
 
 def test_on_our_model_the_pages_decide_a_treating_report_with_an_authorization(monkeypatch):
     _on_backend(monkeypatch, "vllm")
-    title = "Primary Treating Physician's Report and Request for Authorization"
+    title = "Treating Physician Report - Request for Authorization"
     _no_model_call(monkeypatch)
     asked = classification.classify(title)
     assert asked == classification.Classification("10", "low", "rules", needs_review=True)
@@ -2831,7 +2836,7 @@ def test_a_company_authorization_page_and_a_release_form_are_general(title):
         # Request-for-authorization wording: reviewers summarize it (544 of 624 rows ticked).
         ("Request for Authorization", "10"),
         ("RFA", "10"),
-        ("Primary Treating Physician Report and Request for Authorization", "10"),
+        ("Primary Treating Physician's Request for Authorization", "10"),
         # Two words, but clinical intent - not a company's page. "Treatment Authorization" is the
         # case that made the lookahead load-bearing: three real RFAs reached segmentation titled
         # exactly that, one of them ticked.
@@ -3063,4 +3068,80 @@ def test_a_pt_progress_note_is_no_longer_left_to_the_pages_on_our_model():
 )
 def test_the_pt_rule_leaves_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected
+
+
+# A PRIMARY TREATING PHYSICIAN'S REPORT THAT ALSO CARRIES AN RFA, 2026-12-10. The senior reviewer:
+# "This is a PTP Progress Report (Category 1), but it also includes an RFA, so it gets tricked ...
+# Category 1 should supersede category 10." Replayed on the live box: 22 of 22 reviewed rows the
+# report rule changes were filed 1; 26 of 27 the initial-report rule changes were filed 2.
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Primary Treating Physician's Re-Evaluation Request for Authorization", "10"),
+        ("Primary Treating Physician's Re-Evaluation Report and Request for Authorization", "10"),
+        ("PTP Orthopedic Evaluation Report with RFA", "10"),
+        ("Primary Treating Physician's Report & RFA", "10"),
+        # A study named as the service requested: the report, not the study.
+        ("PTP Re-Evaluation Report with Request for Authorization for MRI", "3"),
+        # Each word that names the report.
+        ("Primary Treating Physician's Orthopedic Examination and Request for Authorization", "10"),
+        ("Primary Treating Physician's Visit - Request for Authorization", "10"),
+        ("Primary Treating Physician's Orthopedic Evaluation and Request for Authorization", "10"),
+        ("PTP Re-Eval and RFA", "10"),
+    ],
+)
+def test_a_primary_treating_physicians_report_with_an_rfa_is_the_report(title, before):
+    """DEMONSTRATES: the PTP's report with an RFA answers 1; it answered 10 (or 3) before."""
+    assert before != "1"
+    assert classification.match_rules(title) == "1"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Primary Treating Physician's Initial Report with Request for Authorization",
+        "Comprehensive Primary Treating Physician's Initial Report and Request for Authorization",
+        "PTP Initial Evaluation - RFA",
+    ],
+)
+def test_the_primary_treating_physicians_initial_report_with_an_rfa_is_2(title):
+    """DEMONSTRATES: its initial report with an RFA answers 2, as reviewers file it; it was 10."""
+    assert classification.match_rules(title) == "2"
+
+
+def test_the_ptp_report_with_an_rfa_is_no_longer_left_to_the_pages_on_our_model():
+    """DEMONSTRATES: the rule decides, so our model's page deferral no longer applies to it; it
+    still applies to another treating physician's, and to the PTP's own request."""
+    adam = "Primary Treating Physician's Re-Evaluation Request for Authorization"
+    secondary = "Secondary Treating Physician's Orthopedic Evaluation Request for Authorization"
+    assert not classification.treating_report_with_authorization(adam)
+    assert classification.treating_report_with_authorization(secondary)
+    assert classification.treating_report_with_authorization(
+        "Primary Treating Physician's Request for Authorization"
+    )
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # The request itself keeps 10.
+        ("Request for Authorization", "10"),
+        ("Request for Authorization (RFA)", "10"),
+        ("RFA - Primary Treating Physician", "10"),
+        # The PTP's own request, with no word naming a report.
+        ("Primary Treating Physician's Request for Authorization", "10"),
+        # Another treating physician: the two such titles on the live box were RFA forms (10).
+        ("Secondary Treating Physician's Orthopedic Evaluation Request for Authorization", "10"),
+        # Claimed already by rule 1 or rule 2.
+        ("Primary Treating Physician's Progress Report and Request for Authorization", "1"),
+        ("PR-2 and RFA", "1"),
+        ("Primary Treating Physician's Initial Orthopedic Consultation and RFA", "2"),
+        ("Primary Treating Physician's Initial Progress Report and Request for Authorization", "1"),
+        # No RFA: not these rules.
+        ("Primary Treating Physician's Report", None),
+    ],
+)
+def test_the_ptp_rfa_rules_leave_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
