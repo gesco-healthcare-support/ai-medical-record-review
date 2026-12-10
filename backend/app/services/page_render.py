@@ -117,6 +117,5 @@ def drawn_blank_by_poppler_only(pdf_path, page: int) -> bool:
     drawn = convert_from_path(
         pdf_path, first_page=page, last_page=page, dpi=_LOOK_DPI, grayscale=True
     )
-    if not drawn or not is_blank(drawn[0]):
-        return False
-    return redraw_blank_pages(pdf_path, drawn, page, _LOOK_DPI)[0] is not drawn[0]
+    # `redraw_blank_pages` hands back the very image Poppler drew unless it replaced a white one.
+    return bool(drawn) and redraw_blank_pages(pdf_path, drawn, page, _LOOK_DPI)[0] is not drawn[0]
