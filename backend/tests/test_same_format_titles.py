@@ -214,13 +214,14 @@ def test_consistent_titles_runs_the_pass_only_with_the_formats():
     """GUARD: a caller without the record's page text (a bundle, a test of the other passes) gets
     the titles every other pass gives, unchanged by this one; the deposition split carries the
     formats through to the rest of the record."""
-    titles = ["JOHN DOE, D.C. VISIT NOTE.", "JOHN DOE, D.C. REPORT.", "DEPOSITION OF JOHN DOE"]
-    categories = ["5", "5", "9"]
+    # The deposition first: its format must not be read as the first note's.
+    titles = ["DEPOSITION OF JOHN DOE", "JOHN DOE, D.C. VISIT NOTE.", "JOHN DOE, D.C. REPORT."]
+    categories = ["9", "5", "5"]
     assert consistent_titles(titles, categories) == titles
-    assert consistent_titles(titles, categories, None, [SAME, SAME, None]) == [
-        "JOHN DOE, D.C. VISIT NOTE.",
-        "JOHN DOE, D.C. VISIT NOTE.",
+    assert consistent_titles(titles, categories, None, [None, SAME, SAME]) == [
         "DEPOSITION OF JOHN DOE",
+        "JOHN DOE, D.C. VISIT NOTE.",
+        "JOHN DOE, D.C. VISIT NOTE.",
     ]
 
 
