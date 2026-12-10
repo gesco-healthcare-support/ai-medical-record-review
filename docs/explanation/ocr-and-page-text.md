@@ -25,7 +25,9 @@ upload, before anyone presses Identify (below).
 Two system binaries do the work, both installed in the backend image (`backend/Dockerfile`:
 `tesseract-ocr`, `poppler-utils`):
 
-- Poppler, through `pdf2image`, renders the page to an image.
+- Poppler, through `pdf2image`, renders the page to an image. When Poppler draws a page pure
+  white, MuPDF (PyMuPDF) draws it again (`backend/app/services/page_render.py`); see
+  [A page Poppler draws white](#a-page-poppler-draws-white).
 - Tesseract, through `pytesseract`, reads the image.
 
 ```mermaid
@@ -48,6 +50,7 @@ The rules, all in `backend/app/services/ocr.py`:
 | DPI | `OCR_BASE_DPI` (default 200). That value was pdf2image's own default before it was made explicit. |
 | Optional DPI cap | `OCR_MAX_LONG_EDGE_PX` (default 0, which disables it) lowers the DPI of an oversized page so its long edge fits; it never raises the DPI. Page sizes are read once per file and cached. |
 | Render ceiling | Every render, whatever DPI was asked for, stays within `MAX_RENDER_MEGAPIXELS` (150) and a side Tesseract can read (`MAX_RENDER_SIDE_PX`, 32,000; it cannot read an image over 32,767 px on a side). `_rasterize` lowers the DPI of a page that would render past either, through `render_dpi`, and never raises it. See [A page declared too large](#a-page-declared-too-large). |
+| A page Poppler draws white | An image in which every pixel is pure white is drawn again by MuPDF at the same DPI and mode, and MuPDF's drawing replaces it only when it shows ink (`page_render.redraw_blank_pages`). A page Poppler draws with any ink is returned untouched. See [A page Poppler draws white](#a-page-poppler-draws-white). |
 | One huge page at a time | A page that renders above `LARGE_RENDER_MEGAPIXELS` (75) is rendered and read while holding a lock (`one_large_page_at_a_time`), so a process reads one such page at a time; every other page reads in parallel as before. |
 | `--dpi` flag | Passed to Tesseract only when a page was rendered below the base DPI. At the base DPI it is omitted. |
 | Empty-page second pass | A page the default layout pass reads as empty is read again as one block of text (`--psm 6`), and that reading is kept only when it holds at least five words of three or more letters (`_FALLBACK_MIN_WORDS`). The default pass finds nothing on some grey, speckled form scans that `--psm 6` reads. A page that produced text is never read twice, and a truly blank page stays blank. |
@@ -87,6 +90,43 @@ the size the rejected render cap below was measured on. The check-box read
 too, and the boxes are measured at the DPI the page was really rendered at. The verify pass renders
 its own page images (`backend/app/services/verify_pass.py` `_page_image`, 120 dpi) and holds them
 to the same page size (`_MAX_IMAGE_MEGAPIXELS`, 54 Mpx at 120 dpi).
+
+### A page Poppler draws white
+
+Poppler gives up on some malformed pages without raising anything and draws them pure white. The
+OCR then stores the page as read with no text, and summarize refuses every row made of such pages
+("No readable text was found") before any model sees them.
+
+Reported 2026-12-09: a 297-page record could not summarize 27 of its 54 documents. Its pages
+216-294 hold real text in the PDF, but each page's content stream opens with a malformed operator
+(`q1` where `q 1` belongs) before drawing a form XObject. Poppler drew all 79 white; MuPDF reports
+the syntax error, skips it and draws the page. Identify still worked on Gemini, which reads the
+record's PDF itself rather than page images.
+
+`backend/app/services/page_render.py` redraws such a page with MuPDF, in every place a page is
+drawn: the OCR (`ocr._rasterize`, also used by the check-box reader), the page images sent to a
+model (`rasterise.page_image_parts`) and the verify pass (`verify_pass._page_image`). Only a
+pure-white image is redrawn, and MuPDF's drawing is used only when it has ink, so every page Poppler
+draws with any ink is unchanged and a blank sheet stays blank. The redraw holds a lock, because
+PyMuPDF does not promise thread safety and the callers run in thread pools; it is rare enough to
+cost nothing.
+
+Measured read-only on the live box (2026-12-10): of 191,615 stored pages, 782 were stored as read
+with no text, and 89 of them, in 4 records, are this case (79 the reported record).
+
+A page stored before the redraw stays stored blank (see
+[When a page is read again](#when-a-page-is-read-again)). Summarize reads such a row again itself,
+so its summary needs no step. The other stages read the store, so the stored text is refreshed once
+with the admin CLI (without `--apply` it only lists, changing nothing):
+
+```bash
+docker compose exec api python -m app.cli pages reread-blank
+docker compose exec api python -m app.cli pages reread-blank --apply
+```
+
+It lists record ids, owners and page counts (never a file name), takes `--document <id or prefix>`
+to limit it, and overwrites only a page still stored as read with no text
+(`page_text.reread_blank_pages`).
 
 ### Errored versus blank
 
@@ -197,6 +237,7 @@ duplicate check can still tell errored pages from blank ones.
 | Row stored with `extract_ok = false`, and the caller passed the PDF path | OCR'd again. A success overwrites the stored failure; a new failure leaves it as it was. |
 | Row stored with `extract_ok = false`, during any later segment job | Included in the OCR pass again. |
 | Row stored with `extract_ok = true` | Never OCR'd again through the store. Nothing in the app deletes `page_texts` rows except deleting the document, so a change to the OCR settings or engine applies only to pages not yet stored. |
+| Row stored with `extract_ok = true` and no text, which Poppler draws white and MuPDF draws | Read again only by `python -m app.cli pages reread-blank --apply`; see [A page Poppler draws white](#a-page-poppler-draws-white). |
 | Two processes store the same page at once | The unique constraint rejects the second insert, which rolls back. If the second writer carried a success and the stored row is a failure, the success replaces it. A failure never overwrites anything. |
 
 ### Reads that bypass the store
@@ -260,7 +301,8 @@ Character volume agreed within a few percent on records whose word recall was fa
 Model calls that need page images (for backends that cannot take a PDF, and some vision reads) use
 `backend/app/services/rasterise.py` `page_image_parts`, not OCR. It renders JPEG images at quality
 70, with `SUMMARY_IMAGE_DPI` as a ceiling for every caller, and requires the caller to pass a page
-cap. It renders one page at a time on purpose: batching was measured 2.2x faster but about 143 MB
+cap. A page Poppler draws pure white is drawn again by MuPDF, as for the OCR. It renders one page
+at a time on purpose: batching was measured 2.2x faster but about 143 MB
 more peak memory per concurrent row. The page sizes it fits the DPI to are read once per file and
 cached (`_crop_long_edges`), not once per call: on a 5,077-page record a fresh pypdf parse cost
 2.3 s per call, and the injury-date read makes one call per row. See
@@ -285,6 +327,8 @@ cached (`_crop_long_edges`), not once per call: on a 5,077-page record a fresh p
 - Measure any speed-up by word recall on real records before enabling it.
 - Render a page through `_rasterize`, or pass the DPI through `render_dpi`. A render that skips
   both has no ceiling, and one page declared absurdly large can take the box's memory.
+- A new place that draws a page with Poppler passes its images through
+  `page_render.redraw_blank_pages`, or a page Poppler gives up on reaches it as a white sheet.
 
 ## Related pages
 

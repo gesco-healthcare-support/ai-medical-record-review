@@ -17,6 +17,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | | `patient_ids.py` | The patient's ID read from the upload's file name (or typed and cleaned), and how many other records carry it. |
 | Page text | `page_text.py` | Extracts each page's text once (text layer or OCR), stores it in `page_texts`, and reuses it in every stage. Filled at upload (the `ocr` queue) and again at Identify for anything missing; two passes at once share the pages. |
 | | `ocr.py` | Tesseract OCR over pages rasterized by Poppler; reads a condensed deposition sheet a quarter at a time. |
+| | `page_render.py` | A page Poppler draws pure white is drawn again with MuPDF, for the OCR, the page images sent to a model and the verify pass; finds pages stored blank before that. |
 | | `rasterise.py` | Renders pages to images for backends that cannot take an inline PDF, and for a Gemini PDF cut too heavy for one request. |
 | Segmentation | `segment_engine.py` | Runs identification: windows, the model call per window, the merge, categorizing, the verify pass, the visit merge, a hospital paper's date, injury dates. |
 | | `windows.py` | Packs pages into overlapping windows by byte budget and page cap. |
