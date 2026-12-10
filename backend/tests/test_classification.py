@@ -2956,7 +2956,7 @@ def test_a_letter_or_notice_about_a_qme_or_ame_is_general(title):
         ("Panel QME Evaluation Letter", "13"),
         # Other document types still answer for themselves.
         ("Supplemental AME Letter", "12"),
-        ("AME Deposition Notice", "9"),
+        ("AME Deposition Transcript", "9"),
         ("Request for Authorization for QME evaluation", "10"),
     ],
 )
@@ -3145,3 +3145,58 @@ def test_the_ptp_report_with_an_rfa_is_no_longer_left_to_the_pages_on_our_model(
 def test_the_ptp_rfa_rules_leave_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
+
+
+# A DEPOSITION'S PAPERWORK, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when
+# they should probably just be disregarded". Reviewers unticked 52 of the 54 such rows on finished
+# records.
+@pytest.mark.parametrize(
+    "title",
+    [
+        "DEPOSITION SUBPOENA FOR PRODUCTION OF BUSINESS RECORDS",
+        "DEPOSITION SUBPOENA FOR PRODUCTION OF BUSINESS RECORDS - Cover Page",
+        "PROOF OF SERVICE OF DEPOSITION SUBPOENA FOR PRODUCTION OF BUSINESS RECORDS",
+        "Proof of Service of Deposition Subpoena",
+        "Notice of Deposition",
+        "Amended Notice of Deposition",
+        "Notice of Taking Deposition",
+        "Notice of the Deposition of the Applicant",
+        "Deposition Notice",
+        "AME Deposition Notice",
+        "Workers' Compensation Appeals Board Notice of Deposition",
+    ],
+)
+def test_a_depositions_paperwork_is_general(title):
+    """DEMONSTRATES: a subpoena or a notice that names a deposition is paperwork, not testimony.
+
+    Each of these answered 9 before (the deposition rule claimed the word), and was summarized with
+    the deposition checklist when a reviewer left it ticked."""
+    assert classification.match_rules(title) == "100"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Deposition",
+        "Deposition Transcript",
+        "Deposition of the Applicant",
+        "Video Conference Deposition",
+        "AME Deposition",
+        "AME Deposition Transcript",
+        "Deposition Cover Page",
+        "Deposition Follow-Up",
+        "Email - Deposition Transcript",
+        # A title naming the transcript too keeps 9 on that word.
+        "Notice of Deposition and Deposition Transcript",
+        "Subpoena for Deposition Transcript",
+    ],
+)
+def test_a_deposition_itself_keeps_9(title):
+    """GUARD: every title here answered 9 before the paperwork rule existed."""
+    assert classification.match_rules(title) == "9"
+
+
+def test_a_subpoena_that_names_no_deposition_is_unchanged():
+    """GUARD: the subpoena rule answered these 100 before, and still does."""
+    for title in ("Subpoena Duces Tecum", "Declaration for Subpoena Duces Tecum", "Subpoena"):
+        assert classification.match_rules(title) == "100", title
