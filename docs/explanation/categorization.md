@@ -71,52 +71,59 @@ title plus the text. Rules always look at the title.
 `match_rules(title)` lowercases the title and tests two separate lists of regular expressions.
 Both are code in `classification.py`; nothing in the admin console can change them.
 
-**Document-type rules (`_RULES`).** 23 ordered patterns, each mapping to a category. Order is
+**Document-type rules (`_RULES`).** 24 ordered patterns, each mapping to a category. Order is
 precedence: specific categories sit above the categories they are confused with, and each rule's
 comment in the code records why it sits where it does. In order:
 
 | # | Matches (paraphrased) | Category |
 | --- | --- | --- |
 | 1 | A request or letter asking for a supplemental report ("request for ... supplement") | 100 |
-| 2 | Supplemental plus QME/AME/PQME, in either order | 12 |
-| 3 | QME, AME, PQME, qualified or agreed medical evaluator | 13 |
-| 4 | Utilization review, independent medical review, IMR | 15 |
-| 5 | Return-to-work and voucher, both present | 1 |
-| 6 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
-| 7 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
-| 8 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
-| 9 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
-| 10 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
-| 11 | Operative report, pathology, operation performed | 8 |
-| 12 | Deposition | 9 |
-| 13 | RFA, request for authorization | 10 |
-| 14 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
-| 15 | Comprehensive interval history, medical decision making | 11 |
-| 16 | GI outpatient, outpatient procedure H&P | 4 |
-| 17 | Lab or test results, lab discharge summary | 14 |
-| 18 | Emergency department record, report or visit; emergency patient record | 1 |
-| 19 | Emergency nursing assessment form | 100 |
-| 20 | History and physical, H&P | 1 |
-| 21 | A title that starts with referral (optionally "patient" or "medical") | 100 |
-| 22 | Discharge summary | 16 |
-| 23 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
+| 2 | A title that is only an evaluator's preliminary report form: "Preliminary Report" or "Preliminary Status" with QME, AME, PQME or IME before or after it (the blank status sheet a records request asks the examining doctor to fill in) | 100 |
+| 3 | Supplemental plus QME/AME/PQME, in either order | 12 |
+| 4 | QME, AME, PQME, qualified or agreed medical evaluator | 13 |
+| 5 | Utilization review, independent medical review, IMR | 15 |
+| 6 | Return-to-work and voucher, both present | 1 |
+| 7 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
+| 8 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
+| 9 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
+| 10 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
+| 11 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
+| 12 | Operative report, pathology, operation performed | 8 |
+| 13 | Deposition | 9 |
+| 14 | RFA, request for authorization | 10 |
+| 15 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
+| 16 | Comprehensive interval history, medical decision making | 11 |
+| 17 | GI outpatient, outpatient procedure H&P | 4 |
+| 18 | Lab or test results, lab discharge summary | 14 |
+| 19 | Emergency department record, report or visit; emergency patient record | 1 |
+| 20 | Emergency nursing assessment form | 100 |
+| 21 | History and physical, H&P | 1 |
+| 22 | A title that starts with referral (optionally "patient" or "medical") | 100 |
+| 23 | Discharge summary | 16 |
+| 24 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
 
-Three placements show the pattern:
+Four placements show the pattern:
 
+- The preliminary-form rule sits above both evaluator rules, which would answer its QME/AME
+  token first. Before it, "Preliminary Report AME/QME" answered 13 and was ticked for summary,
+  and "Preliminary Report IME" (IME is no evaluator token of rule 4) was left to the model, which
+  filed it 13 too. Reviewers had unticked 28 of the 29 reviewed rows with such a title. A title
+  that says more than the heading is not claimed: the few such rows reviewers ticked were a
+  previous evaluator's filled-in form.
 - The supplemental-request rule sits above the supplemental-report rule, and is directional (the
   request words must come before "supplement"), because "Supplemental Report in Response to Your
   Request" is the real report and must not be sent to General.
-- Orders (rule 9) sit above imaging (rule 10), so "Radiology Order" is an order, not a study.
+- Orders (rule 10) sit above imaging (rule 11), so "Radiology Order" is an order, not a study.
 - Emergency department, discharge summary and job description sit last, so a title that also
   names a more specific document ("Discharge Summary - Operative Report") keeps that document's
   answer.
 
 **Two precedence adjustments** run on the list of matching rules before the first match is taken:
 
-- **A named document type outranks a bare evaluator mention** (`_EVALUATOR_YIELDS_TO`). If rule 3
+- **A named document type outranks a bare evaluator mention** (`_EVALUATOR_YIELDS_TO`). If rule 4
   (category 13) matched and so did imaging (3), operative (8), deposition (9) or laboratory (14),
   13 is dropped. "AME Deposition Transcript" is a deposition, not the evaluator's report. This is an
-  explicit set rather than moving rule 3 down the list, because any position that lets a deposition
+  explicit set rather than moving rule 4 down the list, because any position that lets a deposition
   win would also let "progress report" and "permanent and stationary" win, and those phrases
   describe an evaluator's own report ("AME Permanent and Stationary Report" is 13).
 - **A bare "follow-up" yields to a document type** (`_FOLLOWUP_TOKEN` and friends). "Follow-up" says
@@ -524,7 +531,7 @@ reason.
 - **Section headings were removed from category 5's examples**, because headings such as "Physical
   Examination" appear in nearly every report and attracted anything with an exam heading.
 - **Choices recorded as measured and rejected in the code comments:**
-  - Moving rule 3 (category 13) down the list instead of the explicit yield set: impossible to
+  - Moving rule 4 (category 13) down the list instead of the explicit yield set: impossible to
     express by position (above).
   - Qualifying the follow-up token to "follow-up visit": moved 4 real titles from category 1 to no
     rule at all.

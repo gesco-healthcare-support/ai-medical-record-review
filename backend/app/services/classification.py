@@ -301,6 +301,17 @@ _EVALUATOR_OWN_DOCUMENT = re.compile(
     r"\b(?:re-?)?evaluations?\b|\breports?\b|supplement|\bdeposition"
 )
 
+# An evaluator's PRELIMINARY REPORT FORM - the title that is nothing but the form's heading:
+# "Preliminary Report IME", "Preliminary Report AME/QME", "QME Preliminary Status Sheet". The
+# evaluator is required on one side; see its entry in _RULES for the measurement.
+_EVALUATOR_TOKEN = r"(?:qme|ame|pqme|ime)"
+_EVALUATORS = rf"{_EVALUATOR_TOKEN}(?:\s*/\s*{_EVALUATOR_TOKEN})?"
+_PRELIMINARY_FORM = r"prelim\w*\s+(?:report|status(?:\s+(?:report|sheet))?)"
+_EVALUATOR_PRELIMINARY_FORM = (
+    rf"^\s*{_EVALUATORS}\s*[-:,]?\s*{_PRELIMINARY_FORM}\s*$"
+    + rf"|^\s*{_PRELIMINARY_FORM}\s*(?:[-:,(]\s*)?{_EVALUATORS}\s*\)?\s*$"
+)
+
 
 def _evaluator_paperwork(text: str) -> bool:
     """Is this lowercased title a letter or notice ABOUT a QME/AME rather than their report?"""
@@ -321,10 +332,10 @@ def is_allergy_or_immunization(title) -> bool:
 _EVALUATOR_MENTION = "13"
 
 # Document types that OUTRANK a bare evaluator mention, even with no administrative rule in play.
-# Rule 13 sits second in _RULES and first-match-wins, so before this "AME Deposition Transcript"
-# answered 13 rather than 9 - a transcript of the AME being QUESTIONED, filed as the AME's own
-# report and summarized with the evaluation prompt, which asks for diagnoses, causation and
-# apportionment that a transcript does not carry.
+# Rule 13 sits near the top of _RULES and first-match-wins, so before this "AME Deposition
+# Transcript" answered 13 rather than 9 - a transcript of the AME being QUESTIONED, filed as the
+# AME's own report and summarized with the evaluation prompt, which asks for diagnoses, causation
+# and apportionment that a transcript does not carry.
 #
 # Deliberately an explicit SET rather than moving rule 13 down the list. Reordering cannot express
 # this: rules 1 and 2 sit ahead of these four, so any position that lets a deposition win also lets
@@ -496,6 +507,28 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # Sits above rule 12 because 12 matches on `supplement` plus an evaluator token, which a
         # request for a QME supplemental also carries.
         (r"\b(?:request for|letter requesting|requesting)\b.{0,30}\bsupplement", "100"),
+        # AN EVALUATOR'S PRELIMINARY REPORT FORM, 2026-12-09. The blank status sheet a records
+        # request asks the examining doctor to fill in and send back after the exam ("Preliminary
+        # Report IME - Comprehensive narrative report to follow"). It travels with the letter, so it
+        # is paperwork, not a report - but "report" stands every administrative rule down
+        # (_DOCUMENT_NOUN), and the bare evaluator token answered 13, ticked for summary. "IME" is
+        # no evaluator token of rule 13, so that form was left to the model, which filed it 13 too.
+        #
+        # Measured read-only on the live box over all 16,439 distinct titles (draft and reviewer
+        # rows). Any title naming a preliminary report and an evaluator (QME, AME, PQME or IME):
+        # 36 reviewed rows, 33 unticked by the reviewer and 3 ticked - those 3 under rarer, longer
+        # titles further into their records (a previous evaluator's filled-in form, it seems). So
+        # the rule claims only a title that IS the form's heading - "Preliminary Report" (or
+        # "Preliminary Status") with the evaluator before or after it and nothing else: 28 of the
+        # 33 unticked rows, 1 ticked. The frequent titles are all of that shape ("Preliminary
+        # Report AME/QME", "... QME", "... IME"), every one unticked on every row.
+        #
+        # The evaluator is required: a bare "Preliminary Report" can be a radiologist's preliminary
+        # read, and "Preliminary Treatment and Disability Information" is a treating doctor's form
+        # the reviewers summarize. An ultrasound's "US Preliminary Report" is a study.
+        #
+        # Above rules 12 and 13, which would answer the evaluator token first.
+        (_EVALUATOR_PRELIMINARY_FORM, "100"),
         (r"supplement\w*.{0,40}\b(qme|ame|pqme)\b|\b(qme|ame|pqme)\b.{0,40}supplement", "12"),
         (r"\b(qme|ame|pqme)\b|qualified medical evaluator|agreed medical evaluator", "13"),
         # Category 15 added 2026-08-21, answered by Adam. PLACEMENT IS THE DESIGN: after the
