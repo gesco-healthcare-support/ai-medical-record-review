@@ -196,7 +196,9 @@ front of the combined pages.
   spelling), then a listed system's abbreviation read as the system where the record names it in
   full (`consistent_systems()`: `CMC - <TOWN>` becomes `CONCENTRA`), then a bare `PROGRESS REPORT`
   given the PR-2 name where the same author's category 1 entries name the form
-  (`consistent_report_types()`). A title a reviewer typed is never rewritten and counts as evidence.
+  (`consistent_report_types()`), then - on the Summaries tab and in the Word and PDF letters, which
+  read the record's pages - one document type and one facility for the therapy notes of one format
+  (`same_format_titles()`). A title a reviewer typed is never rewritten and counts as evidence.
 - A period and a space (`TITLE_SEPARATOR`) between the header line and the body: 329 dated entries
   across the reference deliverables use a period, none a colon. When the header line already ends in
   a period (`M.D.`), only the space is added (`title_separator()`, both renderers).
@@ -339,8 +341,8 @@ and PDF renderers together on these rules.
   what the deliverable prints.
 - A change to the header-line shape in `TITLE_PROMPT` breaks the parsers that split it; check
   `without_address()`, `title_elements()`, `tidy_report_type()`, `consistent_authors()`,
-  `consistent_facilities()`, `consistent_systems()`, `consistent_report_types()` and
-  `split_deliverable_title()`.
+  `consistent_facilities()`, `consistent_systems()`, `consistent_report_types()`,
+  `same_format_titles()` and `split_deliverable_title()`.
 - Every optional clause is dropped rather than rendered empty. Keep that property: a dangling
   `from .` shipped once.
 - Changing the cover table's CSS can move Story's geometry; run the bundle cover tests.

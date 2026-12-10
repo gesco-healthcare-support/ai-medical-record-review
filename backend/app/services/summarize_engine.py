@@ -15,7 +15,7 @@ import hashlib
 import json
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import date as calendar_date
 
@@ -34,6 +34,7 @@ from app.services.prompts import prompts
 from app.services.provenance import fingerprint, summary_prompt_fingerprint
 from app.services.rasterise import page_image_parts
 from app.services.reporting import parsed_date
+from app.services.title_formats import same_format
 from app.services.summary_verify import (
     audit_prompt,
     readable_issues,
@@ -3491,6 +3492,222 @@ def consistent_report_types(
     return out
 
 
+# ONE DOCUMENT TYPE AND ONE FACILITY PER FORMAT. The senior reviewer, 2026-12-10, on three
+# chiropractic notes of one record: "These three reports are the exact same format, but one of them
+# includes Concentra as the facility while the other two don't. Also, the titles are different:
+# 'Visit Note', 'Progress Note', and then just 'Report'". Each title is written from its own pages,
+# and the form prints no document type at all ("Transcription"), so the model named it three ways.
+#
+# Among a record's category 5 notes (physical and occupational therapy, chiropractic, acupuncture)
+# whose first pages are ONE FORMAT (`title_formats.same_format`: the labels printed in their header
+# block) and whose authors share one discipline (a D.C. is chiropractic, a P.T. physical therapy,
+# an L.Ac. acupuncture - from the credential, else from the document type's own words):
+#
+#   - A note whose document type is a plain visit-note wording (`_VISIT_NOTE_TYPES`, once the
+#     discipline in front of it is set aside: NOTE, VISIT NOTE, PROGRESS NOTE, REPORT, DAILY NOTE,
+#     SOAP NOTE, TREATMENT NOTE ...) takes the group's commonest such wording; on a tie, one the
+#     group writes with its discipline, then the first in the record. Spelled as the group spells
+#     it with the discipline where it does ("CHIROPRACTIC VISIT NOTE"). An evaluation, a
+#     re-evaluation, a plan of care, a discharge, a treatment log - any other wording - is a
+#     different document and keeps its own.
+#   - For physical and occupational therapy a PROGRESS NOTE is the periodic re-assessment, not the
+#     daily note, so those two are never written into each other (reviewers kept them apart).
+#   - A note that names no facility takes the group's facility, when the group names exactly one
+#     and it holds no digit (a "facility" with a digit is an address the title model took for one).
+#
+# A REVIEWER-EDITED title is never rewritten: its wording wins its group, and its facility counts.
+# Only the type and the facility move; the author is the note's own.
+#
+# Replayed read-only on the live box over every record with category 5 notes (2026-12-10): 507
+# titles in 77 records change. On the titles reviewers had retyped, the document type moved to
+# theirs 40 times and away 6, the facility 32 times and away 4.
+_VISIT_NOTE_TYPES = frozenset(
+    {
+        "NOTE",
+        "NOTES",
+        "VISIT",
+        "VISIT NOTE",
+        "VISIT NOTES",
+        "PROGRESS NOTE",
+        "PROGRESS NOTES",
+        "REPORT",
+        "TREATMENT",
+        "TREATMENT NOTE",
+        "TREATMENT NOTES",
+        "DAILY NOTE",
+        "DAILY NOTES",
+        "DAILY TREATMENT NOTE",
+        "DAILY VISIT NOTE",
+        "SOAP NOTE",
+        "SOAP NOTES",
+        "TREATMENT SOAP NOTE",
+        "DAILY TREATMENT SOAP NOTE",
+        "ENCOUNTER NOTE",
+        "OFFICE VISIT",
+        "OFFICE VISIT NOTE",
+        "CHART NOTE",
+        "CHART NOTES",
+        "CLINICAL NOTE",
+        "FOLLOW-UP NOTE",
+        "FOLLOW-UP VISIT",
+    }
+)
+_THERAPY_CATEGORY = "5"
+_DISCIPLINE_BY_CREDENTIAL = {
+    "DC": "CHIROPRACTIC",
+    "PT": "PHYSICAL THERAPY",
+    "DPT": "PHYSICAL THERAPY",
+    "PTA": "PHYSICAL THERAPY",
+    "MPT": "PHYSICAL THERAPY",
+    "RPT": "PHYSICAL THERAPY",
+    "LAC": "ACUPUNCTURE",
+    "OT": "OCCUPATIONAL THERAPY",
+    "OTR": "OCCUPATIONAL THERAPY",
+    "OTR/L": "OCCUPATIONAL THERAPY",
+    "OTD": "OCCUPATIONAL THERAPY",
+    "COTA": "OCCUPATIONAL THERAPY",
+}
+_DISCIPLINE_OF_TYPE = (
+    (re.compile(r"CHIROPRACT"), "CHIROPRACTIC"),
+    (re.compile(r"PHYSICAL THERAPY|PHYSIOTHERAPY|\bPT\b"), "PHYSICAL THERAPY"),
+    (re.compile(r"OCCUPATIONAL THERAPY|\bOT\b"), "OCCUPATIONAL THERAPY"),
+    (re.compile(r"ACUPUNCT"), "ACUPUNCTURE"),
+)
+_DISCIPLINE_FIRST = re.compile(
+    r"^(?:CHIROPRACTIC|CHIROPRACTOR|PHYSICAL THERAPY|PHYSIOTHERAPY|PT|OCCUPATIONAL THERAPY|OT"
+    r"|ACUPUNCTURE|THERAPY)\s+"
+)
+# The disciplines where a progress note is its own document: the periodic re-assessment.
+_PROGRESS_IS_ITS_OWN = frozenset({"PHYSICAL THERAPY", "OCCUPATIONAL THERAPY"})
+_PROGRESS_NOTE_TYPES = frozenset({"PROGRESS NOTE", "PROGRESS NOTES"})
+
+
+def _plain(words: str) -> str:
+    """``words`` upper-cased, periods dropped, one space between words."""
+    return " ".join(words.upper().replace(".", " ").split())
+
+
+def _note_type(title: str) -> tuple[int, int, str] | None:
+    """``(start, end, wording without its discipline)`` of a title's document type, else None."""
+    span = _type_span(title)
+    if span is None:
+        return None
+    return span[0], span[1], _DISCIPLINE_FIRST.sub("", _plain(title[span[0] : span[1]]))
+
+
+def _discipline(title: str) -> str | None:
+    """A therapy note's discipline: from its author's credential, else from its document type."""
+    author = _author_parts(title)
+    if author and author[1][2] in _DISCIPLINE_BY_CREDENTIAL:
+        return _DISCIPLINE_BY_CREDENTIAL[author[1][2]]
+    span = _type_span(title)
+    kind = title[span[0] : span[1]].upper() if span else ""
+    return next((name for pattern, name in _DISCIPLINE_OF_TYPE if pattern.search(kind)), None)
+
+
+def _format_groups(titles: list[str], categories: list, formats: list) -> list[list[int]]:
+    """The record's category 5 notes that are one format and one discipline, two or more to a
+    group, each in record order."""
+    notes = [
+        i
+        for i, (title, category) in enumerate(zip(titles, categories, strict=True))
+        if str(category) == _THERAPY_CATEGORY and formats[i] and _author_parts(title or "")
+    ]
+    discipline = {i: _discipline(titles[i]) for i in notes}
+    parent = {i: i for i in notes}
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for at, i in enumerate(notes):
+        for j in notes[at + 1 :]:
+            if discipline[i] and discipline[i] == discipline[j]:
+                if same_format(formats[i], formats[j]):
+                    parent[root(i)] = root(j)
+    groups: dict[int, list[int]] = {}
+    for i in notes:
+        groups.setdefault(root(i), []).append(i)
+    return [members for members in groups.values() if len(members) > 1]
+
+
+def _wording_for(
+    titles: list[str], members: list[int], locked: list[bool], types: dict
+) -> str | None:
+    """The one visit-note wording for ``members`` - see the note above - as spelled in a title."""
+    if len(members) < 2:
+        return None
+    pinned = [types[i][2] for i in members if locked[i]]
+    if pinned:
+        target = Counter(pinned).most_common(1)[0][0]
+    else:
+        counts = Counter(types[i][2] for i in members)
+        top = max(counts.values())
+        tied = [core for core in counts if counts[core] == top]
+        spelled = {types[i][2] for i in members if _named(titles, types, i)}
+        order = [types[i][2] for i in members]
+        target = min([c for c in tied if c in spelled] or tied, key=order.index)
+    spellings = [titles[i][types[i][0] : types[i][1]] for i in members if types[i][2] == target]
+    named = [s for s in spellings if _plain(s) != target]
+    return (named or spellings)[0]
+
+
+def _named(titles: list[str], types: dict, i: int) -> bool:
+    """Whether title ``i`` writes its visit-note wording with its discipline in front."""
+    start, end, core = types[i]
+    return _plain(titles[i][start:end]) != core
+
+
+def _one_wording(titles: list[str], members: list[int], locked: list[bool], discipline) -> None:
+    """Give ``members``' visit-note types one wording each kind, in place."""
+    types = {i: t for i in members if (t := _note_type(titles[i])) and t[2] in _VISIT_NOTE_TYPES}
+
+    def kind(i: int) -> str:
+        own = discipline in _PROGRESS_IS_ITS_OWN and types[i][2] in _PROGRESS_NOTE_TYPES
+        return "progress" if own else "visit"
+
+    for wanted in ("visit", "progress"):
+        same = [i for i in members if i in types and kind(i) == wanted]
+        wording = _wording_for(titles, same, locked, types)
+        if wording is None:
+            continue
+        for i in same:
+            start, end, _ = types[i]
+            if not locked[i] and _plain(titles[i][start:end]) != _plain(wording):
+                titles[i] = titles[i][:start] + wording + titles[i][end:]
+
+
+def _one_facility(titles: list[str], members: list[int], locked: list[bool]) -> None:
+    """Give ``members`` that name no facility the group's one facility, in place."""
+    named = {_plain(e[1]): e[1] for i in members if len(e := title_elements(titles[i])) >= 3}
+    if len(named) != 1:
+        return
+    facility = next(iter(named.values())).strip(" .")
+    if any(ch.isdigit() for ch in facility):
+        return
+    for i in members:
+        span = _type_span(titles[i])
+        if locked[i] or span is None or len(title_elements(titles[i])) != 2:
+            continue
+        titles[i] = titles[i][: span[0]] + facility + ". " + titles[i][span[0] :]
+
+
+def same_format_titles(
+    titles: list[str], categories: list, formats: list, locked: list[bool] | None = None
+) -> list[str]:
+    """``titles`` with each group of one-format category 5 notes given one visit-note wording and
+    one facility - see the note above. ``formats`` is each title's first page format
+    (`title_formats.page_format`), None where unknown; ``locked`` marks reviewer-edited titles."""
+    locked = locked or [False] * len(titles)
+    out = list(titles)
+    for members in _format_groups(out, categories, formats):
+        _one_wording(out, members, locked, _discipline(out[members[0]]))
+        _one_facility(out, members, locked)
+    return out
+
+
 # FIRST NAME FIRST, PROVEN BY THE RECORD. `_first_name_first` turns an author round only in the one
 # shape that cannot be anything else - SURNAME, GIVEN, CREDENTIAL - so a title opening "SMITH, JOHN
 # MD." (no comma before the credential) or "SMITH, JOHN." (no credential) was left as printed: on a
@@ -3607,7 +3824,10 @@ def first_name_first_in_record(titles: list[str], locked: list[bool] | None = No
 
 
 def consistent_titles(
-    titles: list[str], categories: list, locked: list[bool] | None = None
+    titles: list[str],
+    categories: list,
+    locked: list[bool] | None = None,
+    formats: list | None = None,
 ) -> list[str]:
     """Every record-level title pass, in order: one spelling per provider, one spelling per facility
     of each provider, a listed system's abbreviation read as the system, and one name for a PR-2.
@@ -3623,7 +3843,11 @@ def consistent_titles(
     author whose first name is "DEPOSITION", so two deponents sharing a surname were one person to
     them, and one name was written over the other (`deposition_title`). Depositions get their own
     pass instead: the first volume of a deponent whose later volume is in the record
-    (`first_volumes`)."""
+    (`first_volumes`).
+
+    ``formats`` is each title's first page format (`title_formats.first_page_formats`), from a
+    caller that has the record's page text: with it, the record's one-format therapy notes get one
+    document type and one facility (`same_format_titles`)."""
     deposition = [str(c) in _DEPOSITION_CATEGORIES for c in categories]
     if any(deposition):
         lock = locked or [False] * len(titles)
@@ -3635,14 +3859,20 @@ def consistent_titles(
                 done = first_volumes(mine, [lock[i] for i in picked])
             else:
                 done = consistent_titles(
-                    mine, [categories[i] for i in picked], [lock[i] for i in picked]
+                    mine,
+                    [categories[i] for i in picked],
+                    [lock[i] for i in picked],
+                    [formats[i] for i in picked] if formats is not None else None,
                 )
             for i, title in zip(picked, done, strict=True):
                 result[i] = title
         return result
     titles = first_name_first_in_record(titles, locked)
     titles = consistent_facilities(consistent_authors(titles, locked), locked)
-    return consistent_report_types(consistent_systems(titles, locked), categories, locked)
+    titles = consistent_report_types(consistent_systems(titles, locked), categories, locked)
+    if formats is None:
+        return titles
+    return same_format_titles(titles, categories, formats, locked)
 
 
 # One entry per visit. The reviewers, 2026-08-21: "mostly when one visit produces a work status
