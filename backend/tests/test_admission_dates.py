@@ -113,6 +113,15 @@ def test_a_discharge_date_printed_on_its_own_keeps_the_rows_date():
     assert admission_date(_row(), _pages(_PAPER, heading)) is None
 
 
+def test_the_same_date_under_another_label_near_the_discharge_keeps_the_rows_date():
+    """GUARD: only the date a discharge label reads counts as the label's - the same day printed
+    a few characters later under another label may be the paper's own date."""
+    paper = "Admit: 11/01/2026 Disch: 11/05/2026 Rpt: 11/05/2026\nKeep the wound dry.\n"
+    assert admission_date(_row(), _pages(paper, _SECOND_PAGE)) is None
+    alone = "Admit: 11/01/2026 Disch: 11/05/2026\nKeep the wound dry.\n"
+    assert admission_date(_row(), _pages(alone, _SECOND_PAGE)) == "11/01/2026"
+
+
 def test_a_row_already_on_the_admission_date_is_left_alone():
     """GUARD: nothing to do."""
     assert admission_date(_row(date="11/01/2026"), _pages(_PAPER, _SECOND_PAGE)) is None

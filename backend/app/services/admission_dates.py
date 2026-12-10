@@ -98,8 +98,6 @@ _SIGNATURE = re.compile(
 # How near a signature word a date must sit to count as the date it was signed.
 _SIGNED_BEFORE = 80
 _SIGNED_AFTER = 40
-# How near its label a discharge date must sit to count as only the label's.
-_LABEL_REACH = 30
 
 # A day: month, day, the year's last two digits - and the full year when the page printed one.
 type Day = tuple[int, int, int, int | None]
@@ -159,11 +157,22 @@ def _beside_a_signature(day: Day, pages: list[str]) -> bool:
     )
 
 
+def _date_start(match: re.Match) -> int:
+    """Where the date in a match begins (a labelled match begins at its label)."""
+    return match.start("m") if match.group("m") else match.start("mn")
+
+
 def _only_at_the_discharge_label(day: Day, pages: list[str]) -> bool:
-    return all(
-        "DISCH" in text[max(0, start - _LABEL_REACH) : start]
-        for text, start, _end in _occurrences(day, pages)
-    )
+    """True when every place `day` is printed is the date a discharge label reads."""
+    for text in pages:
+        labelled = {
+            _date_start(match)
+            for match in _DISCHARGE.finditer(text)
+            if (found := _day(match)) is not None and _same_day(found, day)
+        }
+        if any(start not in labelled for _text, start, _end in _occurrences(day, [text])):
+            return False
+    return True
 
 
 def _full_year(day: Day, near: int) -> int:
