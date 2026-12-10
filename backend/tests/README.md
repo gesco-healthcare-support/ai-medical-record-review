@@ -38,6 +38,7 @@ shared `conftest.py`.
 | `test_date_vs_human_entries.py` | The eval comparison of dates against human-written reports. |
 | `test_condensed_transcript.py` | A deposition printed four pages to a sheet: grid detection, quarter numbering, markers and notices. |
 | `test_db.py` | The session factory's flags, which the thread pools depend on. |
+| `test_admission_dates.py` | A hospital paper with no date of service and no signed date takes its admission date: when a row moves, every case that keeps its date, the wiring. |
 | `test_date_entries.py` | "One entry per date": which neighbouring rows merge, what stays apart, labs unticked. |
 | `test_dedup.py` | The duplicate-clustering service and its thresholds. |
 | `test_deposition_pages.py` | Deposition page grouping: the transcript-page offset, marker labels and the audit guard. |

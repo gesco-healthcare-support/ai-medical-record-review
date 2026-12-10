@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app.config import get_settings
 from app.errors import OcrUnavailableError, PipelineTimeoutError
+from app.services.admission_dates import date_unsigned_hospital_papers
 from app.services.classification import classify
 from app.services.deposition_tail import hint_deposition_paperwork
 from app.services.gemini import (
@@ -768,6 +769,13 @@ def run_segmentation(pdf_path, total_pages, progress=None, page_text_fn=None):
             pdf_path, rows, progress=progress, pool_timeout=pool_timeout
         )
         logger.info("visit merge: %s", stats)
+
+    # A hospital paper with no date of service and no signed date takes its ADMISSION date, not its
+    # discharge date - the senior reviewer's order (2026-12-09). Deterministic, on stored page
+    # text; after the merges, which settle each row's pages, and before the injury dates.
+    if page_text_fn is not None:
+        rows, dated = date_unsigned_hospital_papers(rows, page_text_fn)
+        logger.info("admission dates: %d", dated)
 
     # Injury date, read per sub-document in ISOLATION. This runs LAST and that is load-bearing:
     # verify_and_merge can MERGE rows, and the read is defined by a page range, so reading before the
