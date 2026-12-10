@@ -220,6 +220,19 @@ For `needs_attention`, the workbench lists the rows from `attention`; the review
 excludes or re-runs them and summarizes again. Summarization problems in the output itself are
 covered in [How to troubleshoot a summary](troubleshoot-a-summary.md).
 
+When the rows say "No readable text was found" on pages that plainly have text, Poppler may have
+drawn those pages pure white. Since the redraw (`backend/app/services/page_render.py`) Summarize
+reads such rows again itself, so the reviewer summarizes again. Pages stored blank before it stay
+blank for the duplicate check and the other stages until an admin reads them again (without
+`--apply` it only lists):
+
+```bash
+docker compose exec api python -m app.cli pages reread-blank --document <DOCUMENT_ID>
+docker compose exec api python -m app.cli pages reread-blank --document <DOCUMENT_ID> --apply
+```
+
+See [OCR and page text](../explanation/ocr-and-page-text.md#a-page-poppler-draws-white).
+
 ## Verify it worked
 
 - Step 1 shows the job in a terminal state (`done`, `cancelled`, `interrupted`, `error` or
