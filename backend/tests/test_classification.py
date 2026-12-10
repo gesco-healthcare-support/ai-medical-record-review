@@ -3087,6 +3087,7 @@ def test_the_pt_rule_leaves_other_titles_alone(title, expected):
         # Each word that names the report.
         ("Primary Treating Physician's Orthopedic Examination and Request for Authorization", "10"),
         ("Primary Treating Physician's Visit - Request for Authorization", "10"),
+        ("Primary Treating Physician's Orthopedic Evaluation and Request for Authorization", "10"),
         ("PTP Re-Eval and RFA", "10"),
     ],
 )
