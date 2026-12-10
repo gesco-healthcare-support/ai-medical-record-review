@@ -92,7 +92,7 @@ comment in the code records why it sits where it does. In order:
 | 13 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
 | 14 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
 | 15 | Operative report, pathology, operation performed | 8 |
-| 16 | Deposition | 9 |
+| 16 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
 | 17 | RFA, request for authorization | 10 |
 | 18 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
 | 19 | Comprehensive interval history, medical decision making | 11 |
@@ -147,7 +147,7 @@ Six placements show the pattern:
   carries a treating-visit phrase ("Office Visit Follow-Up MRI"), and not when another rule answered
   1 for its own reason (`_answered_for_another_reason()`).
 
-**Administrative rules (`_ADMIN_RULES`, plus `_evaluator_paperwork()`).** Twelve patterns for the
+**Administrative rules (`_ADMIN_RULES`, plus `_evaluator_paperwork()`).** Thirteen patterns for the
 paperwork that wraps a record:
 
 1. Routing sheets and slips.
@@ -185,10 +185,20 @@ paperwork that wraps a record:
     reports." "Panel QME" before the evaluator token is the evaluator's name, not a panel list, so
     it does not count.
 
+13. A deposition's notice (`_DEPOSITION_PAPERWORK`): a deposition notice, a notice of (taking
+    the) deposition. The word "deposition" in those phrases, and in "deposition subpoena", no
+    longer reaches rule 16, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
+    of service with it. The senior
+    reviewer, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when they should
+    probably just be disregarded". A title that also names the deposition itself keeps 9: "Notice
+    of Deposition and Deposition Transcript", "Subpoena for Deposition Transcript".
+
 Measured before shipping, read-only on the live box (draft and reviewer titles): 114 of 10,271
 distinct titles move, all to 100 - 37 from no rule (allergy and immunization) and 77 from 13
 (evaluator letters). On finished records reviewers had unticked 56 of the 62 allergy and
-immunization rows and 166 of the 174 letter rows; no report title moves.
+immunization rows and 166 of the 174 letter rows; no report title moves. For the deposition
+paperwork (2026-12-10): 12 distinct titles move, all from 9 to 100; on finished records 54 rows,
+52 of them unticked by the reviewer, none with a page of testimony.
 
 **How the two lists combine: document beats wrapper.**
 

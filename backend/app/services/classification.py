@@ -51,6 +51,18 @@ _ALLERGY_OR_IMMUNIZATION_SOURCE = (
 )
 _ALLERGY_OR_IMMUNIZATION = re.compile(_ALLERGY_OR_IMMUNIZATION_SOURCE)
 
+# A deposition's notice, named as such - see the deposition rule in `_RULES`, which no longer
+# claims the word "deposition" in these phrases. A deposition SUBPOENA needs no entry here: the
+# word "subpoena" is already an administrative pattern below.
+_DEPOSITION_PAPERWORK = (
+    r"\bdepositions?\s+notice|\bnotice\s+of\s+(?:taking\s+)?(?:the\s+)?deposition"
+)
+# The word "deposition" anywhere else in a title: rule 9. Lookbehinds are fixed-width, hence three.
+_DEPOSITION_WORD = (
+    r"(?<!notice of )(?<!notice of taking )(?<!notice of the )"
+    r"deposition(?!s?\s+(?:subpoena|notice))"
+)
+
 # Administrative paperwork that wraps a record: routing slips, cover letters, emails, declarations,
 # proofs of service, records requests, appointment/evaluation notices. These are checked SEPARATELY
 # from the document-type rules below (see match_rules), because such a title routinely names the
@@ -265,6 +277,7 @@ _ADMIN_RULES: tuple[re.Pattern, ...] = tuple(
         r"authori[sz]ation\b.{0,60}\b(?:release|disclos\w*|hipaa)\b"
         + r"|\b(?:release|disclos\w*|hipaa)\b.{0,60}authori[sz]ation",
         _ALLERGY_OR_IMMUNIZATION_SOURCE,
+        _DEPOSITION_PAPERWORK,
     )
 )
 
@@ -761,7 +774,20 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
             r"operative report|surgical patholog|patholog|operation performed|oversight physician",
             "8",
         ),
-        (r"deposition", "9"),
+        # A DEPOSITION'S PAPERWORK IS NOT THE DEPOSITION, 2026-12-10. The senior reviewer, on a copy
+        # service's "Deposition Subpoena for Production of Business Records" and its proof of
+        # service filed 9: "Deposition subpoenas being labeled as Depositions, when they should
+        # probably just be disregarded". A deposition subpoena orders a custodian to produce
+        # records; a notice of deposition sets one up. Neither is testimony. The word "deposition"
+        # in "deposition subpoena", "deposition notice" and "notice of (taking the) deposition"
+        # names the paperwork, so it no longer reaches this rule, and the administrative rule that
+        # names the phrase (`_DEPOSITION_PAPERWORK`) answers 100. Every other "deposition" still
+        # does: "Notice of Deposition and Deposition Transcript" keeps 9 on its second word.
+        #
+        # Measured read-only on the live box over finished records: reviewers unticked all 15 such
+        # subpoena rows and 38 of 40 notice rows, every one 1 to 4 pages with no page of testimony
+        # (a page of question-and-answer lines) - and kept the category 9 they were given.
+        (_DEPOSITION_WORD, "9"),
         (_AUTHORIZATION_SOURCE, "10"),
         (
             # A Compromise and Release is the settlement filed with the Appeals Board. It matched no
