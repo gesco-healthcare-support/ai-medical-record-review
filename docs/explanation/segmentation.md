@@ -537,6 +537,36 @@ the pieces no longer match and nothing is offered.
 merged; Gemini's drafts 273 of 1,198 (23%), on records finished before the 2026-10-28 rule, when
 reviewers merged less. That is why a wrong merge has to be visible and undone in one click.
 
+## A hospital paper's date (admission, not discharge)
+
+After the merges and before the injury dates, `backend/app/services/admission_dates.py`
+`date_unsigned_hospital_papers()` re-dates a row by its admission date when its pages show it has
+no date of service and no signed date - the senior reviewer's order of 2026-12-09, for every kind of
+report: "if there is a Date of Service (DOS) we should take that date, otherwise we should look for
+a date next to a doctor signature ... then third priority comes admit date, then discharge date". It
+reads the stored page text (`page_text_fn`), makes no model call, and runs on both backends.
+
+A row moves only when all of these hold: its first page labels exactly one admission date and one
+later discharge date; no date anywhere on its pages follows a date-of-service label (date of
+service, DOS, visit, exam, evaluation, encounter or appointment date, date seen, or the date of a
+surgery, operation, procedure, study or collection); neither date sits beside a signature word
+(signed, signature, e-signed, authenticated, attested, verified, finalized, dictated, transcribed,
+cosigned); the row's date is the discharge date and that date is printed only right after its
+"discharge" label; the row is not a diagnostic study, an operative report or a lab result (3, 8,
+14); and it is at most 20 pages. Anything less certain keeps the model's date. The engine logs
+`admission dates: n`.
+
+**Why a rule and not the prompt.** Measured read-only on the live box: where one of the two dates
+sits beside a signature, the draft already takes that date (117 of 120 rows signed on admission, 74
+of 77 signed on discharge), so one stay's papers signed on different days rightly differ. The error
+is the third step: on November and December drafts, of 414 rows with both dates and no date of
+service, 74 with neither date beside a signature took the discharge date, 58 of them where nothing
+but the discharge label prints that date. Telling the model the order in the segmentation prompt
+did not fix it: on the production windows of those records, two runs of today's wording took the
+admission date 37 and 36 times and the discharge date 35 and 38, and the reviewer's order 30 and
+44. Over every stored draft the rule moves 63 rows of 3,418 whose first page names both dates: 40
+General paperwork, 19 discharge summaries and 4 visits.
+
 ## Injury dates, read last
 
 After verification, each row's injury date is read once, in isolation, by

@@ -18,13 +18,14 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | Page text | `page_text.py` | Extracts each page's text once (text layer or OCR), stores it in `page_texts`, and reuses it in every stage. Filled at upload (the `ocr` queue) and again at Identify for anything missing; two passes at once share the pages. |
 | | `ocr.py` | Tesseract OCR over pages rasterized by Poppler; reads a condensed deposition sheet a quarter at a time. |
 | | `rasterise.py` | Renders pages to images for backends that cannot take an inline PDF, and for a Gemini PDF cut too heavy for one request. |
-| Segmentation | `segment_engine.py` | Runs identification: windows, the model call per window, the merge, categorizing, the verify pass, the visit merge, injury dates. |
+| Segmentation | `segment_engine.py` | Runs identification: windows, the model call per window, the merge, categorizing, the verify pass, the visit merge, a hospital paper's date, injury dates. |
 | | `windows.py` | Packs pages into overlapping windows by byte budget and page cap. |
 | | `gemini.py` | The segmentation prompt, response schema and tolerant row parsing. |
 | | `verify_pass.py` | Checks suspect boundaries and marks merge suggestions for the reviewer. |
 | | `deposition_tail.py` | Suggests as a merge a deposition's closing paperwork cut off as a short row of its own (`VISIT_MERGE_HINTS`, off by default). |
 | | `evaluation_pieces.py` | Suggests as merges the rows that continue a QME/AME evaluation cut at its records review (`SUGGEST_EVALUATION_PIECES`, off by default). |
 | | `visit_merge.py` | One visit's same-date pieces: merged when the model confirms one provider (`MERGE_VISIT_PIECES`), merged with no model call for the reviewer's copy (`AUTO_MERGE_VISIT_PIECES`), or hinted (`VISIT_MERGE_HINTS`); all off by default. Also the page a summary title is read from when a visit row opens on an RFA or a work status (`seed_title_pages`). |
+| | `admission_dates.py` | Dates a hospital paper with no date of service and no signed date by its admission date, not its discharge date (the senior reviewer's order). |
 | | `summary_doi.py` | Reads each row's date of injury; formats the DOI prefix for summaries. |
 | | `deposition_pages.py` | Finds a deposition transcript's own printed page numbers. |
 | Categorization | `classification.py` | The cascade: title rules, then an embedding model and a constrained LLM call that must agree. |
