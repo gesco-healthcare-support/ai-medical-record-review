@@ -3240,11 +3240,33 @@ def test_a_pre_operative_examination_is_a_treating_visit(title, before):
         ("Pre-Operative Consent", None),
         ("Pre-Op Lab Orders", "100"),
         ("Pre-Operative Call Log", None),
+        # Each exclusion, on a title that also has an exam word.
+        ("Anesthesia Pre-Operative Evaluation", None),
+        ("Nursing Pre-Operative Note", None),
+        ("Pre-Operative Checklist Report", None),
+        ("Pre-Operative Phone Call Note", None),
+        ("Pre-Operative Evaluation Consent", None),
+        ("Pre-Operative Registration Note", None),
+        ("Pre-Op Instructions Note", None),
+        ("Pre-Operative Verification Note", None),
+        ("Pre-Op Records Report", None),
+        ("Pre-Op Packet Note", None),
+        # A pre-operative test is a study, not the examination.
+        ("Pre-Operative Chest X-Ray Report", "3"),
+        ("Pre-Operative Lab Results", "14"),
+        ("Pre-Op Laboratory Report", None),
+        ("Pre-Operative EKG Report", None),
+        ("Pre-Operative Echocardiogram Report", None),
+        # No exam word: not the examination.
+        ("Pre-Op Photos", None),
         # Reviewers filed an initial pre-operative consultation 2, the comprehensive evaluation.
         ("Initial Comprehensive Preoperative Consultation", None),
         # A gastrointestinal procedure is category 4's own H&P, or a study.
         ("GI Outpatient Procedure H&P", "4"),
         ("Pre-op H&P for Colonoscopy", "3"),
+        ("Pre-Operative Evaluation for EGD", None),
+        ("Pre-Op Clearance - Endoscopy", None),
+        ("Pre-Op GI Evaluation", None),
         # Claimed already by other rules, unchanged.
         ("Pre-operative History and Physical", "1"),
         ("Pre-Op Progress Note", "1"),

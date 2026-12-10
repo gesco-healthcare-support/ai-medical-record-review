@@ -66,8 +66,9 @@ _DEPOSITION_WORD = (
 # A physician's pre-operative examination - see its entry in `_RULES`.
 _PRE_OP_EXAM = (
     r"^(?!.*(?:anesthe|nurs|checklist|orders?\b|instructions?|consent|registration|packet|request"
-    r"|\bcall\b|\blog\b|verification|record\b|\binitial\b|colonoscop|endoscop|\begd\b|\bgi\b))"
-    r"(?=.*(?:\bpre-?\s?op(?:erative)?\b|\bpreop(?:erative)?\b|\bpre-?\s?surg))"
+    r"|\bcall\b|\blog\b|verification|records?\b|\binitial\b|colonoscop|endoscop|\begd\b|\bgi\b"
+    r"|\blabs?\b|laborator|\bresults?\b|\bekg\b|\becg\b|electrocardiogra|echocardiogra))"
+    r"(?=.*(?:\bpre-?\s?op(?:erative)?\b|\bpre-?\s?surg))"
     r"(?=.*\b(?:exam(?:ination)?s?|evaluations?|consult(?:ation)?s?|clearance"
     r"|history (?:and|&) physical|h ?& ?p|report|visit|note)\b)"
 )
@@ -765,24 +766,6 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # the rule fires on what the reviewers were describing.
         (rf"^(?=.*(?:{_AUTHORIZATION_SOURCE})).*(?:{_ORDERS_SOURCE})", "10"),
         (_ORDERS_SOURCE, "100"),
-        # A PRE-OPERATIVE EXAMINATION IS A TREATING VISIT, 2026-12-10. The senior reviewer, on a
-        # "Pre-Operative Examination Report" (an internist's clearance before a shoulder
-        # arthroscopy) the cascade filed 4: "Pre-Op report gets labeled as a category 4 (Non-Ortho
-        # outpatient procedure) despite being for an ortho surgery. Should be a category 1". No
-        # rule matched such a title, so the cascade re-decided it each time - 4, 2, 100, 13, 14 -
-        # and "Preoperative Report" reached the operative-report rule (8) on its last two words.
-        #
-        # A physician's pre-operative examination, evaluation, consultation, clearance, H&P,
-        # report, visit or note answers 1. Not claimed: an anesthesia or nursing assessment, a
-        # checklist, instructions, a consent, registration or a packet, a request, a call log, a
-        # verification or a record (reviewers leave those unticked, in 4 or 100); an "initial"
-        # pre-operative consultation (reviewers filed those 2, the comprehensive evaluation); and a
-        # gastrointestinal procedure (category 4's own H&P). Orders are rule 13 and 14, above.
-        #
-        # Measured read-only on the live box over finished records: 25 rows change answer. The
-        # reviewer had filed 18 of them 1 (every one ticked, from 4, 2, 8, 13, 14 and 100), left 6
-        # in 4 (4 unticked) and 1 in 2. 26 distinct titles on the box change, none away from 1.
-        (_PRE_OP_EXAM, "1"),
         # MODALITY terms only. `laborator` used to be here and it defeated D-01/D-02 entirely: that
         # register item made 3 modality-based and 14 specimen-based, and rewrote both taxonomy
         # descriptions so the embedding and LLM stages agree - but rules run FIRST and short-circuit,
@@ -797,6 +780,27 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
             r"|mammogram|sleep study|colonoscopy|dexa|ultrasound|radiolog",
             "3",
         ),
+        # A PRE-OPERATIVE EXAMINATION IS A TREATING VISIT, 2026-12-10. The senior reviewer, on a
+        # "Pre-Operative Examination Report" (an internist's clearance before a shoulder
+        # arthroscopy) the cascade filed 4: "Pre-Op report gets labeled as a category 4 (Non-Ortho
+        # outpatient procedure) despite being for an ortho surgery. Should be a category 1". No
+        # rule matched such a title, so the cascade re-decided it each time - 4, 2, 100, 13, 14 -
+        # and "Preoperative Report" reached the operative-report rule (8) on its last two words.
+        #
+        # A physician's pre-operative examination, evaluation, consultation, clearance, H&P,
+        # report, visit or note answers 1. Not claimed: an anesthesia or nursing assessment, a
+        # checklist, instructions, a consent, registration or a packet, a request, a call log, a
+        # verification or a record (reviewers leave those unticked, in 4 or 100); an "initial"
+        # pre-operative consultation (reviewers filed those 2, the comprehensive evaluation); a
+        # gastrointestinal procedure (category 4's own H&P); and a pre-operative test - labs,
+        # results, an EKG or an echocardiogram - which is a study. Below the orders rules and the
+        # imaging rule, so a pre-operative order is an order and a pre-operative x-ray an x-ray;
+        # above the operative-report rule, which "Preoperative Report" would otherwise reach.
+        #
+        # Measured read-only on the live box over finished records: 25 rows change answer. The
+        # reviewer had filed 18 of them 1 (every one ticked, from 4, 2, 8, 13, 14 and 100), left 6
+        # in 4 (4 unticked) and 1 in 2. 26 distinct titles on the box change, none away from 1.
+        (_PRE_OP_EXAM, "1"),
         (
             r"operative report|surgical patholog|patholog|operation performed|oversight physician",
             "8",

@@ -90,8 +90,8 @@ comment in the code records why it sits where it does. In order:
 | 11 | A primary treating physician's (or PTP's) report with an RFA: the PTP named, a word naming the report (re-evaluation, evaluation, report, progress, follow-up, visit, exam), and RFA or request for authorization; not an initial report | 1 |
 | 12 | The same, for the primary treating physician's initial report | 2 |
 | 13 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
-| 14 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation or a GI procedure | 1 |
-| 15 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
+| 14 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
+| 15 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation, a GI procedure or a pre-operative test (labs, results, EKG, echocardiogram) | 1 |
 | 16 | Operative report, pathology, operation performed | 8 |
 | 17 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
 | 18 | RFA, request for authorization | 10 |
@@ -129,10 +129,10 @@ Seven placements show the pattern:
 - The supplemental-request rule sits above the supplemental-report rule, and is directional (the
   request words must come before "supplement"), because "Supplemental Report in Response to Your
   Request" is the real report and must not be sent to General.
-- Orders (rule 13) sit above imaging (rule 15), so "Radiology Order" is an order, not a study.
-- The pre-operative examination rule (14) sits above imaging and the operative-report rule (16),
-  so "Preoperative Report" is the internist's or surgeon's examination before surgery (1) rather
-  than an operative report (8). The senior reviewer, 2026-12-10, on a pre-operative examination
+- Orders (rule 13) sit above imaging (rule 14), so "Radiology Order" is an order, not a study.
+- The pre-operative examination rule (15) sits below imaging (14) and above the operative-report
+  rule (16): "Preoperative Report" is the internist's or surgeon's examination before surgery (1)
+  rather than an operative report (8), while a pre-operative x-ray is still an x-ray (3). The senior reviewer, 2026-12-10, on a pre-operative examination
   report the model had filed 4 (a non-orthopedic procedure's H&P) before a shoulder arthroscopy:
   "Should be a category 1". Below the orders rules, so pre-op orders are orders. Measured on
   the live box: of 25 finished rows whose answer changes, reviewers had filed 18 under 1, all
