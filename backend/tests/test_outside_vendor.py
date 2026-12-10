@@ -259,6 +259,22 @@ async def test_the_choice_is_shown_and_moves_the_record_out_of_the_queue_and_bac
     ]
 
 
+async def test_a_value_asked_before_reads_as_in_house(client):
+    """GUARD: E-DATA and LEONARDO, asked until 2026-11-20, show as in house on Edit upload, the
+    two choices it offers - and saving that moves nothing."""
+    _, uploader = _user()
+    await _login(client, uploader)
+    doc_id = (await _combine(client)).json()["id"]
+    with get_sessionmaker()() as session:
+        session.get(Document, doc_id).review_source = "edata"
+        session.commit()
+
+    got = (await client.get(f"/api/documents/{doc_id}/upload")).json()
+
+    assert got["review_source"] == "in_house"
+    assert (await _edit(client, doc_id)).json()["in_team_queue"] is True
+
+
 async def test_a_started_record_stays_with_its_reviewer_when_marked_in_house(client):
     """GUARD: in house puts back in the queue only a record nobody has started."""
     uploader_id, uploader = _user()
