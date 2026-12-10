@@ -79,32 +79,47 @@ def test_the_rows_are_re_dated_and_counted():
 
 
 def test_a_date_of_service_keeps_the_rows_date():
-    """GUARD: the first step - a labelled date of service decides, not this rule."""
-    paper = _PAPER + "Date of Service: 11/05/2026\n"
+    """GUARD: the first step - a labelled date of service decides, not this rule. (A day other than
+    the discharge, so only the date-of-service check can leave the row.)"""
+    paper = _PAPER + "Date of Service: 11/03/2026\n"
     assert admission_date(_row(), _pages(paper, _SECOND_PAGE)) is None
 
 
 def test_a_date_of_service_on_a_later_page_keeps_the_rows_date():
     """GUARD: any page of the row may carry the date of service."""
-    assert admission_date(_row(), _pages(_PAPER, "DOS: 11/05/2026\n")) is None
+    assert admission_date(_row(), _pages(_PAPER, "DOS: 11/04/2026\n")) is None
 
 
 def test_the_day_of_a_procedure_keeps_the_rows_date():
     """GUARD: a surgery, procedure or study date is that document's date of service."""
-    paper = _PAPER + "Date of Procedure: 11/05/2026\n"
+    paper = _PAPER + "Date of Procedure: 11/02/2026\n"
     assert admission_date(_row(), _pages(paper, _SECOND_PAGE)) is None
 
 
+_ADMITTED_AND_ADVICE = (
+    "Admission Date: 11/01/2026\n"
+    "Follow up with your doctor in one week. Keep the wound dry and clean.\n"
+)
+
+
 def test_a_discharge_date_beside_a_signature_keeps_the_rows_date():
-    """GUARD: the second step - the date the paper was signed decides."""
-    signed = "Electronically signed by Sample Doctor, MD on 11/05/2026 14:32\n"
-    assert admission_date(_row(), _pages(_PAPER, signed)) is None
+    """GUARD: the second step - the date the paper was signed decides. The discharge label's own
+    date, with the signature word after it or before it."""
+    after = _ADMITTED_AND_ADVICE + "Discharge Date: 11/05/2026 Electronically signed by Sample MD\n"
+    before = _ADMITTED_AND_ADVICE + "Signed by Sample Doctor, MD. Discharge Date: 11/05/2026\n"
+    unsigned = _ADMITTED_AND_ADVICE + "Discharge Date: 11/05/2026\n"
+    assert admission_date(_row(), _pages(after, _SECOND_PAGE)) is None
+    assert admission_date(_row(), _pages(before, _SECOND_PAGE)) is None
+    assert admission_date(_row(), _pages(unsigned, _SECOND_PAGE)) == "11/01/2026"
 
 
 def test_an_admission_date_beside_a_signature_keeps_the_rows_date():
-    """GUARD: a signature on either date means the model's reading of the signature stands."""
-    signed = "Dictated 11/01/2026 by Sample Doctor, MD\n"
-    assert admission_date(_row(), _pages(_PAPER, signed)) is None
+    """GUARD: a signature on either date means the model's reading of the signature stands - the
+    signature word before the date or after it."""
+    before = "Dictated 11/01/2026 by Sample Doctor, MD\n"
+    after = "11/01/2026 14:02 Electronically signed by Sample Doctor, MD\n"
+    assert admission_date(_row(), _pages(_PAPER, before)) is None
+    assert admission_date(_row(), _pages(_PAPER, after)) is None
 
 
 def test_a_discharge_date_printed_on_its_own_keeps_the_rows_date():
