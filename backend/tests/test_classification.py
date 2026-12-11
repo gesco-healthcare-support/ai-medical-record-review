@@ -3404,6 +3404,10 @@ def test_the_reviewers_december_11_titles(title, before, after):
         ("Orthopedic Follow-up Evaluation of a Primary Treating Physician", "1"),
         ("Primary Treating Physician's Re-Evaluation Report and Request for Authorization", "1"),
         ("Primary Treating Physician's Orthopedic Evaluation Report", None),
+        # ... even when it also says comprehensive or medical-legal.
+        ("Primary Treating Physician's Comprehensive Orthopedic Re-Evaluation", None),
+        ("PTP Comprehensive Reevaluation Report", None),
+        ("Primary Treating Physician's Medical-Legal Follow-up Evaluation", "1"),
         ("Primary Treating Physician's Progress Report (PR-2)", "1"),
         ("Primary Treating Physician's Supplemental Medical-Legal Evaluation", None),
         ("Initial Orthopedic Evaluation", None),
