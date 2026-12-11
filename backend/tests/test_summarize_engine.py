@@ -4282,8 +4282,10 @@ def test_a_credential_after_the_surname_is_turned_first_name_first(title, expect
 @pytest.mark.parametrize(
     "title",
     [
-        # a whole name before the credential: the comma starts a second credential
+        # a whole name before the credential: the comma starts a second credential, or another
+        # name - either way not a surname to turn round
         "ANNA WALKER PT, OCS. CITY THERAPY. PT NOTE",
+        "ANNA WALKER MD, OWEN. CITY CLINIC. CONSULTATION",
         # a second credential or a degree after the comma, not a given name
         "WALKER PT, OCS. CITY THERAPY. PT NOTE",
         "WALKER PT, MSPT. CITY THERAPY. PT NOTE",
