@@ -107,6 +107,7 @@ from app.services.reporting import (
 from app.services.row_checks import category_checks
 from app.services.rows import validate_rows
 from app.services.summarize_engine import (
+    audit_title_breaks,
     category_title,
     consistent_titles,
     fold_record_entries,
@@ -3060,12 +3061,28 @@ def _first_page_formats(summaries: list[Summary]) -> list | None:
     return title_formats.first_page_formats(session, summaries[0].document_id, pages)
 
 
+def _shown_title(summary: Summary) -> str:
+    """The title a reader is shown: the reviewer's, else the audit's correction, else the model's
+    own - but a stored correction `audit_title_breaks` refuses (it drops the document type, adds
+    garble or brings in the patient's name) shows the model's own title, without a re-run. Used
+    wherever `Summary.effective_title` was: the Summaries tab, the Word letter and linked PDF, the
+    cover page."""
+    if summary.edited_title is not None:
+        return summary.edited_title
+    corrected = summary.verified_title
+    document = getattr(summary, "document", None)
+    surname = getattr(document, "patient_last_name", None)
+    if corrected is not None and not audit_title_breaks(summary.title, corrected, surname):
+        return corrected
+    return summary.title
+
+
 def _tab_title(summary: Summary) -> str:
     """One summary's title as the Summaries tab shows it before the record-level passes: a title
     stored before a title rule (no date, address or license number, name order, health system,
     PR-2, category) reads tidy without a re-run - the same `tidy_title` the export applies. A
     reviewer-typed title is theirs."""
-    title = summary.effective_title()
+    title = _shown_title(summary)
     if summary.edited_title is not None:
         return title
     return category_title(tidy_title(title), summary.row_category)
@@ -3519,7 +3536,7 @@ def _export_title_and_text(summary: Summary, *, with_pages: bool = False) -> tup
     it from here.
     """
     title = presentable_title(
-        summary.effective_title(),
+        _shown_title(summary),
         reviewer_edited=summary.edited_title is not None,
         category=summary.row_category,
     )
@@ -3988,7 +4005,7 @@ def _delivered_entries(session: Session, document: Document) -> dict[int, list[t
         if summary.row_start is None:
             continue
         title = presentable_title(
-            summary.effective_title(),
+            _shown_title(summary),
             reviewer_edited=summary.edited_title is not None,
             category=summary.row_category,
         )

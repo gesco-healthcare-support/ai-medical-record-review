@@ -599,8 +599,26 @@ When a guard fires the raw body ships and the issues are still stored, so the re
 was flagged. The title correction is applied independently, through `_usable_title()` again, and is
 stored in `verified_title` only when it differs.
 
+A title correction that breaks the title is not applied (`audit_title_breaks()`): one that drops
+the document type the title named, adds OCR garble (a digit inside letters, a `;` or a `_`), or
+brings in the record's patient's surname. The audit reads OCR text only, where a header block or
+a logo is broken letters. Two reviewer reports of 2026-12-11, both on summaries whose body
+rewrite had been refused: a title left as only `<NAME>, MD`, and a CT title holding the
+patient's name and garble. Measured on the live box over the 4,106 titles the audit corrected:
+78 did one of the three, and where a reviewer retyped such a title, theirs was closer to the
+original 19 times and to the correction 5 times. The patient's name is judged where the record
+is known: a stored correction that `audit_title_breaks()` refuses shows the model's own title on
+the Summaries tab, in the Word letter and linked PDF and on the cover page
+(`documents._shown_title()`), without a re-run.
+
+The model's own title is held to two of the same in `_usable_title()`: a garbled one falls back
+to the row title, as an over-long one does, and one that is only an author (`NAME, CREDENTIAL`
+with nothing after it) takes the row title as its document type when the row title names one.
+A title the model wrote that way and stored before this change keeps it until a Re-draft.
+
 What is displayed and exported is `edited` over `verified` over raw, for body and title separately
-(`backend/app/models.py` `Summary.effective_text()`, `Summary.effective_title()`). The listing
+(`backend/app/models.py` `Summary.effective_text()`, `Summary.effective_title()`; the title through
+`documents._shown_title()`, which skips a correction `audit_title_breaks()` refuses). The listing
 derives three review flags from the stored columns: `verifyChanged` (a rewrite was applied),
 `verifyKeptRaw` (issues found, rewrite rejected) and `verifyFailed` (an audit was requested and did
 not complete). With `verifyChanged` it also sends `originalText`, the model's own body, so the
