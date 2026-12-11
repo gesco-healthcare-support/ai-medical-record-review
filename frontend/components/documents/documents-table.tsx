@@ -126,8 +126,8 @@ type RowActions = {
   /** Who may change a record's upload: in the team queue its uploader and admins (the server
    *  refuses anyone else). */
   mayEditUpload?: (doc: DocumentListItem) => boolean;
-  /** Download the record's PDF as received - for a record put together from received files,
-   *  with its billing sheet on top. Without it the menu saves the file at once. */
+  /** Download the record's PDF as received - for a record put together from received files and
+   *  reviewed in house, with its billing sheet on top. Without it the menu saves the file at once. */
   onDownloadRaw?: (doc: DocumentListItem) => void;
 };
 

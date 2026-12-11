@@ -91,7 +91,7 @@ behaviour is documented in the [HTTP API reference](http-api.md).
 | `saveUploadEdit()` | `PUT /documents/{id}/upload` | JSON: the fields as typed (`appointment_date` empty for `SUPP` or `LATE`), `files` (each `{part, kind}` or `{token, kind}`, in the order listed) and `files_version` | as GET, plus `page_count`, `rebuilt`, `in_team_queue`, `patient_records` | `useSaveUploadEdit()` in `EditUploadDialog`; the lists, the record and its billing sheet are read again |
 | `uploadedFilePreviewUrl()` | `GET /documents/{id}/upload/files/{part}/preview` | - | a PNG of the first page of one of the record's files | "Page 1" on a file's card in `EditUploadDialog` |
 | `downloadBillingSheet()` | `GET /documents/{id}/billing-sheet` (`billingSheetUrl()`) | - | the one-page PDF as an attachment, saved by the browser's download manager from a plain link | "Download PDF" in `BillingSheetDialog`, offered whenever nothing is unsaved; a deposition count not known yet prints blank (`depoPending` in `frontend/lib/billing-sheet.ts`) |
-| `downloadRawPdf()` | `GET /documents/{id}/raw` (`rawPdfUrl()`) | - | the record's PDF as an attachment - for a record put together from received files, with its billing sheet as page 1 - saved by the browser's download manager from a plain link | "Download raw PDF" in each record's row menu (`DocumentsTable`, through `DocumentsView`'s `downloadRaw`), handed to the browser at once; for a record with `received_on`, `getBillingSheet()` follows and a toast says when the sheet's deposition pages print blank (`The deposition pages on its billing sheet are blank: the record's pages are still being read. Type them on the billing sheet, or download again later.`) |
+| `downloadRawPdf()` | `GET /documents/{id}/raw` (`rawPdfUrl()`) | - | the record's PDF as an attachment - for a record put together from received files and reviewed in house, with its billing sheet as page 1 (an outside vendor's record has none: its sheet is downloaded on its own) - saved by the browser's download manager from a plain link | "Download raw PDF" in each record's row menu (`DocumentsTable`, through `DocumentsView`'s `downloadRaw`), handed to the browser at once; for a record with `received_on` that is not an outside vendor's, `getBillingSheet()` follows and a toast says when the sheet's deposition pages print blank (`The deposition pages on its billing sheet are blank: the record's pages are still being read. Type them on the billing sheet, or download again later.`) |
 | `setCompleted()` | `PUT /documents/{id}/completed` | `{completed}` | Document listing | `useSetCompleted()` in `DocumentsView` (the list is patched at once, then read again) |
 | `setPatientId()` | `PUT /documents/{id}/patient-id` | `{patient_id}` | Document listing plus `patient_records` | `PatientIdLine` on the workbench (saves on Enter or when the box loses focus) |
 | `deleteDocument()` | `DELETE /documents/{id}` | - | `{ok}` | `useDeleteDocument()` in `DocumentsView` |
@@ -392,7 +392,8 @@ Upload anyway?" listing each such file; Go back returns to the form, Upload anyw
 is refused: re-running a case is the uploader's choice. Removing a file, or closing the dialog
 without making a record, deletes the staged file on the server. "Download raw PDF" in a record's
 row menu saves the record's PDF as it was uploaded - for a record uploaded with "Upload records",
-the file or the joined files with its billing sheet on top as page 1 - for the office's backup.
+the file or the joined files with its billing sheet on top as page 1 (not for an outside vendor's
+record, whose sheet is downloaded on its own) - for the office's backup.
 It downloads at once; while the record's pages are still being read the sheet's deposition pages
 print blank, and a toast says so.
 

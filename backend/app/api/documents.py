@@ -2203,8 +2203,12 @@ def download_raw_pdf(
     it (the office's ask, 2026-11-23): page 1 is the sheet as it stands now, then the record page
     for page. The stored record never holds the sheet - it is built onto a copy for this download
     and the copy deleted once sent - so Identify and the summaries never see it. It never waits for
-    the record's pages to be read: a deposition count not known yet prints blank."""
-    if document.received_on is None:
+    the record's pages to be read: a deposition count not known yet prints blank.
+
+    Not for a record an OUTSIDE VENDOR reviews (2026-12-11, Levon): its raw PDF is the record alone,
+    as it was received, and the uploader downloads the billing sheet on its own (D8b), as the
+    office sends the two separately. In-house records are unchanged."""
+    if document.received_on is None or document.review_source == billing_sheet.OUTSIDE_VENDOR:
         audit(session, "download_raw", user.id, document.id)
         return _raw_response(document.stored_path, document)
     sheet = _sheet_pdf(session, document)

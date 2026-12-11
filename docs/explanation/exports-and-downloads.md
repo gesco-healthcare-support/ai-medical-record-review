@@ -48,6 +48,10 @@ uploader's report of 2026-11-24: about 10 minutes on a 900-page record): the she
 is known the moment the record is put together, and its deposition pages print blank until every
 counted page has been read. The row menu hands the browser the download at once, then looks at the
 sheet (`GET .../billing`) and says so in a toast when the deposition pages are not known yet.
+A record an OUTSIDE VENDOR reviews is the exception (Levon, 2026-12-11): its raw PDF is the record
+alone, byte for byte as it was received, and the uploader downloads its billing sheet on its own
+("Billing sheet" in the same menu), as the office sends the two separately. Choosing In-house (the
+preset) changes nothing.
 
 Not a deliverable either: "Download PDF" on a record's billing sheet
 (`GET /api/documents/{id}/billing-sheet`, `backend/app/services/billing_sheet.py`) saves the office's
