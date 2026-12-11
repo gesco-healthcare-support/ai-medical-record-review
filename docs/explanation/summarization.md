@@ -826,6 +826,23 @@ provider, a clinic and a PR-2 the way the letter will:
 - **One name for a PR-2.** `consistent_report_types()` gives a category-1 document type of just
   `PROGRESS REPORT` the PR-2 name when the same author's category-1 entries in the record name the
   form; measured, 25 of 26 such titles sat on pages that print `PR-2`.
+- **One document type and one facility per format.** `same_format_titles()` (the senior reviewer,
+  2026-12-10: "These three reports are the exact same format, but one of them includes Concentra as
+  the facility while the other two don't. Also, the titles are different") groups a record's
+  category-5 notes whose first pages are one format - the labels printed in their header block
+  (`title_formats.py`: at least five labels each, at least 60% of them shared) - and whose authors
+  share a discipline (from the credential: D.C. chiropractic, P.T. physical therapy, L.Ac.
+  acupuncture; else from the document type). In a group, a plain visit-note wording (`NOTE`,
+  `VISIT NOTE`, `PROGRESS NOTE`, `REPORT`, `DAILY NOTE`, `SOAP NOTE`, `TREATMENT NOTE` ...) takes
+  the group's commonest - on a tie the one written with its discipline, then the first in the
+  record -, and a note naming no facility takes the group's one facility (none when the group names
+  two, or when it holds a digit, an address). An evaluation, a re-evaluation or a plan of care
+  keeps its own type, and for physical and occupational therapy a progress note (the periodic
+  re-assessment) is never made a daily note. Run where the caller has the page text: the Summaries
+  tab and the Word and PDF letters; not a bundle, which holds no category-5 notes. Replayed on the
+  live box: 507 titles in 77 records change; on titles reviewers had retyped, the type moved to
+  theirs 40 times and away 6, the facility 32 times and away 4. A reviewer's title is never
+  rewritten; its wording wins its group and its facility counts.
 - **Same-visit folding.** `fold_record_entries()` makes one entry of a visit: the category-1
   entries with the same author, credential and date string, or the category-5 entries (therapy,
   chiropractic, acupuncture) with the same author, credential and date string, together with the

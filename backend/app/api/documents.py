@@ -24,7 +24,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from rq.command import send_stop_job_command
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, inspect, select, update
 from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session, object_session, selectinload
 
@@ -70,6 +70,7 @@ from app.services import (
     previous_reviews,
     received_files,
     team_queue,
+    title_formats,
     upload_edit,
 )
 from app.services.aggregate import merge_pdfs
@@ -3046,6 +3047,19 @@ def summarize_start(
     return {"ok": True}
 
 
+def _first_page_formats(summaries: list[Summary]) -> list | None:
+    """Each summary's first page format (`title_formats`), for the record-level title pass that
+    gives one-format therapy notes one document type and one facility; None without summaries or
+    a session they were loaded in (an object that is no database row has none), which leaves that
+    one pass out."""
+    state = inspect(summaries[0], raiseerr=False) if summaries else None
+    session = state.session if state is not None else None
+    if session is None:
+        return None
+    pages = [s.row_start for s in summaries]
+    return title_formats.first_page_formats(session, summaries[0].document_id, pages)
+
+
 def _tab_title(summary: Summary) -> str:
     """One summary's title as the Summaries tab shows it before the record-level passes: a title
     stored before a title rule (no date, address or license number, name order, health system,
@@ -3074,6 +3088,7 @@ def _tab_titles(document: Document) -> dict[Summary, str]:
         [core for _, core, _ in split],
         [str(s.row_category) for s in delivered],
         [s.edited_title is not None for s in delivered],
+        _first_page_formats(delivered),
     )
     return {
         s: head + core + tail
@@ -3564,7 +3579,8 @@ def _record_pass(
     lab's folds into one, in place of the visit fold."""
     locked = [s.edited_title is not None for s in summaries]
     categories = [str(s.row_category) for s in summaries]
-    titles = consistent_titles([e[key] for e in entries], categories, locked)
+    formats = _first_page_formats(summaries)
+    titles = consistent_titles([e[key] for e in entries], categories, locked, formats)
     entries = [{**e, key: t} for e, t in zip(entries, titles, strict=True)]
     return fold_record_entries(entries, categories, key, by_date=by_date)
 
