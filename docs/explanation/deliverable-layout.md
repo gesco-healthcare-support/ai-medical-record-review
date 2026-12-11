@@ -145,6 +145,11 @@ front of the combined pages.
   a title a reviewer typed is left as typed.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
+  So does a `SURNAME CREDENTIAL, GIVEN` opening, copied from a hospital system that signs a note
+  that way (`WALKER RES, OWEN` becomes `OWEN WALKER, RES`): nobody writes a credential between a
+  given name and a surname, so that shape cannot be anything else. Only one given name and a
+  middle initial are read there, so `WALKER PT, OCS` (a second credential) is left alone. A
+  reviewer reported it on 2026-12-11; 7 titles on the live box had it.
   Any other surname-first opening - `SMITH, JOHN MD.` with no comma before the credential, or
   `SMITH, JOHN.` with none - is turned round only when another title in the same record names that
   person first name first (`first_name_first_in_record()`, the first of the `consistent_titles()`
