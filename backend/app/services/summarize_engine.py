@@ -2348,6 +2348,13 @@ _DEGREES = frozenset(
         "CPE",
         "FAAPMR",
         "ABPMR",
+        "OCS",
+        "SCS",
+        "CHT",
+        "COMT",
+        "FAAOMPT",
+        "CERT",
+        "MTC",
     }
 )
 _SURNAME_PARTICLES = frozenset(
@@ -2380,12 +2387,57 @@ def _is_given_names(text: str) -> bool:
     return _is_name(text, 5) and any(w.rstrip(".").upper() not in _NAME_SUFFIXES for w in words)
 
 
-def _first_name_first(title: str) -> str:
-    """``title`` with a ``SURNAME, GIVEN NAMES, CREDENTIAL`` opening turned to ``GIVEN NAMES
-    SURNAME, CREDENTIAL`` - see the note above. Anything else is returned unchanged."""
-    match = _SURNAME_FIRST.fullmatch(title)
+# A CREDENTIAL BETWEEN THE SURNAME AND THE GIVEN NAME. Some hospital record systems sign a note
+# "Mason RES, Thomas" - surname, credential, comma, given name - and the title copies it: "MASON
+# RES, THOMAS. <FACILITY>. ORTHOPEDIC SURGERY IP PROGRESS NOTE" (a reviewer, 2026-12-11: "Still an
+# occasional issue where the name is Last name, First name instead of First Name Last Name"). One
+# comma, so the shape above never saw it. It cannot be anything else either: nobody writes a
+# credential between a given name and a surname. RES (a resident physician) is the credential that
+# system prints most; any credential `_CREDENTIAL` knows counts too.
+#
+# Claimed only as the whole author element: a surname (with its particles), the credential, then
+# ONE given name and at most a middle initial, ending the element. "JANE SMITH PT, OCS" - a full
+# name with a second credential after the comma - is left alone, by the one-surname rule and by
+# the degree list.
+_CREDENTIAL_AFTER_SURNAME = re.compile(
+    r"(?P<surname>[^,.]{1,60}) (?P<credential>[^ ,]{1,12}), (?P<given>[A-Z][A-Z'\-]{1,24})"
+    r"(?: (?P<middle>[A-Z])(?P<dot>\.)?)?(?P<rest>.*)",
+    re.S | re.I,
+)
+_RESIDENT = frozenset({"RES", "RESIDENT"})
+# What may follow the author element: the next element, the end, or the stored decoration.
+_ELEMENT_END = re.compile(r"(?:\.(?: |$)| \[| \(|$)", re.S)
+
+
+def _credential_after_surname(title: str) -> str:
+    """``title`` with a ``SURNAME CREDENTIAL, GIVEN`` opening turned to ``GIVEN SURNAME,
+    CREDENTIAL`` - see the note above. Anything else is returned unchanged."""
+    match = _CREDENTIAL_AFTER_SURNAME.fullmatch(title)
     if not match:
         return title
+    surname, credential, given, middle, dot, rest = match.group(
+        "surname", "credential", "given", "middle", "dot", "rest"
+    )
+    bare = credential.rstrip(".")
+    is_credential = bare.upper() in _RESIDENT or _CREDENTIAL.fullmatch(bare + ".")
+    # A middle initial's period can also be the one that ends the element ("THOMAS J. <FACILITY>").
+    ends = _ELEMENT_END.match(rest) or (dot and rest.startswith(" "))
+    if not (is_credential and ends and _is_surname(surname) and _is_given_names(given)):
+        return title
+    name = f"{given} {middle}{dot or ''} {surname}" if middle else f"{given} {surname}"
+    if dot and rest.startswith(" ") and not credential.endswith("."):
+        credential += "."
+    return f"{name}, {credential}{rest}"
+
+
+def _first_name_first(title: str) -> str:
+    """``title`` with a ``SURNAME, GIVEN NAMES, CREDENTIAL`` opening turned to ``GIVEN NAMES
+    SURNAME, CREDENTIAL`` - see the note above - or a ``SURNAME CREDENTIAL, GIVEN`` one turned to
+    ``GIVEN SURNAME, CREDENTIAL`` (`_credential_after_surname`). Anything else is returned
+    unchanged."""
+    match = _SURNAME_FIRST.fullmatch(title)
+    if not match:
+        return _credential_after_surname(title)
     surname, given, rest = match.groups()
     credential = re.match(r"\S+", rest)
     if not (
@@ -2394,7 +2446,8 @@ def _first_name_first(title: str) -> str:
         and credential
         and _CREDENTIAL.fullmatch(credential.group(0).rstrip(",.") + ".")
     ):
-        return title
+        # A later comma (a facility's "<NAME>, <CITY>") gives the two-comma shape a match too.
+        return _credential_after_surname(title)
     surname_words, given_words = surname.split(), given.split()
     suffix = [w for w in (surname_words[-1:] + given_words[-1:]) if w.rstrip(".") in _NAME_SUFFIXES]
     core = [w for w in given_words + surname_words if w not in suffix]
