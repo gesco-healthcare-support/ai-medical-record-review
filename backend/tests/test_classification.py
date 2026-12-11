@@ -3277,3 +3277,53 @@ def test_a_pre_operative_examination_is_a_treating_visit(title, before):
 def test_the_pre_op_rule_leaves_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rule existed."""
     assert classification.match_rules(title) == expected
+
+
+# A HEALTH INSURANCE CLAIM FORM, 2026-12-11: the CMS-1500 ("HCFA") a provider bills on, and the
+# hospital's UB-04 / UB-92. Reviewers left 382 of 404 such reviewed rows unticked on the live box,
+# and none ever got a summary.
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Health Insurance Claim Form", None),
+        ("HEALTH INSURANCE CLAIM FORM", None),
+        ("Health Insurance Claim Form (CMS-1500)", None),
+        ("CMS-1500 Claim Form", None),
+        ("CMS 1500", None),
+        ("HCFA 1500 Form", None),
+        ("UB-04", None),
+        ("UB04 Claim", None),
+        ("UB-92 Hospital Claim", None),
+        # A bill names the service it bills, and is still the bill.
+        ("Health Insurance Claim Form - Physical Therapy", "5"),
+        ("Health Insurance Claim - Chiropractic Services", "5"),
+        ("Health Insurance Claim Form - MRI Lumbar Spine", "3"),
+    ],
+)
+def test_a_health_insurance_claim_form_is_general(title, before):
+    """DEMONSTRATES: the claim form answers 100; it answered another rule or nothing before."""
+    assert before != "100"
+    assert classification.match_rules(title) == "100"
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # The workers' compensation claim forms keep category 7: they do not name these forms.
+        ("DWC-1 Claim Form", "7"),
+        ("Claim Form DWC 1", "7"),
+        ("Workers' Compensation Claim Form", "7"),
+        ("Application for Adjudication of Claim", "7"),
+        ("Employee's Claim for Workers' Compensation Benefits", None),
+        # A claim form named nothing more, or another insurance paper: left as before.
+        ("Claim Form", None),
+        ("Health Insurance Card", None),
+        ("Health Insurance Information", None),
+        # "UB" or a "4" elsewhere in a title is not the UB-04.
+        ("UB Medicine Progress Note", "1"),
+        ("Club 4 Physical Therapy Note", "5"),
+    ],
+)
+def test_the_claim_form_rule_leaves_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected
