@@ -24,7 +24,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from rq.command import send_stop_job_command
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, inspect, select, update
 from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session, object_session, selectinload
 
@@ -3049,9 +3049,11 @@ def summarize_start(
 
 def _first_page_formats(summaries: list[Summary]) -> list | None:
     """Each summary's first page format (`title_formats`), for the record-level title pass that
-    gives one-format therapy notes one document type and one facility; None without a session or
-    summaries, which leaves that one pass out."""
-    session = object_session(summaries[0]) if summaries else None
+    gives one-format therapy notes one document type and one facility; None without summaries or
+    a session they were loaded in (an object that is no database row has none), which leaves that
+    one pass out."""
+    state = inspect(summaries[0], raiseerr=False) if summaries else None
+    session = state.session if state is not None else None
     if session is None:
         return None
     pages = [s.row_start for s in summaries]
