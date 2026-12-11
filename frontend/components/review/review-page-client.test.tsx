@@ -28,8 +28,14 @@ vi.mock("@/components/review/review-editor", () => ({
 // The stub carries a button that calls the prop, because `onGotoSummarizeStep` is wiring owned by
 // THIS component - a stub that cannot invoke it leaves the empty state's only escape route untested.
 vi.mock("@/components/review/summaries-view", () => ({
-  SummariesView: ({ onGotoSummarizeStep }: { onGotoSummarizeStep: () => void }) => (
-    <div data-testid="summaries-view">
+  SummariesView: ({
+    onGotoSummarizeStep,
+    nothingToReview,
+  }: {
+    onGotoSummarizeStep: () => void;
+    nothingToReview?: boolean;
+  }) => (
+    <div data-testid="summaries-view" data-nothing-to-review={String(Boolean(nothingToReview))}>
       <button type="button" onClick={onGotoSummarizeStep}>
         stub goto summarize step
       </button>
@@ -485,6 +491,30 @@ describe("ReviewPageClient summarize gating", () => {
       "title",
       expect.stringMatching(/select at least one/i),
     );
+    // ...and where to go when nothing in the record is pertinent (2026-12-11)
+    expect(summarize()).toHaveAttribute(
+      "title",
+      expect.stringMatching(/export the review from the Summaries tab/i),
+    );
+  });
+
+  it("tells the Summaries tab when nothing in the record is ticked", () => {
+    mockWf({ rows: [row({ include: false }), row({ start: 4, end: 6, include: false })] });
+    render(<ReviewPageClient documentId="d1" />);
+    fireEvent.click(screen.getByRole("tab", { name: /Summaries/ }));
+    expect(screen.getByTestId("summaries-view")).toHaveAttribute("data-nothing-to-review", "true");
+  });
+
+  it("does not when one document is ticked, or there are no documents yet", () => {
+    mockWf({ rows: [row({}), row({ start: 4, end: 6, include: false })] });
+    const { unmount } = render(<ReviewPageClient documentId="d1" />);
+    fireEvent.click(screen.getByRole("tab", { name: /Summaries/ }));
+    expect(screen.getByTestId("summaries-view")).toHaveAttribute("data-nothing-to-review", "false");
+    unmount();
+    mockWf({ rows: [] });
+    render(<ReviewPageClient documentId="d1" />);
+    fireEvent.click(screen.getByRole("tab", { name: /Summaries/ }));
+    expect(screen.getByTestId("summaries-view")).toHaveAttribute("data-nothing-to-review", "false");
   });
 
   it("shows a persistent autosave-failure banner and blocks Summarize", () => {

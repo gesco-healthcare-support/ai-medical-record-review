@@ -31,6 +31,20 @@ const DEFAULT_QME = "PANEL QUALIFIED MEDICAL EVALUATION (ML-10*-)";
  *  "Documents received on" box to this dialog, which duplicated a field that already exists and
  *  let the memo disagree with the report downloaded beside it.
  *  Patient name / DOB / law firm prefill from the record's Auto-fill header when it has been run. */
+/** What the export will carry, for the dialog's note: the summaries that ship, or - with nothing
+ *  ticked for summary - the review saying nothing received is pertinent. */
+function shippedNote(nothingToReview: boolean, includedCount: number, excludedCount: number) {
+  if (nothingToReview) {
+    return (
+      "Nothing is ticked for summary, so the review says the documents received contain no " +
+      "pertinent medical records and lists them"
+    );
+  }
+  const summaries = `${includedCount} summar${includedCount === 1 ? "y" : "ies"}`;
+  const excluded = excludedCount ? `; ${excludedCount} excluded` : "";
+  return `${summaries} will be exported${excluded}`;
+}
+
 export function ExportDialog({
   open,
   onOpenChange,
@@ -38,6 +52,7 @@ export function ExportDialog({
   includedCount,
   excludedCount,
   defaults,
+  nothingToReview = false,
 }: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -45,6 +60,9 @@ export function ExportDialog({
   includedCount: number;
   excludedCount: number;
   defaults?: HeaderFields | null;
+  /** No summary will ship because nothing in the record is ticked for summary: the review says the
+   *  documents received contain no pertinent medical records. */
+  nothingToReview?: boolean;
 }>) {
   const [patient, setPatient] = useState("");
   const [dob, setDob] = useState("");
@@ -112,11 +130,10 @@ export function ExportDialog({
     }
   }
 
-  const plural = (n: number) => `${n} summar${n === 1 ? "y" : "ies"}`;
+  const shipped = shippedNote(nothingToReview, includedCount, excludedCount);
   const note =
-    `These details fill the report header. ${plural(includedCount)} will be exported` +
-    (excludedCount ? `; ${excludedCount} excluded` : "") +
-    ". Enter only what the report requires - no additional PHI.";
+    `These details fill the report header. ${shipped}.` +
+    " Enter only what the report requires - no additional PHI.";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

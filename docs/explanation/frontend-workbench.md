@@ -437,7 +437,11 @@ changed since they were written; those will be regenerated, so it asks for confi
 ## The Summaries tab
 
 - A reading column of cards, 20 per page (paged in the browser), beside the PDF, with the report header
-  on top and an Export button that is disabled when no summary is included.
+  on top and an Export button that is disabled when no summary is included - unless nothing in the
+  record is ticked for summary (`nothingToReview`, from the editor rows): then the empty state says
+  "Nothing is ticked for summary" with its own Export button, and the export dialog says the review
+  will state that the documents received contain no pertinent medical records and list them. The
+  Summarize button's hint on the Duplicates step points there when nothing is selected.
 - A search box and an Order choice sit above the cards (`frontend/lib/summary-order.ts`). The search
   keeps the summaries whose title, text or date contain every word typed, ignoring case; the count
   line then adds "N matching". Order is page order (as the server sends them, the default) or date

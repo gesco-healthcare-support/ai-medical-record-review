@@ -57,7 +57,11 @@ function summarizeReason(
   if (!o.disabled) return undefined;
   if (o.errorCount > 0)
     return "Fix the highlighted page ranges before summarizing.";
-  if (o.included === 0) return "Select at least one document to summarize.";
+  if (o.included === 0)
+    return (
+      "Select at least one document to summarize. If none is pertinent, export the review " +
+      "from the Summaries tab: it says the documents received contain no pertinent medical records."
+    );
   if (o.dedupRunning) return "Wait for the duplicate check to finish.";
   if (o.needsDuplicateCheck && o.hasChecked)
     return "The documents changed since the last duplicate check.";
@@ -377,6 +381,7 @@ function ReviewBody({
           onHeaderSaved={wf.setHeader}
           onGotoSummarizeStep={onGotoSummarizeStep}
           onRowsChanged={wf.reloadRows}
+          nothingToReview={wf.rows.length > 0 && wf.rows.every((r) => r.include === false)}
         />
       ) : null}
     </div>
