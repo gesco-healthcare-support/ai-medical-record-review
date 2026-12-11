@@ -2420,6 +2420,9 @@ def test_with_no_entries_both_renderers_say_it_where_the_entries_go():
     at = text.index(NO_PERTINENT_RECORDS)
     assert text[at - 1] == summary_intro("Example Law Firm")
     assert text[at + 1].startswith("Of the 4 pages received, exactly 0 pages were remarked upon")
+    # a blank line after it, as after each entry
+    every = [p.text for p in doc.paragraphs]
+    assert every[every.index(NO_PERTINENT_RECORDS) + 1] == ""
     page = _summary_html([], 4, "QME", details)
     sentence = page.index(html.escape(NO_PERTINENT_RECORDS))
     assert page.index(html.escape(summary_intro("Example Law Firm"))) < sentence

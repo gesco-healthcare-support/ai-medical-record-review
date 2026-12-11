@@ -883,6 +883,26 @@ describe("SummariesView export dialog and paging", () => {
     expect(screen.getByRole("button", { name: "Export to Word" })).toBeInTheDocument();
   });
 
+  it("counts the summaries that ship even when no row is ticked any more", () => {
+    // A summary left in the export ships whatever its row says now, so the dialog must not claim
+    // the review will say nothing is pertinent.
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = one({});
+    render(
+      <SummariesView
+        documentId="d1"
+        categories={[]}
+        header={null}
+        onGotoSummarizeStep={vi.fn()}
+        nothingToReview
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Export$/ }));
+    expect(screen.getByText(/1 summary will be exported/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no pertinent medical records/i)).toBeNull();
+  });
+
   const manySummaries = () =>
     Array.from({ length: 25 }, (_, i) => ({
       idx: i,
