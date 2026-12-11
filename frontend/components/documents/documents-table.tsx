@@ -396,6 +396,9 @@ export function DocumentsTable({
                     <td>
                       <StatusPill doc={doc} />
                       {queue ? <span className="hd-downloaded">{uploaderNote(doc)}</span> : null}
+                      {doc.outside_vendor ? (
+                        <span className="hd-downloaded">Outside vendor</span>
+                      ) : null}
                       {doc.downloaded_at ? (
                         <span className="hd-downloaded">
                           Downloaded {new Date(doc.downloaded_at).toLocaleDateString()}

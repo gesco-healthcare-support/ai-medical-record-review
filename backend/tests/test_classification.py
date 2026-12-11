@@ -2956,7 +2956,7 @@ def test_a_letter_or_notice_about_a_qme_or_ame_is_general(title):
         ("Panel QME Evaluation Letter", "13"),
         # Other document types still answer for themselves.
         ("Supplemental AME Letter", "12"),
-        ("AME Deposition Notice", "9"),
+        ("AME Deposition Transcript", "9"),
         ("Request for Authorization for QME evaluation", "10"),
     ],
 )
@@ -3144,4 +3144,136 @@ def test_the_ptp_report_with_an_rfa_is_no_longer_left_to_the_pages_on_our_model(
 )
 def test_the_ptp_rfa_rules_leave_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rules existed."""
+    assert classification.match_rules(title) == expected
+
+
+# A DEPOSITION'S PAPERWORK, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when
+# they should probably just be disregarded". Reviewers unticked 52 of the 54 such rows on finished
+# records.
+@pytest.mark.parametrize(
+    "title",
+    [
+        "DEPOSITION SUBPOENA FOR PRODUCTION OF BUSINESS RECORDS",
+        "DEPOSITION SUBPOENA FOR PRODUCTION OF BUSINESS RECORDS - Cover Page",
+        "PROOF OF SERVICE OF DEPOSITION SUBPOENA FOR PRODUCTION OF BUSINESS RECORDS",
+        "Proof of Service of Deposition Subpoena",
+        "Notice of Deposition",
+        "Amended Notice of Deposition",
+        "Notice of Taking Deposition",
+        "Notice of the Deposition of the Applicant",
+        "Deposition Notice",
+        "AME Deposition Notice",
+        "Workers' Compensation Appeals Board Notice of Deposition",
+    ],
+)
+def test_a_depositions_paperwork_is_general(title):
+    """DEMONSTRATES: a subpoena or a notice that names a deposition is paperwork, not testimony.
+
+    Each of these answered 9 before (the deposition rule claimed the word), and was summarized with
+    the deposition checklist when a reviewer left it ticked."""
+    assert classification.match_rules(title) == "100"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Deposition",
+        "Deposition Transcript",
+        "Deposition of the Applicant",
+        "Video Conference Deposition",
+        "AME Deposition",
+        "AME Deposition Transcript",
+        "Deposition Cover Page",
+        "Deposition Follow-Up",
+        "Email - Deposition Transcript",
+        # A title naming the transcript too keeps 9 on that word.
+        "Notice of Deposition and Deposition Transcript",
+        "Subpoena for Deposition Transcript",
+    ],
+)
+def test_a_deposition_itself_keeps_9(title):
+    """GUARD: every title here answered 9 before the paperwork rule existed."""
+    assert classification.match_rules(title) == "9"
+
+
+def test_a_subpoena_that_names_no_deposition_is_unchanged():
+    """GUARD: the subpoena rule answered these 100 before, and still does."""
+    for title in ("Subpoena Duces Tecum", "Declaration for Subpoena Duces Tecum", "Subpoena"):
+        assert classification.match_rules(title) == "100", title
+
+
+# A PRE-OPERATIVE EXAMINATION, 2026-12-10: "Pre-Op report gets labeled as a category 4 (Non-Ortho
+# outpatient procedure) despite being for an ortho surgery. Should be a category 1".
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Pre-Operative Examination Report", None),
+        ("Pre-Op Examination Report", None),
+        ("Pre-Operative Clearance Exam", None),
+        ("Pre-Operative Clearance Exam - Concentra Transcription", None),
+        ("Preoperative Medical Evaluation and Risk Assessment Report", None),
+        ("Pre-Op Clearance", None),
+        ("Preoperative Medical Clearance", None),
+        ("Pre-op Cardiology Consultation", None),
+        ("Pre-Surgical Evaluation", None),
+        # The operative-report rule claimed these on their last two words.
+        ("Preoperative Report", "8"),
+        ("Pre-Operative Report", "8"),
+    ],
+)
+def test_a_pre_operative_examination_is_a_treating_visit(title, before):
+    """DEMONSTRATES: a physician's examination before surgery is category 1 - it was left to the
+    cascade (which answered 4, 2, 100, 13 and 14) or taken by the operative-report rule."""
+    assert classification.match_rules(title) == "1"
+    assert before != "1"
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # Paperwork around the surgery stays where it was.
+        ("Anesthesia Pre-Operative Assessment", None),
+        ("Nursing Pre-Operative Assessment", None),
+        ("Pre-Operative Checklist", None),
+        ("Pre-op Instructions", None),
+        ("Pre-Op Clearance Request", None),
+        ("Pre-Operative Consent", None),
+        ("Pre-Op Lab Orders", "100"),
+        ("Pre-Operative Call Log", None),
+        # Each exclusion, on a title that also has an exam word.
+        ("Anesthesia Pre-Operative Evaluation", None),
+        ("Nursing Pre-Operative Note", None),
+        ("Pre-Operative Checklist Report", None),
+        ("Pre-Operative Phone Call Note", None),
+        ("Pre-Operative Evaluation Consent", None),
+        ("Pre-Operative Registration Note", None),
+        ("Pre-Op Instructions Note", None),
+        ("Pre-Operative Verification Note", None),
+        ("Pre-Op Records Report", None),
+        ("Pre-Op Packet Note", None),
+        # A pre-operative test is a study, not the examination.
+        ("Pre-Operative Chest X-Ray Report", "3"),
+        ("Pre-Operative Lab Results", "14"),
+        ("Pre-Op Laboratory Report", None),
+        ("Pre-Operative EKG Report", None),
+        ("Pre-Operative Echocardiogram Report", None),
+        # No exam word: not the examination.
+        ("Pre-Op Photos", None),
+        # Reviewers filed an initial pre-operative consultation 2, the comprehensive evaluation.
+        ("Initial Comprehensive Preoperative Consultation", None),
+        # A gastrointestinal procedure is category 4's own H&P, or a study.
+        ("GI Outpatient Procedure H&P", "4"),
+        ("Pre-op H&P for Colonoscopy", "3"),
+        ("Pre-Operative Evaluation for EGD", None),
+        ("Pre-Op Clearance - Endoscopy", None),
+        ("Pre-Op GI Evaluation", None),
+        # Claimed already by other rules, unchanged.
+        ("Pre-operative History and Physical", "1"),
+        ("Pre-Op Progress Note", "1"),
+        ("Operative Report", "8"),
+        ("Postoperative Visit", None),
+    ],
+)
+def test_the_pre_op_rule_leaves_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rule existed."""
     assert classification.match_rules(title) == expected

@@ -108,6 +108,9 @@ export type DocumentListItem = {
    *  (`GET /api/documents/queue`) also says who uploaded it and whether that was the caller, who
    *  alone may delete it. */
   in_team_queue?: boolean;
+  /** An outside vendor reviews the record: it stays in its uploader's own records and never
+   *  enters the team queue. */
+  outside_vendor?: boolean;
   uploaded_by?: string;
   uploaded_by_me?: boolean;
 };

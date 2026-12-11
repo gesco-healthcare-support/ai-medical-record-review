@@ -51,6 +51,28 @@ _ALLERGY_OR_IMMUNIZATION_SOURCE = (
 )
 _ALLERGY_OR_IMMUNIZATION = re.compile(_ALLERGY_OR_IMMUNIZATION_SOURCE)
 
+# A deposition's notice, named as such - see the deposition rule in `_RULES`, which no longer
+# claims the word "deposition" in these phrases. A deposition SUBPOENA needs no entry here: the
+# word "subpoena" is already an administrative pattern below.
+_DEPOSITION_PAPERWORK = (
+    r"\bdepositions?\s+notice|\bnotice\s+of\s+(?:taking\s+)?(?:the\s+)?deposition"
+)
+# The word "deposition" anywhere else in a title: rule 9. Lookbehinds are fixed-width, hence three.
+_DEPOSITION_WORD = (
+    r"(?<!notice of )(?<!notice of taking )(?<!notice of the )"
+    r"deposition(?!s?\s+(?:subpoena|notice))"
+)
+
+# A physician's pre-operative examination - see its entry in `_RULES`.
+_PRE_OP_EXAM = (
+    r"^(?!.*(?:anesthe|nurs|checklist|orders?\b|instructions?|consent|registration|packet|request"
+    r"|\bcall\b|\blog\b|verification|records?\b|\binitial\b|colonoscop|endoscop|\begd\b|\bgi\b"
+    r"|\blabs?\b|laborator|\bresults?\b|\bekg\b|\becg\b|electrocardiogra|echocardiogra))"
+    r"(?=.*(?:\bpre-?\s?op(?:erative)?\b|\bpre-?\s?surg))"
+    r"(?=.*\b(?:exam(?:ination)?s?|evaluations?|consult(?:ation)?s?|clearance"
+    r"|history (?:and|&) physical|h ?& ?p|report|visit|note)\b)"
+)
+
 # Administrative paperwork that wraps a record: routing slips, cover letters, emails, declarations,
 # proofs of service, records requests, appointment/evaluation notices. These are checked SEPARATELY
 # from the document-type rules below (see match_rules), because such a title routinely names the
@@ -265,6 +287,7 @@ _ADMIN_RULES: tuple[re.Pattern, ...] = tuple(
         r"authori[sz]ation\b.{0,60}\b(?:release|disclos\w*|hipaa)\b"
         + r"|\b(?:release|disclos\w*|hipaa)\b.{0,60}authori[sz]ation",
         _ALLERGY_OR_IMMUNIZATION_SOURCE,
+        _DEPOSITION_PAPERWORK,
     )
 )
 
@@ -757,11 +780,45 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
             r"|mammogram|sleep study|colonoscopy|dexa|ultrasound|radiolog",
             "3",
         ),
+        # A PRE-OPERATIVE EXAMINATION IS A TREATING VISIT, 2026-12-10. The senior reviewer, on a
+        # "Pre-Operative Examination Report" (an internist's clearance before a shoulder
+        # arthroscopy) the cascade filed 4: "Pre-Op report gets labeled as a category 4 (Non-Ortho
+        # outpatient procedure) despite being for an ortho surgery. Should be a category 1". No
+        # rule matched such a title, so the cascade re-decided it each time - 4, 2, 100, 13, 14 -
+        # and "Preoperative Report" reached the operative-report rule (8) on its last two words.
+        #
+        # A physician's pre-operative examination, evaluation, consultation, clearance, H&P,
+        # report, visit or note answers 1. Not claimed: an anesthesia or nursing assessment, a
+        # checklist, instructions, a consent, registration or a packet, a request, a call log, a
+        # verification or a record (reviewers leave those unticked, in 4 or 100); an "initial"
+        # pre-operative consultation (reviewers filed those 2, the comprehensive evaluation); a
+        # gastrointestinal procedure (category 4's own H&P); and a pre-operative test - labs,
+        # results, an EKG or an echocardiogram - which is a study. Below the orders rules and the
+        # imaging rule, so a pre-operative order is an order and a pre-operative x-ray an x-ray;
+        # above the operative-report rule, which "Preoperative Report" would otherwise reach.
+        #
+        # Measured read-only on the live box over finished records: 25 rows change answer. The
+        # reviewer had filed 18 of them 1 (every one ticked, from 4, 2, 8, 13, 14 and 100), left 6
+        # in 4 (4 unticked) and 1 in 2. 26 distinct titles on the box change, none away from 1.
+        (_PRE_OP_EXAM, "1"),
         (
             r"operative report|surgical patholog|patholog|operation performed|oversight physician",
             "8",
         ),
-        (r"deposition", "9"),
+        # A DEPOSITION'S PAPERWORK IS NOT THE DEPOSITION, 2026-12-10. The senior reviewer, on a copy
+        # service's "Deposition Subpoena for Production of Business Records" and its proof of
+        # service filed 9: "Deposition subpoenas being labeled as Depositions, when they should
+        # probably just be disregarded". A deposition subpoena orders a custodian to produce
+        # records; a notice of deposition sets one up. Neither is testimony. The word "deposition"
+        # in "deposition subpoena", "deposition notice" and "notice of (taking the) deposition"
+        # names the paperwork, so it no longer reaches this rule, and the administrative rule that
+        # names the phrase (`_DEPOSITION_PAPERWORK`) answers 100. Every other "deposition" still
+        # does: "Notice of Deposition and Deposition Transcript" keeps 9 on its second word.
+        #
+        # Measured read-only on the live box over finished records: reviewers unticked all 15 such
+        # subpoena rows and 38 of 40 notice rows, every one 1 to 4 pages with no page of testimony
+        # (a page of question-and-answer lines) - and kept the category 9 they were given.
+        (_DEPOSITION_WORD, "9"),
         (_AUTHORIZATION_SOURCE, "10"),
         (
             # A Compromise and Release is the settlement filed with the Appeals Board. It matched no

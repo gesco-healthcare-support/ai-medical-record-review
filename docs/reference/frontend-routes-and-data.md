@@ -338,10 +338,12 @@ has its patient, its dates and its billing sheet. Files dropped anywhere on My d
 with every file dropped (`dropped`); while it, Edit upload or a billing sheet is already open, a drop
 on the page around it is ignored. The uploader types the patient's last and first name, the patient ID (filled
 when the files' names agree on one), the date received, picks who sent the records (Defense,
-Applicant, Insurance or Copy service), fills the billing sheet's fields (`BillingFields` in
+Applicant, Insurance or Copy service) and who reviews them ("Reviewed by": In-house, as it starts,
+or Outside vendor - the office's ask of 2026-12-10, for records put together only to send them out:
+the record then stays in the uploader's own records, marked "Outside vendor" under its status, and
+never reaches the team queue; the message says "..., in your records for the outside vendor."), fills the billing sheet's fields (`BillingFields` in
 `billing-fields.tsx`: the type of visit, the appointment date - gone for a supplemental report,
-`SUPP`, and for late meds, "Late Meds" (stored `LATE`) - and the interpreter are required; who
-reviews the records is not asked, since the sheet always says IN-HOUSE; the doctor, the claim
+`SUPP`, and for late meds, "Late Meds" (stored `LATE`) - and the interpreter are required; the doctor, the claim
 numbers, the location, the previous office visit and the pages the declaration states may stay
 blank; so may the office count and the deposition pages - worked out from the record when left
 blank, the office count of the files shown under its box as they are read (`officePages`: every
@@ -435,7 +437,9 @@ Open, Download raw PDF, Billing sheet, "Take it and start identification" (no co
 record has nothing to lose; the toast says it is now in the reviewer's records, and a record another
 reviewer has just taken says so), Assign to... for an admin, and Delete to its uploader alone. A
 record uploaded with "Upload records" goes there ("..., in the team queue."), unless an admin
-uploaded it for a named reviewer.
+uploaded it for a named reviewer, or the uploader chose an outside vendor to review it. Edit upload
+changes that choice: to an outside vendor, a record waiting in the queue leaves it for its uploader's
+records; back to in-house, one nobody has started returns to the queue.
 
 Due (`frontend/lib/deadlines.ts`, the office's answer of 2026-11-25) lists the closest deadline
 first: the record's `due_on`, which is its appointment date, or 40 days after the records were

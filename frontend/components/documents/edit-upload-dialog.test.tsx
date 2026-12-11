@@ -185,6 +185,25 @@ describe("EditUploadDialog (the office's ask, 2026-11-30)", () => {
     expect(toast.success).toHaveBeenCalledWith("Changes saved.");
   });
 
+  it("shows who reviews the records and saves a change to an outside vendor", async () => {
+    // A server from before the choice sends none: in house, as every record was then.
+    const user = userEvent.setup();
+    open();
+    expect(screen.getByLabelText("Reviewed by")).toHaveValue("in_house");
+
+    await user.selectOptions(screen.getByLabelText("Reviewed by"), "outside_vendor");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(save.mutateAsync).toHaveBeenCalled());
+    expect(sent().edit.reviewSource).toBe("outside_vendor");
+  });
+
+  it("opens with an outside vendor's record marked so", () => {
+    uploadState.data = { ...structuredClone(UPLOAD), review_source: "outside_vendor" };
+    open();
+    expect(screen.getByLabelText("Reviewed by")).toHaveValue("outside_vendor");
+  });
+
   it("fixes a mistyped name", async () => {
     const user = userEvent.setup();
     open();

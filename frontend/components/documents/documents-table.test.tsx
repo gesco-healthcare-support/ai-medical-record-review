@@ -368,6 +368,15 @@ describe("the Completed mark (a reviewer asked for it, 2026-11-05)", () => {
     expect(lines).toEqual([`Downloaded ${new Date(marked.downloaded_at).toLocaleDateString()}`]);
   });
 
+  it("says a record is for an outside vendor (the office's ask, 2026-12-10)", () => {
+    const vendor = { ...DOCS[0], outside_vendor: true };
+    const { container } = render(
+      <DocumentsTable docs={[vendor, DOCS[1]]} onOpen={vi.fn()} onToggleCompleted={vi.fn()} />,
+    );
+    const lines = [...container.querySelectorAll(".hd-downloaded")].map((n) => n.textContent);
+    expect(lines).toEqual(["Outside vendor"]);
+  });
+
   it("shows no mark when the page gives no way to set it", () => {
     const { container } = renderTable();
     expect(container.querySelector(".hd-mark")).toBeNull();

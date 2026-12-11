@@ -71,7 +71,7 @@ title plus the text. Rules always look at the title.
 `match_rules(title)` lowercases the title and tests two separate lists of regular expressions.
 Both are code in `classification.py`; nothing in the admin console can change them.
 
-**Document-type rules (`_RULES`).** 27 ordered patterns, each mapping to a category. Order is
+**Document-type rules (`_RULES`).** 28 ordered patterns, each mapping to a category. Order is
 precedence: specific categories sit above the categories they are confused with, and each rule's
 comment in the code records why it sits where it does. In order:
 
@@ -91,21 +91,22 @@ comment in the code records why it sits where it does. In order:
 | 12 | The same, for the primary treating physician's initial report | 2 |
 | 13 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
 | 14 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
-| 15 | Operative report, pathology, operation performed | 8 |
-| 16 | Deposition | 9 |
-| 17 | RFA, request for authorization | 10 |
-| 18 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
-| 19 | Comprehensive interval history, medical decision making | 11 |
-| 20 | GI outpatient, outpatient procedure H&P | 4 |
-| 21 | Lab or test results, lab discharge summary | 14 |
-| 22 | Emergency department record, report or visit; emergency patient record | 1 |
-| 23 | Emergency nursing assessment form | 100 |
-| 24 | History and physical, H&P | 1 |
-| 25 | A title that starts with referral (optionally "patient" or "medical") | 100 |
-| 26 | Discharge summary | 16 |
-| 27 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
+| 15 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation, a GI procedure or a pre-operative test (labs, results, EKG, echocardiogram) | 1 |
+| 16 | Operative report, pathology, operation performed | 8 |
+| 17 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
+| 18 | RFA, request for authorization | 10 |
+| 19 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
+| 20 | Comprehensive interval history, medical decision making | 11 |
+| 21 | GI outpatient, outpatient procedure H&P | 4 |
+| 22 | Lab or test results, lab discharge summary | 14 |
+| 23 | Emergency department record, report or visit; emergency patient record | 1 |
+| 24 | Emergency nursing assessment form | 100 |
+| 25 | History and physical, H&P | 1 |
+| 26 | A title that starts with referral (optionally "patient" or "medical") | 100 |
+| 27 | Discharge summary | 16 |
+| 28 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
 
-Six placements show the pattern:
+Seven placements show the pattern:
 
 - The preliminary-form rule sits above both evaluator rules, which would answer its QME/AME
   token first. Before it, "Preliminary Report AME/QME" answered 13 and was ticked for summary,
@@ -116,9 +117,9 @@ Six placements show the pattern:
 - The PT rule (8) sits above the treating-visit rule (10), so "Transcription - PT Re-Eval Progress
   Note" is a therapy note (5) rather than a progress note (1). Before it, rule 7 knew "PT" only as
   "PT initial" and "PT progress", and reviewers re-filed such titles 5 by hand. It needs a visit
-  word and leaves a prothrombin-time lab ("PT/INR") to the lab rule (21).
+  word and leaves a prothrombin-time lab ("PT/INR") to the lab rule (22).
 - A primary treating physician's report with an RFA (rules 11 and 12) sits above the orders and
-  authorization rules (13 and 17), so "Primary Treating Physician's Re-Evaluation Request for
+  authorization rules (13 and 18), so "Primary Treating Physician's Re-Evaluation Request for
   Authorization" is the report (1) rather than the request (10): the senior reviewer, 2026-12-10,
   "Category 1 should supersede category 10". Its initial report is a comprehensive evaluation (2),
   as reviewers filed 26 of 27 such rows. Both sit below rule 1, which claims a title with a
@@ -129,6 +130,13 @@ Six placements show the pattern:
   request words must come before "supplement"), because "Supplemental Report in Response to Your
   Request" is the real report and must not be sent to General.
 - Orders (rule 13) sit above imaging (rule 14), so "Radiology Order" is an order, not a study.
+- The pre-operative examination rule (15) sits below imaging (14) and above the operative-report
+  rule (16): "Preoperative Report" is the internist's or surgeon's examination before surgery (1)
+  rather than an operative report (8), while a pre-operative x-ray is still an x-ray (3). The senior reviewer, 2026-12-10, on a pre-operative examination
+  report the model had filed 4 (a non-orthopedic procedure's H&P) before a shoulder arthroscopy:
+  "Should be a category 1". Below the orders rules, so pre-op orders are orders. Measured on
+  the live box: of 25 finished rows whose answer changes, reviewers had filed 18 under 1, all
+  ticked; 6 stayed in 4 and 1 in 2.
 - Emergency department, discharge summary and job description sit last, so a title that also
   names a more specific document ("Discharge Summary - Operative Report") keeps that document's
   answer.
@@ -147,7 +155,7 @@ Six placements show the pattern:
   carries a treating-visit phrase ("Office Visit Follow-Up MRI"), and not when another rule answered
   1 for its own reason (`_answered_for_another_reason()`).
 
-**Administrative rules (`_ADMIN_RULES`, plus `_evaluator_paperwork()`).** Twelve patterns for the
+**Administrative rules (`_ADMIN_RULES`, plus `_evaluator_paperwork()`).** Thirteen patterns for the
 paperwork that wraps a record:
 
 1. Routing sheets and slips.
@@ -185,10 +193,20 @@ paperwork that wraps a record:
     reports." "Panel QME" before the evaluator token is the evaluator's name, not a panel list, so
     it does not count.
 
+13. A deposition's notice (`_DEPOSITION_PAPERWORK`): a deposition notice, a notice of (taking
+    the) deposition. The word "deposition" in those phrases, and in "deposition subpoena", no
+    longer reaches rule 17, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
+    of service with it. The senior
+    reviewer, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when they should
+    probably just be disregarded". A title that also names the deposition itself keeps 9: "Notice
+    of Deposition and Deposition Transcript", "Subpoena for Deposition Transcript".
+
 Measured before shipping, read-only on the live box (draft and reviewer titles): 114 of 10,271
 distinct titles move, all to 100 - 37 from no rule (allergy and immunization) and 77 from 13
 (evaluator letters). On finished records reviewers had unticked 56 of the 62 allergy and
-immunization rows and 166 of the 174 letter rows; no report title moves.
+immunization rows and 166 of the 174 letter rows; no report title moves. For the deposition
+paperwork (2026-12-10): 12 distinct titles move, all from 9 to 100; on finished records 54 rows,
+52 of them unticked by the reviewer, none with a page of testimony.
 
 **How the two lists combine: document beats wrapper.**
 

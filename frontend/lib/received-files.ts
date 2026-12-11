@@ -59,6 +59,19 @@ export const RECORDS_FROM_LABELS: Record<RecordsFrom, string> = {
   copy_service: "Copy service",
 };
 
+/** Who reviews the records - the billing sheet's title line. Mirrors `billing_sheet.REVIEW_SOURCES`.
+ *  In house is the office's own review: the record goes to the team queue. An outside vendor's
+ *  record is put together here for its raw PDF and billing sheet, but nobody in house reviews it,
+ *  so it stays in the uploader's own records (the office's ask, 2026-12-10). */
+export const REVIEW_SOURCES = ["in_house", "outside_vendor"] as const;
+
+export type ReviewSource = (typeof REVIEW_SOURCES)[number];
+
+export const REVIEW_SOURCE_LABELS: Record<ReviewSource, string> = {
+  in_house: "In-house",
+  outside_vendor: "Outside vendor",
+};
+
 // Checked in this order: "declaration of service" is a proof of service, not the declaration.
 const GUESSES: ReadonlyArray<[RegExp, ReceivedKind]> = [
   [/\b(proof of service|pos|declaration of service)\b/, "proof_of_service"],

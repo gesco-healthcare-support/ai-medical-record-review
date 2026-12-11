@@ -24,7 +24,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from rq.command import send_stop_job_command
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, inspect, select, update
 from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session, object_session, selectinload
 
@@ -69,6 +69,8 @@ from app.services import (
     patient_ids,
     previous_reviews,
     received_files,
+    team_queue,
+    title_formats,
     upload_edit,
 )
 from app.services.aggregate import merge_pdfs
@@ -643,6 +645,7 @@ _COMBINE_DATE_DETAIL = "Enter the date the records were received."
 _COMBINE_APPOINTMENT_DETAIL = "Enter the appointment date."
 _COMBINE_PARTY_DETAIL = "Choose who sent the records."
 _BILLING_VISIT_DETAIL = "Choose the type of visit."
+_BILLING_REVIEWED_DETAIL = "Choose who reviews the records."
 _TAKEN_DETAIL = "{name} has just taken this record from the team queue. Refresh the page."
 _BILLING_INTERPRETER_DETAIL = "Choose whether an interpreter is needed."
 _BILLING_DOCTOR_DETAIL = "Choose the doctor from the list."
@@ -755,15 +758,16 @@ def _billing_at_upload(
     office_count: str = "",
     depo_pages: str = "",
     discrepancy_reason: str = "",
+    review_source: str = "",
     known_doctors: tuple[str, ...] = DOCTORS,
 ) -> dict:
     """The billing sheet's fields as the uploader typed them on ``POST .../combine``, checked:
     the type of visit and whether an interpreter is needed are required, and so is the
     appointment date unless the visit has none (a supplemental report, late meds). The doctor, the
     claim numbers, the location, the previous office visit and the declared page count may be
-    blank. Who reviews the records is not asked: the sheet always says IN-HOUSE. The doctor is one
-    of ``known_doctors``: today's list, and on an edit the record's own doctor too, if no longer
-    on it.
+    blank. Who reviews the records (``review_source``) is in house unless the uploader says an
+    outside vendor does (2026-12-10); blank is in house. The doctor is one of ``known_doctors``:
+    today's list, and on an edit the record's own doctor too, if no longer on it.
 
     The office count, the deposition pages and the reason the counts differ may be typed here
     too, so the sheet needs nothing more after the upload (the uploader's ask, 2026-12-01: they
@@ -786,6 +790,12 @@ def _billing_at_upload(
         "office_count": _whole_number(office_count, _BILLING_OFFICE_DETAIL),
         "depo_pages": _page_counts(depo_pages, _BILLING_DEPO_DETAIL),
         "discrepancy_reason": _short_text(discrepancy_reason, _BILLING_REASON_DETAIL),
+        "review_source": _choice(
+            review_source or billing_sheet.IN_HOUSE,
+            billing_sheet.REVIEW_SOURCES,
+            _BILLING_REVIEWED_DETAIL,
+            required=True,
+        ),
     }
 
 
@@ -801,6 +811,7 @@ def _billing_form(
     office_count: str = Form(default=""),
     depo_pages: str = Form(default=""),
     discrepancy_reason: str = Form(default=""),
+    review_source: str = Form(default=""),
 ) -> dict[str, str]:
     """The billing sheet's form fields on ``POST .../combine``, as sent. Read here so the route
     keeps a short signature; ``_billing_at_upload`` checks them inside the route, after the
@@ -817,7 +828,16 @@ def _billing_form(
         "office_count": office_count,
         "depo_pages": depo_pages,
         "discrepancy_reason": discrepancy_reason,
+        "review_source": review_source,
     }
+
+
+def _queued_at_upload(owner: int | None, review_source: str) -> datetime | None:
+    """When a new upload joins the team queue: now - unless an admin named its reviewer, or an
+    outside vendor reviews it (it stays with the uploader)."""
+    if owner is not None or review_source == billing_sheet.OUTSIDE_VENDOR:
+        return None
+    return datetime.now(UTC)
 
 
 def _staged_files(user: User, tokens: list[str]) -> list[Path]:
@@ -1044,7 +1064,10 @@ def combine_received_files(
     The record goes into the TEAM QUEUE (the office's answer, 2026-11-25): it belongs to nobody
     until a reviewer starts Identify on it (``segment_start``), and every reviewer sees it,
     listed by when it is due (``GET /api/documents/queue``). ``owner`` (admins only) puts it in a
-    named reviewer's account instead, as on the single upload.
+    named reviewer's account instead, as on the single upload. A record for an OUTSIDE VENDOR
+    (``review_source``, 2026-12-10) is put together and its billing sheet made here, but nobody in
+    house reviews it: it stays in the uploader's own records (or ``owner``'s) and never enters the
+    queue.
 
     ONE file is not joined to anything (``received_files.combine``): the web app's only upload
     since 2026-11-26 is this one, and a record that came as one file is stored as it is.
@@ -1098,7 +1121,7 @@ def combine_received_files(
         received_on=received,
         received_parts=[part.as_dict() for part in parts],
         records_from=party,
-        team_queue_since=datetime.now(UTC) if owner is None else None,
+        team_queue_since=_queued_at_upload(owner, billing["review_source"]),
         **billing,
     )
     session.add(document)
@@ -1111,6 +1134,8 @@ def combine_received_files(
         detail += f", for user {reviewer.id}"
     if document.team_queue_since is not None:
         detail += ", to the team queue"
+    if document.review_source == billing_sheet.OUTSIDE_VENDOR:
+        detail += ", outside vendor"
     audit(session, "combine_upload", user.id, document_id, detail=detail)
     for path in staged:
         received_files.remove_staged(path)
@@ -1121,6 +1146,7 @@ def combine_received_files(
         "page_count": page_count,
         "parts": [part.as_dict() for part in parts],
         "in_team_queue": document.team_queue_since is not None,
+        "outside_vendor": document.review_source == billing_sheet.OUTSIDE_VENDOR,
         **_patient_fields(session, document),
     }
 
@@ -1714,6 +1740,7 @@ def _upload_response(session: Session, document: Document) -> dict:
         "office_count": "" if document.office_count is None else str(document.office_count),
         "depo_pages": document.depo_pages or "",
         "discrepancy_reason": document.discrepancy_reason or "",
+        "review_source": billing_sheet.review_source(document.review_source),
         "files": [
             {
                 "part": index,
@@ -1745,6 +1772,7 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
         "office_count": payload.office_count,
         "depo_pages": payload.depo_pages,
         "discrepancy_reason": payload.discrepancy_reason,
+        "review_source": payload.review_source,
     }
     billing = _billing_at_upload(
         visit_type=payload.visit_type,
@@ -1759,7 +1787,8 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
         known_doctors=_known_doctors(document),
     )
     # A form that does not send them - a page opened before the upload asked for them - leaves
-    # the counts and the reason typed on the billing sheet as they are.
+    # the counts and the reason typed on the billing sheet, and who reviews the records, as they
+    # are.
     for name, sent in counts.items():
         if sent is None:
             del billing[name]
@@ -1953,6 +1982,23 @@ def _record_name(fields: dict) -> str:
     return safe_name(name, _RECORD_FALLBACK_NAME)
 
 
+def _follow_review_source(session: Session, document: Document, fields: dict) -> str | None:
+    """Move an edited record into or out of the team queue when the edit changes who reviews it:
+    out of the queue for an outside vendor (it stays with its uploader, whose `user_id` it keeps
+    there); back into it, in house, when nobody has started it and nobody chose its account
+    (`team_queue.join_queue`). Nothing is committed here. Returns what the audit row says, or
+    None."""
+    wanted = fields.get("review_source")
+    if wanted is None or wanted == billing_sheet.review_source(document.review_source):
+        return None
+    if wanted == billing_sheet.OUTSIDE_VENDOR:
+        if document.team_queue_since is None:
+            return None
+        document.team_queue_since = None
+        return "out of the team queue"
+    return "to the team queue" if team_queue.join_queue(session, document) else None
+
+
 def _store_upload(
     session: Session, document: Document, user: User, fields: dict, files_note: str | None
 ) -> list[str]:
@@ -2025,7 +2071,9 @@ def set_upload(
     fields = _upload_fields(payload, document)
     sources = _edit_sources(payload, upload_edit.current_parts(document), user)
     files_note, old_path = _files_change(session, document, sources, payload.files_version)
-    changed = _store_upload(session, document, user, fields, files_note)
+    queue_note = _follow_review_source(session, document, fields)
+    note = "; ".join(n for n in (files_note, queue_note) if n) or None
+    changed = _store_upload(session, document, user, fields, note)
     if old_path is not None:
         _after_rebuild(document, sources or [], old_path)
     if "patient_id" in changed:
@@ -2999,6 +3047,19 @@ def summarize_start(
     return {"ok": True}
 
 
+def _first_page_formats(summaries: list[Summary]) -> list | None:
+    """Each summary's first page format (`title_formats`), for the record-level title pass that
+    gives one-format therapy notes one document type and one facility; None without summaries or
+    a session they were loaded in (an object that is no database row has none), which leaves that
+    one pass out."""
+    state = inspect(summaries[0], raiseerr=False) if summaries else None
+    session = state.session if state is not None else None
+    if session is None:
+        return None
+    pages = [s.row_start for s in summaries]
+    return title_formats.first_page_formats(session, summaries[0].document_id, pages)
+
+
 def _tab_title(summary: Summary) -> str:
     """One summary's title as the Summaries tab shows it before the record-level passes: a title
     stored before a title rule (no date, address or license number, name order, health system,
@@ -3027,6 +3088,7 @@ def _tab_titles(document: Document) -> dict[Summary, str]:
         [core for _, core, _ in split],
         [str(s.row_category) for s in delivered],
         [s.edited_title is not None for s in delivered],
+        _first_page_formats(delivered),
     )
     return {
         s: head + core + tail
@@ -3517,7 +3579,8 @@ def _record_pass(
     lab's folds into one, in place of the visit fold."""
     locked = [s.edited_title is not None for s in summaries]
     categories = [str(s.row_category) for s in summaries]
-    titles = consistent_titles([e[key] for e in entries], categories, locked)
+    formats = _first_page_formats(summaries)
+    titles = consistent_titles([e[key] for e in entries], categories, locked, formats)
     entries = [{**e, key: t} for e, t in zip(entries, titles, strict=True)]
     return fold_record_entries(entries, categories, key, by_date=by_date)
 
