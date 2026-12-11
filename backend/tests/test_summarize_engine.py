@@ -192,14 +192,17 @@ def test_verified_title_is_stored_decorated_when_the_pass_corrects_it(monkeypatc
         "verify_summary",
         lambda model, source, summary, title=None, document_date=None: {
             "fixed_text": "Summary body",
-            "fixed_title": "CORRECTED HEADER",
+            "fixed_title": "CORRECTED PROGRESS NOTE",
             "issues": [{"type": "laterality", "detail": "left/right"}],
         },
     )
 
     out = se.summarize_row("/x.pdf", _row(category="3", flag="x"), prompt="P", verify=True)
 
-    assert out["verifiedTitle"] == "[ManualCheck] CORRECTED HEADER [Diagnostic Study] (Pages 1-2)"
+    assert (
+        out["verifiedTitle"]
+        == "[ManualCheck] CORRECTED PROGRESS NOTE [Diagnostic Study] (Pages 1-2)"
+    )
     # The raw title keeps the model's own wording, in capitals.
     assert "PROGRESS NOTE" in out["summaryTitle"]
 
@@ -1390,13 +1393,13 @@ def test_a_rejected_body_still_stores_a_corrected_title(monkeypatch):
         monkeypatch,
         _PROSE,
         [{"type": "capitalization", "detail": "capitalized headers"}],
-        fixed_title="CORRECTED HEADER",
+        fixed_title="CORRECTED PROGRESS NOTE",
     )
 
     out = se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
 
     assert out["verifiedText"] is None  # body rejected
-    assert out["verifiedTitle"] == "CORRECTED HEADER (Pages 1-2)"  # title still corrected
+    assert out["verifiedTitle"] == "CORRECTED PROGRESS NOTE (Pages 1-2)"  # title still corrected
 
 
 # The title-restatement guard. A reviewer reported bodies that read as the document header and
@@ -1484,12 +1487,12 @@ def test_a_real_correction_is_not_read_as_a_restatement(monkeypatch):
 
 def test_a_title_only_rewrite_still_lets_the_title_itself_be_corrected(monkeypatch):
     """The body and the title fall back independently, and refusing one must not refuse the other."""
-    _stub_verify(monkeypatch, _TITLE_BACK, _SUBSTANTIVE, fixed_title="CORRECTED HEADER")
+    _stub_verify(monkeypatch, _TITLE_BACK, _SUBSTANTIVE, fixed_title="CORRECTED PROGRESS NOTE")
 
     out = se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
 
     assert out["verifiedText"] is None
-    assert out["verifiedTitle"] == "CORRECTED HEADER (Pages 1-2)"
+    assert out["verifiedTitle"] == "CORRECTED PROGRESS NOTE (Pages 1-2)"
 
 
 # VLLM_AUDIT_KEEPS_CONTENT: on our model the audit may delete what the pages do not support, but
@@ -1588,12 +1591,12 @@ def test_a_kept_draft_still_lets_the_title_be_corrected(monkeypatch):
     """The body and the title fall back independently here too: a wrong date in the title is a
     correction, not a deletion."""
     _audit_on(monkeypatch, "vllm", keeps_content=True)
-    _stub_verify(monkeypatch, _KEEPS_HEADINGS, _SUBSTANTIVE, fixed_title="CORRECTED HEADER")
+    _stub_verify(monkeypatch, _KEEPS_HEADINGS, _SUBSTANTIVE, fixed_title="CORRECTED PROGRESS NOTE")
 
     out = se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
 
     assert out["verifiedText"] is None
-    assert out["verifiedTitle"] == "CORRECTED HEADER (Pages 1-2)"
+    assert out["verifiedTitle"] == "CORRECTED PROGRESS NOTE (Pages 1-2)"
 
 
 @pytest.mark.parametrize(
