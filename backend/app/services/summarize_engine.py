@@ -1678,7 +1678,8 @@ _DOCUMENT_WORD = re.compile(
     re.I,
 )
 # A token with a digit between letters ("XK4QTRB"), never a test name that has one.
-_GARBLED_TOKEN = re.compile(r"(?<![A-Z0-9])(?=[A-Z0-9]*[A-Z][0-9]+[A-Z])[A-Z0-9]+(?![A-Z0-9])")
+_TOKEN = re.compile(r"[A-Z\d]+")
+_DIGIT_INSIDE_LETTERS = re.compile(r"[A-Z]\d+[A-Z]")
 _NOT_GARBLED = frozenset({"H1N1", "HBA1C", "A1C", "HGBA1C"})
 
 
@@ -1686,7 +1687,9 @@ def _garbled_bits(title: str) -> set[str]:
     """What in ``title``'s header line reads as OCR garble: a token with a digit inside its
     letters, a ";", a "_"."""
     core = split_decoration(title or "")[1].upper()
-    tokens = {t for t in _GARBLED_TOKEN.findall(core) if t not in _NOT_GARBLED}
+    tokens = {
+        t for t in _TOKEN.findall(core) if _DIGIT_INSIDE_LETTERS.search(t) and t not in _NOT_GARBLED
+    }
     return tokens | {c for c in core if c in ";_"}
 
 
