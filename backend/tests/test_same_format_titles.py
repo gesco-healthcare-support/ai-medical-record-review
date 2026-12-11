@@ -174,6 +174,9 @@ def test_other_forms_disciplines_and_categories_are_left_alone():
     assert two_disciplines == ["JOHN DOE, D.C. VISIT NOTE.", "JANE ROE, L.AC. TREATMENT NOTE."]
     visits = ["JANE ROE, M.D. OFFICE VISIT.", "JANE ROE, M.D. PROGRESS NOTE."]
     assert same_format_titles(visits, ["1", "1"], [SAME, SAME]) == visits
+    # A chiropractor's treating reports filed 1 have a discipline, and are still not this pass's.
+    treating = ["JOHN DOE, D.C. VISIT NOTE.", "JOHN DOE, D.C. REPORT."]
+    assert same_format_titles(treating, ["1", "1"], [SAME, SAME]) == treating
     no_author = ["SAMPLE CLINIC. CHIROPRACTIC VISIT NOTE.", "SAMPLE CLINIC. CHIROPRACTIC REPORT."]
     assert same_format_titles(no_author, ["5", "5"], [SAME, SAME]) == no_author
     unread = ["JOHN DOE, D.C. VISIT NOTE.", "JOHN DOE, D.C. REPORT."]
@@ -188,6 +191,22 @@ def test_a_reviewers_title_is_never_rewritten_and_its_wording_wins():
     ]
     out = same_format_titles(titles, ["5"] * 3, [SAME] * 3, locked=[False, False, True])
     assert out == ["JOHN DOE, D.C. CHIROPRACTIC TREATMENT NOTE."] * 3
+    # Two reviewer titles that disagree: the first one's wording wins, and neither is rewritten.
+    two_reviewers = same_format_titles(
+        [
+            "JOHN DOE, D.C. CHIROPRACTIC VISIT NOTE.",
+            "JOHN DOE, D.C. CHIROPRACTIC TREATMENT NOTE.",
+            "JOHN DOE, D.C. CHIROPRACTIC REPORT.",
+        ],
+        ["5"] * 3,
+        [SAME] * 3,
+        locked=[True, True, False],
+    )
+    assert two_reviewers == [
+        "JOHN DOE, D.C. CHIROPRACTIC VISIT NOTE.",
+        "JOHN DOE, D.C. CHIROPRACTIC TREATMENT NOTE.",
+        "JOHN DOE, D.C. CHIROPRACTIC VISIT NOTE.",
+    ]
 
 
 def test_a_reviewers_facility_counts_but_their_title_keeps_none():
@@ -277,11 +296,15 @@ _ONE_WORDING = ["JOHN DOE, D.C. CHIROPRACTIC VISIT NOTE."] * 3
 
 
 def test_the_formats_are_read_from_the_stored_first_pages():
+    """In the order the pages are asked for, None for a page not stored."""
+    other = _OTHER_FORM.format(author="A", complaint="b")
     with get_sessionmaker()() as session:
-        doc_id = _record(session, _NOTES)
+        doc_id = _record(
+            session, [(1, "A", other), (3, "B", _FORM.format(author="A", complaint="c"))]
+        )
         formats = title_formats.first_page_formats(session, doc_id, [3, 1, 9])
-    assert formats[0] == formats[1] == SAME
-    assert formats[2] is None
+    assert formats == [SAME, title_formats.page_format(other), None]
+    assert formats[0] != formats[1]
     assert title_formats.first_page_formats(session, doc_id, []) == []
 
 
