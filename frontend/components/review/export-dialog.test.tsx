@@ -399,3 +399,35 @@ describe("ExportDialog after the hand-off (#390)", () => {
     await vi.waitFor(() => expect(watch).toHaveBeenLastCalledWith(null));
   });
 });
+
+describe("ExportDialog with nothing to review", () => {
+  it("says the review will state that nothing received is pertinent", () => {
+    render(
+      <ExportDialog
+        open
+        onOpenChange={vi.fn()}
+        documentId="d1"
+        includedCount={0}
+        excludedCount={1}
+        nothingToReview
+      />,
+    );
+    expect(
+      screen.getByText(/Nothing is ticked for summary, so the review says the documents received/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/0 summaries will be exported/i)).toBeNull();
+  });
+
+  it("counts the summaries as before otherwise", () => {
+    render(
+      <ExportDialog
+        open
+        onOpenChange={vi.fn()}
+        documentId="d1"
+        includedCount={2}
+        excludedCount={1}
+      />,
+    );
+    expect(screen.getByText(/2 summaries will be exported; 1 excluded\./i)).toBeInTheDocument();
+  });
+});

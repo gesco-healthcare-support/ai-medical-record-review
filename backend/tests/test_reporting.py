@@ -2386,3 +2386,44 @@ def test_ordinary_text_is_left_exactly_as_it_was():
     assert _xml_safe(text) == text
     assert _xml_safe("") == ""
     assert _xml_safe(None) is None
+
+
+# --- nothing pertinent ---------------------------------------------------------------------------
+
+
+def test_a_letter_with_entries_never_says_nothing_is_pertinent():
+    """GUARD: the sentence stands only where there are no entries, in both renderers."""
+    from app.services.linked_pdf import _summary_html
+    from app.services.reporting import NO_PERTINENT_RECORDS
+
+    entries = [{"summaryDate": "01/02/2020", "summaryTitle": "Report A", "summaryText": "text A"}]
+    doc = build_mrr_document(entries, 4, "Synthetic Patient", "-", "QME")
+    assert len(doc.tables) == 1
+    assert all(NO_PERTINENT_RECORDS not in p.text for p in doc.paragraphs)
+    pdf_entries = [{"summaryDate": "01/02/2020", "linkTitle": "Report A", "summaryText": "text A"}]
+    assert NO_PERTINENT_RECORDS not in _summary_html(pdf_entries, 4, "QME", ReportDetails())
+
+
+def test_with_no_entries_both_renderers_say_it_where_the_entries_go():
+    """DEMONSTRATES: the same sentence in the Word letter and the linked PDF, after the summary
+    intro and before the page accounting, with no empty table."""
+    from app.services.linked_pdf import _summary_html
+    from app.services.reporting import NO_PERTINENT_RECORDS
+
+    accounting = RecordAccounting(
+        pages_received=4, pages_remarked=0, excluded_types=("Cover Letter",), duplicate_pages=0
+    )
+    details = ReportDetails(lawfirm="Example Law Firm", accounting=accounting)
+    doc = build_mrr_document([], 4, "Synthetic Patient", "-", "QME", details=details)
+    assert not doc.tables
+    text = [p.text for p in doc.paragraphs if p.text.strip()]
+    at = text.index(NO_PERTINENT_RECORDS)
+    assert text[at - 1] == summary_intro("Example Law Firm")
+    assert text[at + 1].startswith("Of the 4 pages received, exactly 0 pages were remarked upon")
+    # a blank line after it, as after each entry
+    every = [p.text for p in doc.paragraphs]
+    assert every[every.index(NO_PERTINENT_RECORDS) + 1] == ""
+    page = _summary_html([], 4, "QME", details)
+    sentence = page.index(html.escape(NO_PERTINENT_RECORDS))
+    assert page.index(html.escape(summary_intro("Example Law Firm"))) < sentence
+    assert sentence < page.index("exactly 0 pages were remarked upon")

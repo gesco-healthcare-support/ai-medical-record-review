@@ -225,7 +225,7 @@ HTTP errors raised by the routes carry `{"detail": "<message>"}`. Failures conve
 | 400 | `{"detail": "categories must be a non-empty list"}` | `/bundle/pdf`, `/bundle/summarize` | `categories` is missing, empty or not a list |
 | 401 | `{"detail": "Not authenticated"}` | all | No session on a JSON request (a browser navigation is redirected to `/login` instead) |
 | 404 | `{"detail": "not found"}` | all | The record does not exist or belongs to another user |
-| 409 | `{"detail": "no summaries to export yet"}` | `/export`, `/export/pdf`, `/export/zip` | No included summaries |
+| 409 | `{"detail": "no summaries to export yet"}` | `/export`, `/export/pdf`, `/export/zip` | No included summaries while a document is ticked for summary. A record whose documents are all unticked exports instead, saying the documents received contain no pertinent medical records ([Deliverable layout](../explanation/deliverable-layout.md#the-word-letter)) |
 | 409 | `{"detail": "no matching documents in this record"}` | `/bundle/pdf`, `/bundle/summarize` | No row matches after duplicate filtering |
 | 409 | `{"detail": "none of the matching documents is ticked for summary and in the export"}` | `/bundle/pdf`, `/bundle/summarize` | `summarizedOnly` is set and every matching row is unticked, or left out of the export on the Summaries tab |
 | 409 | `{"detail": "<n> matching documents exceeds the on-demand limit of <cap>; use the main Summaries flow for a record this large"}` | `/bundle/summarize` | More matched rows than `BUNDLE_SUMMARIZE_CAP` |

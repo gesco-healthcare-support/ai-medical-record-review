@@ -3888,10 +3888,20 @@ def _processor_credential() -> str:
     return settings.report_processor_credential.strip()
 
 
+def _nothing_to_review(document: Document) -> bool:
+    """Whether the record was identified and none of its documents is ticked for summary - the
+    reviewer's way of saying nothing received is pertinent. Its review still exports: the letter
+    says so in place of the entries (`reporting.NO_PERTINENT_RECORDS`) and lists the documents."""
+    rows = document.review_rows
+    return bool(rows) and not any(row.include for row in rows)
+
+
 def _included_summaries(document: Document) -> list[Summary]:
-    """The summaries an export ships, or 409 when the record has none yet."""
+    """The summaries an export ships: none when there is nothing to review
+    (`_nothing_to_review`), else 409 while the record has none yet - a ticked document not yet
+    summarized must never go out as "no pertinent medical records"."""
     included = [s for s in document.summaries if not s.excluded]
-    if not included:
+    if not included and not _nothing_to_review(document):
         raise HTTPException(status_code=409, detail="no summaries to export yet")
     return included
 
@@ -4184,7 +4194,10 @@ def _note_download(document: Document) -> None:
 @router.post(
     "/{document_id}/export",
     responses={
-        409: {"description": "There are no summaries to export yet."},
+        409: {
+            "description": "There are no summaries to export yet, and a document is "
+            "ticked for summary."
+        },
         503: _DOWNLOAD_STORE_UNAVAILABLE,
     },
 )
@@ -4204,7 +4217,10 @@ def export_document(
 @router.post(
     "/{document_id}/export/pdf",
     responses={
-        409: {"description": "There are no summaries to export yet."},
+        409: {
+            "description": "There are no summaries to export yet, and a document is "
+            "ticked for summary."
+        },
         503: _DOWNLOAD_STORE_UNAVAILABLE,
     },
 )
@@ -4252,7 +4268,10 @@ def export_document_memo(
 @router.post(
     "/{document_id}/export/zip",
     responses={
-        409: {"description": "There are no summaries to export yet."},
+        409: {
+            "description": "There are no summaries to export yet, and a document is "
+            "ticked for summary."
+        },
         503: _DOWNLOAD_STORE_UNAVAILABLE,
     },
 )

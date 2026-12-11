@@ -27,6 +27,16 @@ DOCX_MIMETYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.
 # both renderers to it.
 SUMMARY_INTRO = "The following is a summary of those records:"
 CONCLUSION = "This concludes the review of submitted records."
+# In place of the entries when nothing in the record was ticked for summary - the senior
+# reviewer's wording, 2026-12-11: "occasionally a scenario comes up where we receive records,
+# but none of them are actually relevant to us (such as timesheets, legal forms, letters,
+# non-orthopedic). Could we add a feature where even if there are no files to summarize we can
+# still print out an MRR so we have evidence that we received the records". The page
+# accounting after it then reads "exactly 0 pages were remarked upon" and lists the documents.
+NO_PERTINENT_RECORDS = (
+    "Please be informed that the set of documents received contains no pertinent medical "
+    "records for review."
+)
 
 # Same reason as the three sentences above: both renderers held their own copy and the copies had
 # ALREADY diverged. Checked against the eight human deliverables on disk, which are the standard these
@@ -1215,6 +1225,66 @@ def _column_widths(entries) -> tuple[Inches, Inches]:
     return _DATE_COL, _BODY_COL
 
 
+def _add_entries_table(doc, entries, font) -> None:
+    """The entries as a two-column table: date | title and body - see the notes below."""
+    # Two-column borderless table: date | title + body. The default "Table Normal" style has no
+    # cell borders, matching the canonical MRR summary layout (date sits in its own left column,
+    # the summary flows in the right column) instead of the old inline date-tab-title paragraph.
+    table = doc.add_table(rows=0, cols=2)
+    table.autofit = False
+    date_width, body_width = _column_widths(entries)
+    # The GRID as well as each cell. python-docx creates the grid at half the page width per
+    # column (3in + 3in) and only the cells were ever set, so the table carried two widths that
+    # disagreed. Word reads the cells; an editor reading the grid - which is what a paste into
+    # another document can do - got the 3in columns instead.
+    table.columns[0].width = date_width
+    table.columns[1].width = body_width
+    for entry in entries:
+        cells = table.add_row().cells
+        cells[0].width = date_width
+        cells[1].width = body_width
+        cells[0].vertical_alignment = WD_ALIGN_VERTICAL.TOP
+        cells[1].vertical_alignment = WD_ALIGN_VERTICAL.TOP
+        whole_bold = bool(entry.get("boldThroughout"))
+        _run(
+            cells[0].paragraphs[0], date_label(entry), bold=whole_bold, font=font, size=_ENTRY_SIZE
+        )
+        body = cells[1].paragraphs[0]
+        # Justified: the report is read as a finished document, and a ragged right edge on every
+        # record is what made the export look like a draft.
+        body.alignment = WD_PARAGRAPH_ALIGNMENT.JUSTIFY
+        # The entry header is PLAIN in the reviewers' own reports - date, author, facility
+        # and type read as a sentence rather than a heading. Ours bolded it. A diagnostic
+        # study or an operative report is the exception: bold throughout (`bold_throughout`).
+        _add_inline_runs(body, entry["summaryTitle"], bold=whole_bold, font=font, size=_ENTRY_SIZE)
+        _run(
+            body,
+            title_separator(entry["summaryTitle"]),
+            bold=whole_bold,
+            font=font,
+            size=_ENTRY_SIZE,
+        )
+        segments = entry_body_segments(entry["summaryText"], whole_bold=whole_bold)
+        for chunk, bold, italic, underline in segments:
+            _run(
+                body,
+                chunk,
+                bold=bold,
+                italic=italic,
+                underline=underline,
+                font=font,
+                size=_ENTRY_SIZE,
+            )
+        if entry.get("reviewedBefore"):
+            _highlight(cells[0].paragraphs[0], body)
+        # A blank line after every entry, as its own paragraph. The only gap before was the
+        # document default's 10pt space-after, which is PARAGRAPH formatting: a reviewer pasting the
+        # entries into their report under the destination's style loses it, and the entries then
+        # run together (reviewer feedback, 2026-10-02). An empty paragraph survives every paste mode,
+        # plain text included.
+        cells[1].add_paragraph("")
+
+
 def build_mrr_document(
     entries,
     num_pages,
@@ -1292,62 +1362,13 @@ def build_mrr_document(
     _letter_paragraph(doc, summary_intro(lawfirm), bold=True, font=font)
     doc.add_paragraph("")
 
-    # Two-column borderless table: date | title + body. The default "Table Normal" style has no
-    # cell borders, matching the canonical MRR summary layout (date sits in its own left column,
-    # the summary flows in the right column) instead of the old inline date-tab-title paragraph.
-    table = doc.add_table(rows=0, cols=2)
-    table.autofit = False
-    date_width, body_width = _column_widths(entries)
-    # The GRID as well as each cell. python-docx creates the grid at half the page width per
-    # column (3in + 3in) and only the cells were ever set, so the table carried two widths that
-    # disagreed. Word reads the cells; an editor reading the grid - which is what a paste into
-    # another document can do - got the 3in columns instead.
-    table.columns[0].width = date_width
-    table.columns[1].width = body_width
-    for entry in entries:
-        cells = table.add_row().cells
-        cells[0].width = date_width
-        cells[1].width = body_width
-        cells[0].vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        cells[1].vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        whole_bold = bool(entry.get("boldThroughout"))
-        _run(
-            cells[0].paragraphs[0], date_label(entry), bold=whole_bold, font=font, size=_ENTRY_SIZE
-        )
-        body = cells[1].paragraphs[0]
-        # Justified: the report is read as a finished document, and a ragged right edge on every
-        # record is what made the export look like a draft.
-        body.alignment = WD_PARAGRAPH_ALIGNMENT.JUSTIFY
-        # The entry header is PLAIN in the reviewers' own reports - date, author, facility
-        # and type read as a sentence rather than a heading. Ours bolded it. A diagnostic
-        # study or an operative report is the exception: bold throughout (`bold_throughout`).
-        _add_inline_runs(body, entry["summaryTitle"], bold=whole_bold, font=font, size=_ENTRY_SIZE)
-        _run(
-            body,
-            title_separator(entry["summaryTitle"]),
-            bold=whole_bold,
-            font=font,
-            size=_ENTRY_SIZE,
-        )
-        segments = entry_body_segments(entry["summaryText"], whole_bold=whole_bold)
-        for chunk, bold, italic, underline in segments:
-            _run(
-                body,
-                chunk,
-                bold=bold,
-                italic=italic,
-                underline=underline,
-                font=font,
-                size=_ENTRY_SIZE,
-            )
-        if entry.get("reviewedBefore"):
-            _highlight(cells[0].paragraphs[0], body)
-        # A blank line after every entry, as its own paragraph. The only gap before was the
-        # document default's 10pt space-after, which is PARAGRAPH formatting: a reviewer pasting the
-        # entries into their report under the destination's style loses it, and the entries then
-        # run together (reviewer feedback, 2026-10-02). An empty paragraph survives every paste mode,
-        # plain text included.
-        cells[1].add_paragraph("")
+    if entries:
+        _add_entries_table(doc, entries, font)
+    else:
+        # Nothing to summarize: the sentence stands where the entries go, justified like an
+        # entry's body and followed by the blank line an entry ends with, and no empty table.
+        _letter_paragraph(doc, NO_PERTINENT_RECORDS, justified=True, font=font)
+        doc.add_paragraph("")
 
     # THE PAGE ACCOUNTING, between the entries and the conclusion - the position both
     # reference documents put it in. Bold, because they bold all three of these sentences

@@ -23,6 +23,7 @@ import pymupdf
 
 from app.services.reporting import (
     CONCLUSION,
+    NO_PERTINENT_RECORDS,
     REVIEW_HEADING,
     ReportDetails,
     title_separator,
@@ -74,6 +75,13 @@ def _sort_key(entry: dict):
 # to its margin alone. Measured on a rendered letter: 6.6pt between the intro and the summary line
 # before, 14.6pt with `<p></p>` (not a line), 27.8pt with this (one line).
 _BLANK_LINE = "<p>&#160;</p>"
+
+
+def _nothing_pertinent() -> str:
+    """In place of the entries when nothing in the record was ticked for summary: the same
+    sentence the Word letter carries (`reporting.NO_PERTINENT_RECORDS`), justified, then a blank
+    line."""
+    return f"<p class='intro'>{html.escape(NO_PERTINENT_RECORDS)}</p>{_BLANK_LINE}"
 
 
 def _summary_html(entries, num_pages, qme_or_ame, details) -> str:
@@ -169,7 +177,7 @@ def _summary_html(entries, num_pages, qme_or_ame, details) -> str:
       {_BLANK_LINE}
       <p style='font-weight:bold;'>{html.escape(summary_intro(details.lawfirm))}</p>
       {_BLANK_LINE}
-      {"".join(rows)}
+      {"".join(rows) or _nothing_pertinent()}
       {tail}
       <p>{html.escape(CONCLUSION)}</p>
     </body></html>"""
