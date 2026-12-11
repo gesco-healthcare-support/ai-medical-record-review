@@ -336,6 +336,13 @@ _EVALUATOR_PRELIMINARY_FORM = (
 )
 
 
+# A HEALTH INSURANCE CLAIM FORM - the CMS-1500 a provider bills on (the "HCFA" form, its older
+# name) and the hospital's UB-04 / UB-92. See its entry in _RULES for the measurement.
+_HEALTH_INSURANCE_CLAIM_FORM = (
+    r"\bhealth\s+insurance\s+claim\b|\bcms[\s-]?1500\b|\bhcfa\b|\bub[\s-]?0?4\b|\bub[\s-]?92\b"
+)
+
+
 def _evaluator_paperwork(text: str) -> bool:
     """Is this lowercased title a letter or notice ABOUT a QME/AME rather than their report?"""
     return bool(_EVALUATOR_PAPERWORK.search(text)) and not _EVALUATOR_OWN_DOCUMENT.search(text)
@@ -575,6 +582,21 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         #
         # Above rules 12 and 13, which would answer the evaluator token first.
         (_EVALUATOR_PRELIMINARY_FORM, "100"),
+        # A HEALTH INSURANCE CLAIM FORM, 2026-12-11 (a reviewer: "AI is highlighting Health
+        # Insurance Claim Form which we don't need"). A provider's bill, not a record of care: no
+        # rule named it, so the model filed it, mostly 7 - a category ticked for summary - beside
+        # the workers' compensation claim forms, which reviewers do summarize.
+        #
+        # Measured read-only on the live box over the newest draft of every record and every
+        # reviewer title (16,730 distinct titles): 22 titles move, all from no rule to 100, on 408
+        # draft rows - 277 filed 7 by the model, 2 filed 13, the rest 100. Reviewers left 382 of
+        # them unticked; the 22 they ticked never got a summary. A DWC-1 claim form keeps rule 7:
+        # it does not name these forms.
+        #
+        # Placed this early so a bill that also names the service it bills ("... - Physical
+        # Therapy") is still the bill: no title on the box does that today, so the order moves
+        # nothing measured.
+        (_HEALTH_INSURANCE_CLAIM_FORM, "100"),
         (r"supplement\w*.{0,40}\b(qme|ame|pqme)\b|\b(qme|ame|pqme)\b.{0,40}supplement", "12"),
         (r"\b(qme|ame|pqme)\b|qualified medical evaluator|agreed medical evaluator", "13"),
         # Category 15 added 2026-08-21, answered by Adam. PLACEMENT IS THE DESIGN: after the
