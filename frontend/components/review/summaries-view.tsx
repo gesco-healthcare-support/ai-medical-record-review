@@ -341,6 +341,47 @@ function countLineFor(summaries: SummaryItem[], shown: number, searching: boolea
   return `${summaries.length} ${noun}${excludedNote}${matchNote}`;
 }
 
+/** The Summaries tab with no summaries: either summarization has not run yet, or nothing in the
+ *  record is ticked for summary - and then the review exports anyway, saying the documents received
+ *  hold no pertinent medical records (the senior reviewer, 2026-12-11: "so we have evidence that we
+ *  received the records, just that there was nothing to review"). */
+function SummariesEmpty({
+  nothingToReview,
+  onGotoSummarizeStep,
+  onExport,
+}: Readonly<{
+  nothingToReview: boolean;
+  onGotoSummarizeStep: () => void;
+  onExport: () => void;
+}>) {
+  if (nothingToReview) {
+    return (
+      <div className="summary-empty">
+        <FileText width={34} height={34} aria-hidden />
+        <p className="empty-title">Nothing is ticked for summary</p>
+        <p>
+          Export the review to say the documents received contain no pertinent medical records. It
+          lists the documents received. To summarize a document instead, tick it on the Review &amp;
+          correct tab.
+        </p>
+        <button type="button" className="ev-btn ev-btn-primary" onClick={onExport}>
+          Export
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="summary-empty">
+      <FileText width={34} height={34} aria-hidden />
+      <p className="empty-title">No summaries yet</p>
+      <p>Summaries appear here once you run summarization from the Duplicates step.</p>
+      <button type="button" className="ev-btn ev-btn-primary" onClick={onGotoSummarizeStep}>
+        Go to Duplicates
+      </button>
+    </div>
+  );
+}
+
 export function SummariesView({
   documentId,
   filename,
@@ -351,6 +392,7 @@ export function SummariesView({
   onHeaderSaved,
   onGotoSummarizeStep,
   onRowsChanged,
+  nothingToReview = false,
 }: Readonly<{
   documentId: string;
   filename?: string;
@@ -367,6 +409,9 @@ export function SummariesView({
    *  so leaving it stale means the reviewer's next edit there silently reverts the category. Same
    *  reason DuplicatesView takes onResolved. */
   onRowsChanged?: () => void;
+  /** The record has documents and none is ticked for summary: its review still exports, saying the
+   *  documents received hold no pertinent medical records (the server decides the same way). */
+  nothingToReview?: boolean;
 }>) {
   const { data: summaries = [], isLoading, error } = useSummaries(documentId);
   const save = useSaveSummary(documentId);
@@ -518,7 +563,7 @@ export function SummariesView({
           <button
             type="button"
             className="ev-btn ev-btn-primary"
-            disabled={summaries.length === 0 || includedCount === 0}
+            disabled={includedCount === 0 && !nothingToReview}
             onClick={() => setExportOpen(true)}
           >
             Export
@@ -526,14 +571,11 @@ export function SummariesView({
         </div>
 
         {!isLoading && summaries.length === 0 ? (
-          <div className="summary-empty">
-            <FileText width={34} height={34} aria-hidden />
-            <p className="empty-title">No summaries yet</p>
-            <p>Summaries appear here once you run summarization from the Duplicates step.</p>
-            <button type="button" className="ev-btn ev-btn-primary" onClick={onGotoSummarizeStep}>
-              Go to Duplicates
-            </button>
-          </div>
+          <SummariesEmpty
+            nothingToReview={nothingToReview}
+            onGotoSummarizeStep={onGotoSummarizeStep}
+            onExport={() => setExportOpen(true)}
+          />
         ) : null}
         {!isLoading && summaries.length > 0 ? (
           <SummaryFinder
@@ -751,6 +793,7 @@ export function SummariesView({
         documentId={documentId}
         includedCount={includedCount}
         excludedCount={excludedCount}
+        nothingToReview={includedCount === 0 && nothingToReview}
         defaults={header}
       />
     </section>

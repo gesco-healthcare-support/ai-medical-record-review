@@ -7126,3 +7126,126 @@ async def test_a_stored_audit_title_naming_the_patient_shows_the_models_own(auth
     with get_sessionmaker()() as session:
         cover = documents_api._delivered_entries(session, session.get(Document, doc_id))
     assert [title for _, title in cover[1]] == [original]
+
+
+# --- a record with nothing to review still exports its MRR ---------------------------------------
+# The senior reviewer, 2026-12-11: records sometimes arrive with nothing pertinent in them, and the
+# office still needs the MRR "so we have evidence that we received the records, just that there was
+# nothing to review". Every title below is invented.
+
+_NOTHING_TITLES = ("Letter to PQME", "Attestation to Number of Pages", "Proof of Service by Mail")
+
+
+def _seed_unticked_rows(doc_id, *, ticked_first=False):
+    """Three rows covering pages 1-3, none ticked for summary (or the first one only)."""
+    with get_sessionmaker()() as session:
+        for idx, title in enumerate(_NOTHING_TITLES):
+            session.add(
+                ReviewRow(
+                    document_id=doc_id,
+                    idx=idx,
+                    start=idx + 1,
+                    end=idx + 1,
+                    category="100",
+                    title=title,
+                    date="-",
+                    injury_date="-",
+                    flag="-",
+                    include=ticked_first and idx == 0,
+                )
+            )
+        session.commit()
+
+
+def _letter_text(docx_bytes: bytes) -> list[str]:
+    from docx import Document as DocxDocument
+
+    letter = DocxDocument(io.BytesIO(docx_bytes))
+    assert not letter.tables
+    return [p.text for p in letter.paragraphs if p.text.strip()]
+
+
+async def test_a_record_with_nothing_ticked_exports_its_review(authed):
+    """DEMONSTRATES: the Word letter says the documents hold nothing pertinent, counts 0 pages
+    remarked upon, and lists what was received - in Adam's order."""
+    from app.services.reporting import NO_PERTINENT_RECORDS
+
+    client, _ = authed
+    doc_id = await _upload(client, pages=3)
+    _seed_unticked_rows(doc_id)
+    fields = {"patientName": "Synthetic Patient", "lawfirm": "Example Law Firm"}
+
+    resp = await _download(client, f"/api/documents/{doc_id}/export", json=fields)
+
+    assert resp.status_code == 200, resp.text
+    text = _letter_text(resp.content)
+    intro = text.index("The following is a summary of records from Example Law Firm:")
+    assert text[intro + 1] == NO_PERTINENT_RECORDS
+    assert text[intro + 2] == (
+        "Of the 3 pages received, exactly 0 pages were remarked upon, as the remaining 3 pages "
+        "are other documents such as:"
+    )
+    assert text[intro + 3 : intro + 6] == list(_NOTHING_TITLES)
+
+
+async def test_the_linked_pdf_and_the_archive_carry_it_too(authed):
+    """DEMONSTRATES: the linked PDF (letter, then the record) and Download all work the same way."""
+    import pymupdf
+
+    from app.services.reporting import NO_PERTINENT_RECORDS
+
+    client, _ = authed
+    doc_id = await _upload(client, pages=3)
+    _seed_unticked_rows(doc_id)
+    fields = {"patientName": "Synthetic Patient"}
+
+    pdf = await _download(client, f"/api/documents/{doc_id}/export/pdf", json=fields)
+    assert pdf.status_code == 200, pdf.text
+    combined = pymupdf.open(stream=pdf.content, filetype="pdf")
+    letter = " ".join(combined[0].get_text().split())
+    assert NO_PERTINENT_RECORDS in letter
+    assert combined.page_count == 1 + 3  # the letter, then the record
+
+    zipped = await _download(client, f"/api/documents/{doc_id}/export/zip", json=fields)
+    assert zipped.status_code == 200, zipped.text
+    with zipfile.ZipFile(io.BytesIO(zipped.content)) as archive:
+        docx_name = next(n for n in archive.namelist() if n.endswith(".docx"))
+        assert NO_PERTINENT_RECORDS in _letter_text(archive.read(docx_name))
+
+
+async def test_summaries_all_left_out_with_nothing_ticked_export_the_same_way(authed):
+    """DEMONSTRATES: summaries the reviewer left out of the export do not ship either - with
+    nothing ticked, the letter is the no-pertinent-records one."""
+    from app.services.reporting import NO_PERTINENT_RECORDS
+
+    client, _ = authed
+    doc_id = await _upload(client, pages=3)
+    _seed_unticked_rows(doc_id)
+    _seed_summary(doc_id, pages=(1, 1))
+    with get_sessionmaker()() as session:
+        for summary in session.scalars(select(Summary).where(Summary.document_id == doc_id)):
+            summary.excluded = True
+        session.commit()
+
+    resp = await _download(
+        client, f"/api/documents/{doc_id}/export", json={"patientName": "Synthetic Patient"}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert NO_PERTINENT_RECORDS in _letter_text(resp.content)
+
+
+@pytest.mark.parametrize("route", ["export", "export/pdf", "export/zip"])
+async def test_a_ticked_document_not_summarized_yet_still_cannot_export(authed, route):
+    """GUARD: one ticked document with no summary is work not done, never "no pertinent medical
+    records" - the export still answers 409."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=3)
+    _seed_unticked_rows(doc_id, ticked_first=True)
+
+    resp = await _download(
+        client, f"/api/documents/{doc_id}/{route}", json={"patientName": "Synthetic Patient"}
+    )
+
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "no summaries to export yet"

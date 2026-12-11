@@ -116,7 +116,7 @@ Route numbers (D1 to D27, A1 to A10) are those of the [HTTP API reference](http-
 | 409 | `a job is running for this document; wait for it before changing the category` | D18 (`category` sent) |
 | 409 | `this summary's sub-document boundaries changed; re-run the segment check before changing its category` | D18 (`category` sent) |
 | 409 | `summarization is rewriting these summaries; wait` | D18 |
-| 409 | `no summaries to export yet` | D20, D21, D23 |
+| 409 | `no summaries to export yet` (a document is ticked for summary and nothing is summarized; with nothing ticked the review exports, saying nothing received is pertinent) | D20, D21, D23 |
 | 409 | `no matching documents in this record` | D24, D25 |
 | 409 | `none of the matching documents is ticked for summary and in the export` | D24, D25 (`summarizedOnly` sent) |
 | 409 | `<N> matching documents exceeds the on-demand limit of <cap>; use the main Summaries flow for a record this large` | D25 |

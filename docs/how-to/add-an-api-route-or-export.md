@@ -116,7 +116,9 @@ docstring records why (large Blob downloads were cut short in Chrome on the revi
 1. **Write one builder** that returns bytes, in `backend/app/api/documents.py`, beside
    `_mrr_docx_bytes`, `_linked_pdf_bytes` and `_memo_docx_bytes`. The single route and the zip both
    call it, so the archive cannot drift from the button. Use `_included_summaries(document)` when
-   the deliverable needs summaries; it raises the 409 `no summaries to export yet`.
+   the deliverable needs summaries; it raises the 409 `no summaries to export yet` - except for a
+   record whose documents are all unticked, which exports with no entries
+   (`_nothing_to_review`).
 
 2. **Name the file** with `_deliverable_filename(document, "<suffix>", "<ext>", fallback="<word>")`,
    which gives `Lastname_Firstname_Medical_Records_<suffix>.<ext>` from the stored header.
@@ -127,7 +129,10 @@ docstring records why (large Blob downloads were cut short in Chrome on the revi
     @router.post(
         "/{document_id}/export/example",
         responses={
-            409: {"description": "There are no summaries to export yet."},
+            409: {
+                "description": "There are no summaries to export yet, and a document is "
+                "ticked for summary."
+            },
             503: _DOWNLOAD_STORE_UNAVAILABLE,
         },
     )

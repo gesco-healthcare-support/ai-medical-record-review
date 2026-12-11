@@ -38,6 +38,7 @@ export function ExportDialog({
   includedCount,
   excludedCount,
   defaults,
+  nothingToReview = false,
 }: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -45,6 +46,9 @@ export function ExportDialog({
   includedCount: number;
   excludedCount: number;
   defaults?: HeaderFields | null;
+  /** No summary will ship because nothing in the record is ticked for summary: the review says the
+   *  documents received contain no pertinent medical records. */
+  nothingToReview?: boolean;
 }>) {
   const [patient, setPatient] = useState("");
   const [dob, setDob] = useState("");
@@ -113,10 +117,14 @@ export function ExportDialog({
   }
 
   const plural = (n: number) => `${n} summar${n === 1 ? "y" : "ies"}`;
+  const shipped = nothingToReview
+    ? "Nothing is ticked for summary, so the review says the documents received contain no " +
+      "pertinent medical records and lists them"
+    : `${plural(includedCount)} will be exported` +
+      (excludedCount ? `; ${excludedCount} excluded` : "");
   const note =
-    `These details fill the report header. ${plural(includedCount)} will be exported` +
-    (excludedCount ? `; ${excludedCount} excluded` : "") +
-    ". Enter only what the report requires - no additional PHI.";
+    `These details fill the report header. ${shipped}.` +
+    " Enter only what the report requires - no additional PHI.";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

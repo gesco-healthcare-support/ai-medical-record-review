@@ -32,6 +32,12 @@ Built by `backend/app/services/reporting.py` `build_mrr_document()` with python-
    and in the right column the header line, `. `, then the body, justified, then an empty paragraph
    so a blank line separates entries even after they are pasted into another document under its
    own style. Entries are sorted by date with undated entries last. 12 pt.
+   When nothing in the record is ticked for summary there are no entries and no table: the
+   sentence `Please be informed that the set of documents received contains no pertinent
+   medical records for review.` (`NO_PERTINENT_RECORDS`) stands in their place, justified,
+   then an empty paragraph, and the page accounting below reads `exactly 0 pages were remarked
+   upon` and lists the documents received. The senior reviewer asked for it on 2026-12-11, so
+   a record with nothing pertinent still has its review as evidence the records arrived.
 7. **Page accounting**, when it applies: the exclusion sentence in bold, each excluded document type
    on its own plain line, then the duplicates sentence in bold. 12 pt.
 8. **Conclusion**: `This concludes the review of submitted records.`, plain, 12 pt.

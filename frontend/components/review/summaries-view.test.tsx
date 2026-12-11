@@ -636,6 +636,45 @@ describe("SummariesView empty state", () => {
     fireEvent.click(screen.getByRole("button", { name: /Go to Duplicates/i }));
     expect(onGotoSummarizeStep).toHaveBeenCalled();
   });
+
+  // The senior reviewer, 2026-12-11: a record with nothing pertinent still needs its MRR "so we
+  // have evidence that we received the records".
+  it("offers the export when nothing in the record is ticked for summary", () => {
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [];
+    render(
+      <SummariesView
+        documentId="d1"
+        categories={[]}
+        header={null}
+        onGotoSummarizeStep={vi.fn()}
+        nothingToReview
+      />,
+    );
+    expect(screen.getByText("Nothing is ticked for summary")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Go to Duplicates/i })).toBeNull();
+    const exports = screen.getAllByRole("button", { name: /^Export$/ });
+    expect(exports).toHaveLength(2); // the header's and the empty state's
+    for (const button of exports) expect(button).toBeEnabled();
+
+    fireEvent.click(exports[1]);
+
+    expect(screen.getByRole("button", { name: "Export to Word" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/contain no pertinent medical records and lists them/i),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps Export off while summaries are still to come", () => {
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [];
+    render(
+      <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: /^Export$/ })).toBeDisabled();
+  });
 });
 
 /** The audit that did not run. `verifyChanged` is false for a clean audit AND for a failed one, so
