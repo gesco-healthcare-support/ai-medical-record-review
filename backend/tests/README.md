@@ -16,6 +16,7 @@ shared `conftest.py`.
 | `test_admin_api.py` | The `/api/admin` routes: categories, prompts, reprocess, admin-only access. |
 | `test_admin_record_access.py` | An admin opening and fixing another reviewer's record: the ownership guard, the `owner` list filter, audit attribution, owner-only delete, the accounts list. |
 | `test_admin_uploads_and_assigns.py` | An admin uploading (single and split) into another reviewer's account and assigning a record to someone: admins only, the duplicate confirmation checked against the receiving account, audit attribution, and the queue lane a moved record's jobs use. |
+| `test_audit_title_guard.py` | An audit's title correction that drops the document type, adds OCR garble or brings in the patient's name is not applied - at generation and, for a stored one, on the Summaries tab and at export - while its real corrections still are; a generated title that is garbled falls back to the row title and one that is only an author takes the row title as its document type. |
 | `test_auth_gate.py` | The deny-by-default authentication gate and its public-path allowlist. |
 | `test_auth_integration.py` | Login, logout, the registration rules and the password-reset routes, against the database. |
 | `test_auto_visit_merge.py` | One visit's pieces merged automatically: the rule and its bridge guard, the setting, the reviewer's copy merged while the machine's keeps the pieces, and the pieces sent for Split back. |

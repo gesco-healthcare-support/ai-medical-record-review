@@ -1612,11 +1612,18 @@ def _usable_title(generated, fallback, source="generated"):
     # on that reviewer's retest records was one. Upper-cased BEFORE the tidy rules, so an audited
     # title goes through the same clean-up as a generated one.
     cleaned = (generated or "").strip().upper()
-    if cleaned and len(cleaned) <= MAX_GENERATED_TITLE:
-        return tidy_title(cleaned)
-    logger.warning(
-        "%s title unusable (%d chars); falling back to the row title", source, len(cleaned)
-    )
+    garbled = _garbled(cleaned)
+    if cleaned and len(cleaned) <= MAX_GENERATED_TITLE and not garbled:
+        tidied = tidy_title(cleaned)
+        # A generated title naming nobody's document is completed from the row's own title; an
+        # audited one is judged against the title it would replace (`audit_title_breaks`).
+        return _with_document_type(tidied, fallback) if source == "generated" else tidied
+    if garbled:
+        logger.warning("%s title garbled; not used", source)
+    else:
+        logger.warning(
+            "%s title unusable (%d chars); falling back to the row title", source, len(cleaned)
+        )
     # The FALLBACK needs bounding too, and it did not have it. `row["title"]` is a
     # review_rows.title varchar(512) written verbatim - parse_segment_item only strips, and
     # _store_rows stores `str(row.get("title") or "-")` unmodified - so a 500-character segmentation
@@ -1634,6 +1641,96 @@ def _usable_title(generated, fallback, source="generated"):
     if len((fallback or "").strip()) > MAX_STORED_TITLE:
         logger.warning("row title truncated to %d chars to fit the column", MAX_STORED_TITLE)
     return kept
+
+
+# A TITLE THAT NAMES A DOCUMENT, AND ONE THAT IS GARBLED. Two reviewer reports of 2026-12-11, both
+# on summaries whose audit had flagged the body and been refused ("Flagged, not applied") - the
+# audit corrects the TITLE independently, so its title still replaced the model's:
+#
+#   - "Missing title entirely": the title read "<NAME>, MD" and nothing else - no facility and no
+#     document type, over an infectious-disease progress note.
+#   - "it really freaked out": a CT title holding the PATIENT's name and OCR garble from the page's
+#     header block - "<PATIENT>, <garble with a digit inside its letters>; <...> _ <...> CT OF
+#     LUMBAR SPINE WITHOUT CONTRAST".
+#
+# The audit reads the OCR text only (`summary_verify.VERIFY_PROMPT`), where a header block or a
+# logo is broken letters, so it is the one call that can put them there. Measured read-only on the
+# live box over every title the audit corrected (4,106, Gemini): 78 corrections do one of three
+# things - drop the document type the title named (23), add garble, a digit inside letters or a ";"
+# or "_" (5), or bring in the patient's surname (50). Where a reviewer then retyped the title,
+# theirs was closer to the ORIGINAL title 19 times and to the correction 5 times - the correction
+# was the mistake. So such a correction is not applied (`audit_title_breaks`): at generation, and
+# on the Summaries tab and at export, where a stored one shows the model's own title instead.
+#
+# The model's OWN title is held to two of the same: a garbled one falls back to the row title, as an
+# over-long one does (2 of the 24,258 generated titles on the live box), and one that is only an
+# author - "NAME, CREDENTIAL" with nothing after it - takes the row title as its document type when
+# that names one (10 titles there; 4 more had a row title naming none and stay as they are).
+_DOCUMENT_WORD = re.compile(
+    r"\b(?:NOTES?|REPORTS?|EVALUATIONS?|EXAM(?:INATION)?S?|CONSULT(?:ATION)?S?|SUMMAR(?:Y|IES)"
+    r"|STUD(?:Y|IES)|MRI|CT|X-?RAYS?|ULTRASOUNDS?|LETTERS?|FORMS?|RECORDS?|VISITS?|ASSESSMENTS?"
+    r"|H ?& ?P|HISTORY|ORDERS?|REQUESTS?|RESULTS?|LAB(?:ORATORY)?|PANEL|PRESCRIPTIONS?"
+    r"|STATEMENTS?|DEPOSITION|TRANSCRIPT|RFA|PR-?\d|P?QME|AME|IME|INVOICE|CLAIM|BILL|DISCHARGE"
+    r"|ADMISSION|OPERATIVE|PROCEDURE|INSTRUCTIONS|PLAN|CHART|LOG|FLOWSHEET|EMG|NCS|EKG|ECG|ECHO\w*"
+    r"|IMAGING|RADIOGRAPH\w*|SCAN|MAMMOGRA\w*|THERAPY|TREATMENT|SESSION|ENCOUNTER|DOCUMENTATION"
+    r"|STATUS|UPDATE|ADDENDUM|QUESTIONNAIRE|DECLARATION|APPLICATION|AUTHORIZATION|REFERRAL"
+    r"|NOTICE|PATHOLOGY|BIOPSY)\b",
+    re.I,
+)
+# A token with a digit between letters ("XK4QTRB"), never a test name that has one.
+_TOKEN = re.compile(r"[A-Z\d]+")
+_DIGIT_INSIDE_LETTERS = re.compile(r"[A-Z]\d+[A-Z]")
+_NOT_GARBLED = frozenset({"H1N1", "HBA1C", "A1C", "HGBA1C"})
+
+
+def _garbled_bits(title: str) -> set[str]:
+    """What in ``title``'s header line reads as OCR garble: a token with a digit inside its
+    letters, a ";", a "_"."""
+    core = split_decoration(title or "")[1].upper()
+    tokens = {
+        t for t in _TOKEN.findall(core) if _DIGIT_INSIDE_LETTERS.search(t) and t not in _NOT_GARBLED
+    }
+    return tokens | {c for c in core if c in ";_"}
+
+
+def _garbled(title: str) -> bool:
+    """Whether a title is garbled enough to fall back - a ";" alone is not, a title can list two
+    studies that way."""
+    return bool(_garbled_bits(title) - {";"})
+
+
+def names_a_document(title: str) -> bool:
+    """Whether ``title``'s header line names a document type - see the note above."""
+    return bool(_DOCUMENT_WORD.search(split_decoration(title or "")[1]))
+
+
+def _with_document_type(title: str, row_title) -> str:
+    """``title`` with the row's own title as its document type when it is only an author - see
+    the note above. Anything else, or a row title that names no document, is left as it is."""
+    row = (row_title or "").strip().upper()
+    if names_a_document(title) or not names_a_document(row):
+        return title
+    if len(title_elements(title)) != 1 or _author_parts(title) is None:
+        return title
+    return tidy_title(f"{title.rstrip(' .')}. {row}")
+
+
+def audit_title_breaks(title: str, corrected: str, patient_surname=None) -> str | None:
+    """Why the audit's ``corrected`` title must not replace ``title`` - see the note above - or None
+    when it may. ``patient_surname`` is the record's patient's; a correction that brings it into
+    the title is refused (the model's own title may name the patient, as on a patient's statement,
+    and is not judged here)."""
+    if names_a_document(title) and not names_a_document(corrected):
+        return "dropped the document type"
+    if _garbled_bits(corrected) - _garbled_bits(title):
+        return "added garbled text"
+    surname = (patient_surname or "").strip().upper()
+    if len(surname) >= 3:
+        found = re.compile(rf"(?<![A-Z]){re.escape(surname)}(?![A-Z])")
+        before, after = (split_decoration(t or "")[1].upper() for t in (title, corrected))
+        if found.search(after) and not found.search(before):
+            return "added the patient's name"
+    return None
 
 
 def page_phrase(pages) -> str:
@@ -2348,6 +2445,13 @@ _DEGREES = frozenset(
         "CPE",
         "FAAPMR",
         "ABPMR",
+        "OCS",
+        "SCS",
+        "CHT",
+        "COMT",
+        "FAAOMPT",
+        "CERT",
+        "MTC",
     }
 )
 _SURNAME_PARTICLES = frozenset(
@@ -2380,12 +2484,57 @@ def _is_given_names(text: str) -> bool:
     return _is_name(text, 5) and any(w.rstrip(".").upper() not in _NAME_SUFFIXES for w in words)
 
 
-def _first_name_first(title: str) -> str:
-    """``title`` with a ``SURNAME, GIVEN NAMES, CREDENTIAL`` opening turned to ``GIVEN NAMES
-    SURNAME, CREDENTIAL`` - see the note above. Anything else is returned unchanged."""
-    match = _SURNAME_FIRST.fullmatch(title)
+# A CREDENTIAL BETWEEN THE SURNAME AND THE GIVEN NAME. Some hospital record systems sign a note
+# "Mason RES, Thomas" - surname, credential, comma, given name - and the title copies it: "MASON
+# RES, THOMAS. <FACILITY>. ORTHOPEDIC SURGERY IP PROGRESS NOTE" (a reviewer, 2026-12-11: "Still an
+# occasional issue where the name is Last name, First name instead of First Name Last Name"). One
+# comma, so the shape above never saw it. It cannot be anything else either: nobody writes a
+# credential between a given name and a surname. RES (a resident physician) is the credential that
+# system prints most; any credential `_CREDENTIAL` knows counts too.
+#
+# Claimed only as the whole author element: a surname (with its particles), the credential, then
+# ONE given name and at most a middle initial, ending the element. "JANE SMITH PT, OCS" - a full
+# name with a second credential after the comma - is left alone, by the one-surname rule and by
+# the degree list.
+_CREDENTIAL_AFTER_SURNAME = re.compile(
+    r"(?P<surname>[^,.]{1,60}) (?P<credential>[^ ,]{1,12}), (?P<given>[A-Z][A-Z'\-]{1,24})"
+    r"(?: (?P<middle>[A-Z])(?P<dot>\.)?)?(?P<rest>.*)",
+    re.S | re.I,
+)
+_RESIDENT = frozenset({"RES", "RESIDENT"})
+# What may follow the author element: the next element, the end, or the stored decoration.
+_ELEMENT_END = re.compile(r"(?:\.(?: |$)| \[| \(|$)", re.S)
+
+
+def _credential_after_surname(title: str) -> str:
+    """``title`` with a ``SURNAME CREDENTIAL, GIVEN`` opening turned to ``GIVEN SURNAME,
+    CREDENTIAL`` - see the note above. Anything else is returned unchanged."""
+    match = _CREDENTIAL_AFTER_SURNAME.fullmatch(title)
     if not match:
         return title
+    surname, credential, given, middle, dot, rest = match.group(
+        "surname", "credential", "given", "middle", "dot", "rest"
+    )
+    bare = credential.rstrip(".")
+    is_credential = bare.upper() in _RESIDENT or _CREDENTIAL.fullmatch(bare + ".")
+    # A middle initial's period can also be the one that ends the element ("THOMAS J. <FACILITY>").
+    ends = _ELEMENT_END.match(rest) or (dot and rest.startswith(" "))
+    if not (is_credential and ends and _is_surname(surname) and _is_given_names(given)):
+        return title
+    name = f"{given} {middle}{dot or ''} {surname}" if middle else f"{given} {surname}"
+    if dot and rest.startswith(" ") and not credential.endswith("."):
+        credential += "."
+    return f"{name}, {credential}{rest}"
+
+
+def _first_name_first(title: str) -> str:
+    """``title`` with a ``SURNAME, GIVEN NAMES, CREDENTIAL`` opening turned to ``GIVEN NAMES
+    SURNAME, CREDENTIAL`` - see the note above - or a ``SURNAME CREDENTIAL, GIVEN`` one turned to
+    ``GIVEN SURNAME, CREDENTIAL`` (`_credential_after_surname`). Anything else is returned
+    unchanged."""
+    match = _SURNAME_FIRST.fullmatch(title)
+    if not match:
+        return _credential_after_surname(title)
     surname, given, rest = match.groups()
     credential = re.match(r"\S+", rest)
     if not (
@@ -2394,7 +2543,8 @@ def _first_name_first(title: str) -> str:
         and credential
         and _CREDENTIAL.fullmatch(credential.group(0).rstrip(",.") + ".")
     ):
-        return title
+        # A later comma (a facility's "<NAME>, <CITY>") gives the two-comma shape a match too.
+        return _credential_after_surname(title)
     surname_words, given_words = surname.split(), given.split()
     suffix = [w for w in (surname_words[-1:] + given_words[-1:]) if w.rstrip(".") in _NAME_SUFFIXES]
     core = [w for w in given_words + surname_words if w not in suffix]
@@ -5053,14 +5203,28 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
         # out of _usable_title returning `title`: an unusable rewrite then equals the current
         # title and no verified_title is stored, exactly as a rejected BODY rewrite keeps the raw
         # body.
-        fixed_title = _row_title(
-            _usable_title(result.get("fixed_title"), title, source="audited"), row, text
-        )
-        if fixed_title and fixed_title != title:
+        fixed_title = _audited_title(result.get("fixed_title"), title, row, text)
+        if fixed_title:
             verified_title = (
                 f"{manual_tag}{fixed_title}{diag_tag} (Pages {row['start']}-{row['end']})"
             )
     return verified_text, verified_title, verify_issues, verify_ran
+
+
+def _audited_title(corrected, title: str, row, text) -> str | None:
+    """The audit's corrected title as it would be stored, or None when it changes nothing or is
+    refused (`audit_title_breaks`; the patient's name is judged where the record is known, on the
+    Summaries tab and at export)."""
+    fixed = _row_title(_usable_title(corrected, title, source="audited"), row, text)
+    if not fixed or fixed == title:
+        return None
+    refused = audit_title_breaks(title, fixed)
+    if refused:
+        logger.warning(
+            "audited title %s on pages %s-%s; keeping the title", refused, row["start"], row["end"]
+        )
+        return None
+    return fixed
 
 
 def writes_visits(category) -> bool:

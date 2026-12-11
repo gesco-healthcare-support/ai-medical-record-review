@@ -7090,3 +7090,39 @@ def test_the_migration_fills_the_download_date_from_the_audit_log():
         assert session.get(Document, kept.id).downloaded_at == datetime(2026, 10, 3)
         assert session.get(Document, never.id).downloaded_at is None
         session.rollback()
+
+
+async def test_a_stored_audit_title_naming_the_patient_shows_the_models_own(authed):
+    """DEMONSTRATES, end to end: an audit correction that brings the record's patient into the
+    title (a reviewer, 2026-12-11) shows the model's own title on the Summaries tab and on the
+    cover page, without a re-run. The patient's name is read from the record. Names invented."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=1)
+    original = "JANE ROE, M.D. ACME HEALTH. CT OF THE LUMBAR SPINE"
+    with get_sessionmaker()() as session:
+        session.get(Document, doc_id).patient_last_name = "Doe"
+        job = Job(document_id=doc_id, kind="summarize", state="done", model="m", prompt_version="1")
+        session.add(job)
+        session.flush()
+        session.add(
+            Summary(
+                document_id=doc_id,
+                job_id=job.id,
+                idx=0,
+                title=f"{original} (Pages 1-1)",
+                verified_title="DOE, JOHN. ACME HEALTH. CT OF THE LUMBAR SPINE (Pages 1-1)",
+                verified=True,
+                text="body",
+                row_start=1,
+                row_end=1,
+                row_category="3",
+            )
+        )
+        session.commit()
+
+    listed = (await client.get(f"/api/documents/{doc_id}/summaries")).json()
+
+    assert listed[0]["summaryTitle"].startswith(original)
+    with get_sessionmaker()() as session:
+        cover = documents_api._delivered_entries(session, session.get(Document, doc_id))
+    assert [title for _, title in cover[1]] == [original]

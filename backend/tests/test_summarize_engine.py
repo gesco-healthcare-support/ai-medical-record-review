@@ -192,14 +192,17 @@ def test_verified_title_is_stored_decorated_when_the_pass_corrects_it(monkeypatc
         "verify_summary",
         lambda model, source, summary, title=None, document_date=None: {
             "fixed_text": "Summary body",
-            "fixed_title": "CORRECTED HEADER",
+            "fixed_title": "CORRECTED PROGRESS NOTE",
             "issues": [{"type": "laterality", "detail": "left/right"}],
         },
     )
 
     out = se.summarize_row("/x.pdf", _row(category="3", flag="x"), prompt="P", verify=True)
 
-    assert out["verifiedTitle"] == "[ManualCheck] CORRECTED HEADER [Diagnostic Study] (Pages 1-2)"
+    assert (
+        out["verifiedTitle"]
+        == "[ManualCheck] CORRECTED PROGRESS NOTE [Diagnostic Study] (Pages 1-2)"
+    )
     # The raw title keeps the model's own wording, in capitals.
     assert "PROGRESS NOTE" in out["summaryTitle"]
 
@@ -1390,13 +1393,13 @@ def test_a_rejected_body_still_stores_a_corrected_title(monkeypatch):
         monkeypatch,
         _PROSE,
         [{"type": "capitalization", "detail": "capitalized headers"}],
-        fixed_title="CORRECTED HEADER",
+        fixed_title="CORRECTED PROGRESS NOTE",
     )
 
     out = se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
 
     assert out["verifiedText"] is None  # body rejected
-    assert out["verifiedTitle"] == "CORRECTED HEADER (Pages 1-2)"  # title still corrected
+    assert out["verifiedTitle"] == "CORRECTED PROGRESS NOTE (Pages 1-2)"  # title still corrected
 
 
 # The title-restatement guard. A reviewer reported bodies that read as the document header and
@@ -1484,12 +1487,12 @@ def test_a_real_correction_is_not_read_as_a_restatement(monkeypatch):
 
 def test_a_title_only_rewrite_still_lets_the_title_itself_be_corrected(monkeypatch):
     """The body and the title fall back independently, and refusing one must not refuse the other."""
-    _stub_verify(monkeypatch, _TITLE_BACK, _SUBSTANTIVE, fixed_title="CORRECTED HEADER")
+    _stub_verify(monkeypatch, _TITLE_BACK, _SUBSTANTIVE, fixed_title="CORRECTED PROGRESS NOTE")
 
     out = se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
 
     assert out["verifiedText"] is None
-    assert out["verifiedTitle"] == "CORRECTED HEADER (Pages 1-2)"
+    assert out["verifiedTitle"] == "CORRECTED PROGRESS NOTE (Pages 1-2)"
 
 
 # VLLM_AUDIT_KEEPS_CONTENT: on our model the audit may delete what the pages do not support, but
@@ -1588,12 +1591,12 @@ def test_a_kept_draft_still_lets_the_title_be_corrected(monkeypatch):
     """The body and the title fall back independently here too: a wrong date in the title is a
     correction, not a deletion."""
     _audit_on(monkeypatch, "vllm", keeps_content=True)
-    _stub_verify(monkeypatch, _KEEPS_HEADINGS, _SUBSTANTIVE, fixed_title="CORRECTED HEADER")
+    _stub_verify(monkeypatch, _KEEPS_HEADINGS, _SUBSTANTIVE, fixed_title="CORRECTED PROGRESS NOTE")
 
     out = se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
 
     assert out["verifiedText"] is None
-    assert out["verifiedTitle"] == "CORRECTED HEADER (Pages 1-2)"
+    assert out["verifiedTitle"] == "CORRECTED PROGRESS NOTE (Pages 1-2)"
 
 
 @pytest.mark.parametrize(
@@ -4233,6 +4236,77 @@ def test_a_surname_first_author_is_written_first_name_first(title, expected):
     ],
 )
 def test_an_author_already_in_order_or_ambiguous_is_left_alone(title):
+    assert se.tidy_title(title) == title
+
+
+# --- a credential between the surname and the given name ----------------------------------------
+# A reviewer, 2026-12-11, on a title copied from a hospital system's "Surname RES, Given" signature:
+# "Still an occasional issue where the name is Last name, First name". All names here are invented.
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        (
+            "WALKER RES, OWEN. CITY HOSPITAL. ORTHOPEDIC SURGERY IP PROGRESS NOTE",
+            "OWEN WALKER, RES. CITY HOSPITAL. ORTHOPEDIC SURGERY IP PROGRESS NOTE",
+        ),
+        ("WALKER RESIDENT, OWEN. CITY HOSPITAL.", "OWEN WALKER, RESIDENT. CITY HOSPITAL."),
+        (
+            "WALKER MD, OWEN. CITY CLINIC. CONSULTATION",
+            "OWEN WALKER, MD. CITY CLINIC. CONSULTATION",
+        ),
+        ("WALKER M.D., OWEN. CITY CLINIC.", "OWEN WALKER, M.D. CITY CLINIC."),
+        ("DE LA CRUZ PA-C, MARIA. CITY CLINIC.", "MARIA DE LA CRUZ, PA-C. CITY CLINIC."),
+        # a middle initial, whose period also ends the element
+        ("WALKER RES, OWEN J. CITY HOSPITAL.", "OWEN J. WALKER, RES. CITY HOSPITAL."),
+        ("WALKER RES, OWEN J. CITY HOSPITAL. NOTE", "OWEN J. WALKER, RES. CITY HOSPITAL. NOTE"),
+        # a later comma in the title (a facility's site) does not hide the author's shape
+        (
+            "WALKER MD, OWEN. CITY CLINIC, WESTSIDE. PROGRESS NOTE",
+            "OWEN WALKER, MD. CITY CLINIC, WESTSIDE. PROGRESS NOTE",
+        ),
+        # the author alone, and a stored title's decoration
+        ("WALKER RN, ANNA", "ANNA WALKER, RN"),
+        (
+            "[ManualCheck] WALKER RES, OWEN. CITY HOSPITAL. NOTE (Pages 3-4)",
+            "[ManualCheck] OWEN WALKER, RES. CITY HOSPITAL. NOTE (Pages 3-4)",
+        ),
+        ("WALKER RES, OWEN [Diagnostic Study]", "OWEN WALKER, RES [Diagnostic Study]"),
+        # a title stored before titles were capitalised
+        ("Walker Res, Owen. City Hospital. Note", "Owen Walker, Res. City Hospital. Note"),
+    ],
+)
+def test_a_credential_after_the_surname_is_turned_first_name_first(title, expected):
+    """DEMONSTRATES: "SURNAME CREDENTIAL, GIVEN" reads "GIVEN SURNAME, CREDENTIAL"."""
+    assert se.tidy_title(title) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # a whole name before the credential: the comma starts a second credential, or another
+        # name - either way not a surname to turn round
+        "ANNA WALKER PT, OCS. CITY THERAPY. PT NOTE",
+        "ANNA WALKER MD, OWEN. CITY CLINIC. CONSULTATION",
+        # a second credential or a degree after the comma, not a given name
+        "WALKER PT, OCS. CITY THERAPY. PT NOTE",
+        "WALKER PT, MSPT. CITY THERAPY. PT NOTE",
+        "WALKER DO, MD. CITY CLINIC.",
+        "WALKER PT, CHT. CITY THERAPY.",
+        # not a credential before the comma
+        "WALKER CLINIC, OWEN. NOTE",
+        "KAISER PERMANENTE, WESTSIDE. PROGRESS NOTE",
+        "CT, LUMBAR SPINE",
+        # more than one given name, or the element going on after the initial: left as it came
+        "WALKER RES, OWEN JAMES. CITY HOSPITAL. NOTE",
+        "WALKER RES, OWEN J CITY HOSPITAL. NOTE",
+        # already first-name-first
+        "OWEN WALKER, RES. CITY HOSPITAL. NOTE",
+    ],
+)
+def test_a_credential_after_the_surname_rule_leaves_other_titles_alone(title):
+    """GUARD: every title here came out of `tidy_title` unchanged before the rule existed."""
     assert se.tidy_title(title) == title
 
 
