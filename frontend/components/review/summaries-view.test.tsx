@@ -106,7 +106,7 @@ describe("SummariesView verify flag", () => {
 
   const lookCard = (
     idx: number,
-    over: Partial<Pick<SummaryItem, "manualCheck" | "pageChecks">>,
+    over: Partial<Pick<SummaryItem, "manualCheck" | "manualCheckReason" | "pageChecks">>,
   ): SummaryItem => ({
     idx,
     summaryTitle: `Report ${idx} (Pages ${idx + 1}-${idx + 1})`,
@@ -140,6 +140,22 @@ describe("SummariesView verify flag", () => {
         SUMMARY_LOOK_TEXT.pages_missing,
       ].join("\n"),
     );
+  });
+
+  it("says exactly why the manual check is set when the server names it", () => {
+    // A reviewer, 2026-12-11: "sometimes it is flagged but reviewers are not aware of the reason".
+    summariesState.error = null;
+    summariesState.isLoading = false;
+    summariesState.data = [
+      lookCard(0, { manualCheck: true, manualCheckReason: "work_status" }),
+      lookCard(1, { manualCheck: true, manualCheckReason: "identification" }),
+    ];
+    render(
+      <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
+    );
+    const chips = screen.getAllByText("Needs a look");
+    expect(chips[0]).toHaveAttribute("title", SUMMARY_LOOK_TEXT.work_status);
+    expect(chips[1]).toHaveAttribute("title", SUMMARY_LOOK_TEXT.identification);
   });
 
   it("flags a summary whose pages alone need a look, and not one with nothing to say", () => {
