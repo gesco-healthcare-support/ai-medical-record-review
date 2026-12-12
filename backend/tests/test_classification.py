@@ -730,12 +730,12 @@ def test_lithotripsy_is_not_claimed_by_the_shockwave_rule(title):
     assert classification.match_rules(title) != "5"
 
 
-# A shockwave title with NO therapy or treatment word is deliberately left to the cascade. One real
-# row looks like this (7 pages, sitting at category 1) and no human has ruled on it, so the rule must
-# not move it on our guess. Pinned because widening the pattern to catch it would look like an
-# obvious improvement.
-def test_a_bare_shockwave_mention_is_left_to_the_cascade():
-    assert classification.match_rules("Shockwave Procedure") is None
+# A shockwave title with no therapy or treatment word was left to the cascade until a reviewer
+# ruled on it, 2026-12-11: "Extracorporeal shockwave procedure report goes to category 5". The
+# procedure's report or note is now claimed (_SHOCKWAVE_REPORT); the word alone still is not.
+def test_a_shockwave_procedure_is_therapy_and_the_bare_word_is_left_to_the_cascade():
+    assert classification.match_rules("Shockwave Procedure") == "5"
+    assert classification.match_rules("Shockwave") is None
 
 
 # An evaluator's own report keeps priority: rules 12 and 13 both precede category 5, so a supplemental
@@ -3326,4 +3326,109 @@ def test_a_health_insurance_claim_form_is_general(title, before):
 )
 def test_the_claim_form_rule_leaves_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected
+
+
+# THE REVIEWERS' 2026-12-11 LIST: a notice of application, a transmittal and a letter to or from
+# someone are left out (100); a shockwave treatment's report is therapy (5); a primary treating
+# physician's first evaluation is a comprehensive evaluation (2). Every "before" is what the title
+# answered before these rules: None means the model decided it.
+@pytest.mark.parametrize(
+    "title, before, after",
+    [
+        ("Notice of Application", None, "100"),
+        ("NOTICE OF APPLICATION", None, "100"),
+        ("WCAB Notice of Application", None, "100"),
+        # The notice is not the application, though it names it.
+        ("Notice of Application for Adjudication of Claim", "7", "100"),
+        ("Extracorporeal Shockwave Procedure Report", None, "5"),
+        ("EXTRACORPOREAL SHOCKWAVE PROCEDURE REPORT", None, "5"),
+        ("Extracorporeal Shockwave Report - Right Elbow", None, "5"),
+        ("ESWT Procedure Report - 2nd Procedure", None, "5"),
+        ("Shockwave Daily Treatment Soap Note", None, "5"),
+        ("Extracorporeal Shock Wave Procedure Note", None, "5"),
+        ("Shock-wave Session Report", None, "5"),
+        ("Primary Treating Physician's Medical-Legal Evaluation and Report", None, "2"),
+        ("Primary Treating Physician's Initial Evaluation and Report", None, "2"),
+        ("PRIMARY TREATING PHYSICIAN'S INITIAL ORTHOPEDIC EVALUATION REPORT", None, "2"),
+        ("Orthopedic Initial Evaluation of a Primary Treating Physician", None, "2"),
+        ("PTP Initial Comprehensive Evaluation", None, "2"),
+        (
+            "Primary Treating Physician's Initial Comprehensive Medical-Legal Evaluation and Report",
+            None,
+            "2",
+        ),
+        ("Medical Records Transmittal", None, "100"),
+        ("Transmittal Email", None, "100"),
+        ("Sedgwick Transmittal", None, "100"),
+        ("Fax Transmittal", None, "100"),
+        ("Records Transmittal Sheet", None, "100"),
+        # The evaluator rule answered these: a transmittal about an evaluator is still paperwork.
+        ("PQME Transmittal Packet", "13", "100"),
+        ("QME Records Transmittal Email", "13", "100"),
+        ("Letter from Sedgwick", None, "100"),
+        ("Letter from Attorney", None, "100"),
+        ("Letter to Dr. Smith", None, "100"),
+        ("Letter to Physician", None, "100"),
+        ("Letter from Insurance Carrier", None, "100"),
+        ("Defense Letter to the Medical-Legal Examiner", None, "100"),
+        ("Letter to Agreed Medical Evaluator", "13", "100"),
+    ],
+)
+def test_the_reviewers_december_11_titles(title, before, after):
+    """DEMONSTRATES: each title answers its new category; it answered another rule or nothing."""
+    assert before != after
+    assert classification.match_rules(title) == after
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # The application itself is summarized (7), whoever's letter carries it.
+        ("Application for Adjudication of Claim", "7"),
+        ("Amended Application for Adjudication of Claim", "7"),
+        ("Letter - Application for Adjudication", "7"),
+        ("Notice of Lien Application", None),
+        # A request for a shockwave treatment stays a request; lithotripsy is not therapy.
+        ("Request for Authorization - ESWT & Guidelines", "10"),
+        ("Request for Authorization - ESWT Procedure Report", "10"),
+        ("RFA - Shockwave Procedure", "10"),
+        ("Extracorporeal Shock Wave Lithotripsy Report", None),
+        ("Lithotripsy Procedure Report", None),
+        ("Shockwave", None),
+        ("Extracorporeal Shockwave Therapy Report", "5"),
+        # A re-evaluation or follow-up of the primary treating physician is a visit (1); an
+        # evaluation that is neither first nor medical-legal is left as it was.
+        ("PRIMARY TREATING PHYSICIAN'S ORTHOPEDIC RE-EVALUATION", None),
+        ("Primary Treating Physician's Reevaluation Report (PR-2)", "1"),
+        ("Orthopedic Follow-up Evaluation of a Primary Treating Physician", "1"),
+        ("Primary Treating Physician's Re-Evaluation Report and Request for Authorization", "1"),
+        ("Primary Treating Physician's Orthopedic Evaluation Report", None),
+        # ... even when it also says comprehensive or medical-legal.
+        ("Primary Treating Physician's Comprehensive Orthopedic Re-Evaluation", None),
+        ("PTP Comprehensive Reevaluation Report", None),
+        ("Primary Treating Physician's Medical-Legal Follow-up Evaluation", "1"),
+        ("Primary Treating Physician's Progress Report (PR-2)", "1"),
+        ("Primary Treating Physician's Supplemental Medical-Legal Evaluation", None),
+        ("Initial Orthopedic Evaluation", None),
+        ("Primary Treating Physician's Initial Chiropractic Evaluation", "5"),
+        ("Primary Treating Physician's Initial Evaluation Request for Authorization", "2"),
+        ("QME Initial Evaluation Primary Treating Physician", "13"),
+        # A transmittal OF a named document, and a review decision's, keep their answers.
+        ("Letter - Transmittal of AME Reports and Records", "13"),
+        ("Letter - Transmittal of Application Documents", None),
+        ("UR Transmittal - Modified Determination", None),
+        # A document or a study named beside the wrapper keeps its answer.
+        ("Evaluation / Progress Notes Transmittal", "1"),
+        ("RFA Transmittal and Request for Authorization", "10"),
+        ("Transmittal Letter - MRI Lumbar Spine", "3"),
+        ("Letter to Patient - Lab Results", "14"),
+        ("Letter from Dr. Smith - MRI Lumbar Spine", "3"),
+        ("Letter from Dr. Smith re: Progress Report", "1"),
+        ("Letter of Medical Necessity", None),
+        ("Letterhead Progress Note", "1"),
+    ],
+)
+def test_the_december_11_rules_leave_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected

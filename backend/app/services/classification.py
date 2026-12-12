@@ -57,6 +57,12 @@ _ALLERGY_OR_IMMUNIZATION = re.compile(_ALLERGY_OR_IMMUNIZATION_SOURCE)
 _DEPOSITION_PAPERWORK = (
     r"\bdepositions?\s+notice|\bnotice\s+of\s+(?:taking\s+)?(?:the\s+)?deposition"
 )
+# A transmittal (sheet, email, packet, fax) - see its entry in _ADMIN_RULES.
+_TRANSMITTAL = r"^(?!.*\bdeterminations?\b).*\btransmittals?\b(?!\s+of\b)"
+
+# A letter to or from someone - see its entry in _ADMIN_RULES.
+_LETTER_TO_OR_FROM = r"\bletters?\s+(?:to|from)\b"
+
 # The word "deposition" anywhere else in a title: rule 9. Lookbehinds are fixed-width, hence three.
 _DEPOSITION_WORD = (
     r"(?<!notice of )(?<!notice of taking )(?<!notice of the )"
@@ -288,6 +294,24 @@ _ADMIN_RULES: tuple[re.Pattern, ...] = tuple(
         + r"|\b(?:release|disclos\w*|hipaa)\b.{0,60}authori[sz]ation",
         _ALLERGY_OR_IMMUNIZATION_SOURCE,
         _DEPOSITION_PAPERWORK,
+        # A TRANSMITTAL, and a LETTER TO OR FROM someone, 2026-12-11. A reviewer: a claims
+        # administrator's transmittal and the requests or questions an insurer or an attorney sends
+        # are "not get summarized - category 100". Neither had a rule, so the model decided each
+        # one - mostly 100, but 13 when the letter was to an evaluator ("Letter to Dr. <name>",
+        # "Letter to Agreed Medical Evaluator"), and on our model it can answer anything.
+        #
+        # A transmittal OF a named document ("Letter - Transmittal of AME Reports") and a review
+        # decision's transmittal ("... Transmittal - Modified Determination") are left alone:
+        # reviewers kept the three they saw ticked. "Transmittal letter" was already above.
+        #
+        # Measured read-only on the live box (2026-12-11), the newest draft of every finished
+        # record against the reviewer's final row: the transmittal rule changes 231 rows and the
+        # letter rule 139, and reviewers had left every one unticked (none ticked); 17 of them had
+        # been answered 13 by the evaluator rule. A letter that names a document ("Letter to
+        # Patient - Lab Results") or a study ("Letter from Dr. X - MRI") keeps that answer:
+        # document beats wrapper, as everywhere in this list.
+        _TRANSMITTAL,
+        _LETTER_TO_OR_FROM,
     )
 )
 
@@ -340,6 +364,16 @@ _EVALUATOR_PRELIMINARY_FORM = (
 # name) and the hospital's UB-04 / UB-92. See its entry in _RULES for the measurement.
 _HEALTH_INSURANCE_CLAIM_FORM = (
     r"\bhealth\s+insurance\s+claim\b|\bcms[\s-]?1500\b|\bhcfa\b|\bub[\s-]?0?4\b|\bub[\s-]?92\b"
+)
+
+# The appeals board's NOTICE OF APPLICATION - see its entry in _RULES.
+_NOTICE_OF_APPLICATION = r"\bnotice\s+of\s+application\b"
+
+# A shockwave treatment's own report or note (not a request for one, not lithotripsy) - see its
+# entry in _RULES.
+_SHOCKWAVE_REPORT = (
+    r"^(?!.*(?:lithotrip|\brfa\b|request for authorization))(?=.*(?:shock\s?-?\s?wave|\beswt\b))"
+    + r".*\b(?:procedures?|reports?|therapy|treatments?|soap|notes?|sessions?)\b"
 )
 
 
@@ -440,6 +474,13 @@ _PTP_REPORT_WITH_RFA = (
 )
 _PTP_INITIAL_WITH_RFA = (
     rf"^(?=.*(?:{_AUTHORIZATION_SOURCE}))(?=.*(?:{_PTP_NAMED_SOURCE}))(?=.*\binitial\b)"
+)
+# A primary treating physician's FIRST evaluation - initial, medical-legal or comprehensive, and not
+# a re-evaluation, a follow-up or a progress report (see its entry in _RULES).
+_PTP_FIRST_EVALUATION = (
+    r"^(?!.*(?:re-?\s?eval|reeval|follow.?up|progress|\bpr-?2\b|supplement))"
+    + rf"(?=.*(?:{_PTP_NAMED_SOURCE}))(?=.*\b(?:initial|medical.?legal|comprehensive)\b)"
+    + r".*\bevaluations?\b"
 )
 
 # A prescription, or an order for a named study (the ORDERS AND PRESCRIPTIONS rule below).
@@ -597,6 +638,15 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # Therapy") is still the bill: no title on the box does that today, so the order moves
         # nothing measured.
         (_HEALTH_INSURANCE_CLAIM_FORM, "100"),
+        # THE APPEALS BOARD'S NOTICE OF APPLICATION, 2026-12-11. A reviewer: "They don't summarize
+        # notice of application - category 100." The notice the board sends that an application
+        # was filed is not the application, which reviewers do summarize (rule 7 below: "The only
+        # Admin documents we care about are the DWC claim related forms"). No rule named it, so
+        # the model filed it beside the application, 7, ticked for summary. Above rule 7, which a
+        # "Notice of Application for Adjudication of Claim" would otherwise match. Measured on the
+        # live box: one such row on a finished record, filed 7, re-filed 100 and unticked by the
+        # reviewer.
+        (_NOTICE_OF_APPLICATION, "100"),
         (r"supplement\w*.{0,40}\b(qme|ame|pqme)\b|\b(qme|ame|pqme)\b.{0,40}supplement", "12"),
         (r"\b(qme|ame|pqme)\b|qualified medical evaluator|agreed medical evaluator", "13"),
         # Category 15 added 2026-08-21, answered by Adam. PLACEMENT IS THE DESIGN: after the
@@ -676,6 +726,32 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # doctor, is not claimed - measured with "PT" anywhere, it took lab, paperwork and RFA rows
         # as well.
         (_PT_VISIT, "5"),
+        # A SHOCKWAVE TREATMENT'S REPORT, 2026-12-11. A reviewer: "Extracorporeal shockwave
+        # procedure report goes to category 5". The therapy rule above knows only "shockwave
+        # therapy" or "treatment", so "Extracorporeal Shockwave Procedure Report" - the commonest
+        # title, a treating clinic's report of each session - was left to the model, which filed it
+        # 4 (a non-orthopedic procedure), 5, 100 or 3. A request for one (RFA) and lithotripsy (a
+        # urology procedure with the same first words) are not claimed.
+        #
+        # Measured read-only on the live box (2026-12-11), finished records: the rule changes 81
+        # draft rows; of the 67 the reviewer kept as rows of their own, 57 were filed 5, 3 left out
+        # (100), 4 kept 4, 2 kept 3 and 1 kept 1. 17 distinct titles move, all from no rule.
+        (_SHOCKWAVE_REPORT, "5"),
+        # A PRIMARY TREATING PHYSICIAN'S FIRST EVALUATION, 2026-12-11. A reviewer, on "Primary
+        # Treating Physician's Medical-Legal Evaluation and Report" filed 13: when the title names
+        # the primary treating physician and an evaluation, it is a 2. Reviewers file the PTP's
+        # INITIAL (or medical-legal, or comprehensive) evaluation 2, but a re-evaluation or a
+        # follow-up evaluation 1 (120 of the 125 such rows they kept as their own on finished
+        # records, the other 5 filed 2), so the rule claims only the first: a re-evaluation, a
+        # follow-up, a progress report and a supplemental are excluded. No rule named it - rule 2
+        # below knows "initial consultation", not "initial evaluation" - so the model decided it,
+        # mostly 2, sometimes 13 or 1.
+        #
+        # Measured read-only on the live box (2026-12-11), finished records: the rule changes 70
+        # draft rows; of the 60 the reviewer kept as rows of their own, 57 were filed 2 (4 of them
+        # had been filed 13) and 3 kept 1. 26 distinct titles move, all from no rule. Above the
+        # treating-visit rule and the two PTP-with-RFA rules, which answer an initial report 2 too.
+        (_PTP_FIRST_EVALUATION, "2"),
         (
             r"\bpr-?4\b|permanent and stationary|\bp ?& ?s\b|maximum medical improvement"
             r"|\bmmi\b|doctor'?s first report|\bdfr\b|initial.{0,20}consultation",
