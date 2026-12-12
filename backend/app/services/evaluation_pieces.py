@@ -36,11 +36,32 @@ pieces it still misses sit at a cut where a page carries no label (the footer wa
 review is unnumbered); bridging one unlabelled page found 10 more and was left out for the extra
 rules it needs.
 
+A REPORT NUMBERED "N T". Some evaluations number their pages with a bare footer - two numbers alone
+on one of the last lines, the page and the report's total ("37 72") - which the labels above do not
+read. Such a footer also says where the report ENDS: page N of T, on its own numbering, puts its
+first page at N - 1 pages back and its last at T - N pages on. When at least three pages agree on
+one start (the evaluation's first page, or one of the two after it when the cover is unnumbered)
+and one total, and a page near the end carries the footer too, every row starting inside those
+pages is a piece (`_numbered_extent`). A reviewer, 2026-12-11, on a QME whose records summary
+was cut into 27 rows of earlier dates: "basically MRR instead of breaking down keep it together
+under cat. 13 - they have page numbers and heading to recognize". The walk above found none of
+them: the footer reads "37 72", and the OCR dropped it on a few pages, which stops a walk at that
+cut.
+
+MEASURED, read-only on the live box (2026-12-11): the newest draft of every finished record with a
+category 12/13 row. Of the 700 draft starts reviewers had merged into an evaluation, the walk marks
+494 (with 54 rows reviewers kept as unticked rows of their own, 4 kept as ticked documents, 3 merged
+elsewhere); the bare footer marks 27 more, all in that one evaluation, all merged by the reviewer,
+and nothing else. Reading "N T" pairs from the first lines as well, or "Page N of T" labels for the
+extent, marked 77 ticked documents reviewers kept - a fax or Bates stamp numbering the whole bundle
+from the evaluation on - so the extent reads the bare footer only.
+
 ONLY SUGGESTIONS. A row is marked `suggest_merge`, the flag the verify pass sets, so the reviewer
 sees it and merges it into the evaluation with one click; no boundary moves here, and nothing
 already marked is cleared. A wrong suggestion costs a click, a wrong merge would hide a document.
-Deterministic and on stored page text: no model call. Off by default
-(``SUGGEST_EVALUATION_PIECES``), turned on per box.
+Deterministic and on stored page text: no model call. On by default since 2026-12-11
+(``SUGGEST_EVALUATION_PIECES``): it was off on the live box, so none of the 494 pieces above was
+offered there.
 """
 
 import re
@@ -56,6 +77,12 @@ _PAGE_LABEL = re.compile(
 _N_OF_M = re.compile(r"\b(\d{1,3})\s{1,9}of\s{1,9}(\d{1,3})\b", re.IGNORECASE)
 # How far into the evaluation its first page label may sit (a cover page is often unnumbered).
 _FIRST_PAGES = 3
+# A bare footer: the page's number and the report's total, alone on one of the page's last lines.
+_BARE_FOOTER = re.compile(r"^\s*(\d{1,3})\s{1,9}(\d{1,3})\s*$")
+# How many pages must agree on one start and total, and how far past its first page the footer is
+# looked for.
+_EXTENT_VOTES = 3
+_EXTENT_SCAN = 400
 
 type Label = tuple[int, int | None]
 
@@ -70,6 +97,38 @@ def page_labels(text: str) -> set[Label]:
         for match in _N_OF_M.finditer(line):
             found.add((int(match[1]), int(match[2])))
     return {(number, total) for number, total in found if total is None or 0 < number <= total}
+
+
+def footer_labels(text: str) -> set[tuple[int, int]]:
+    """The bare footers in the page's last lines: (number, total), the number no higher than the
+    total and the total at least 2."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    found: set[tuple[int, int]] = set()
+    for line in lines[-_EDGE_LINES:]:
+        match = _BARE_FOOTER.match(line)
+        if match and 0 < int(match[1]) <= int(match[2]) and int(match[2]) >= 2:
+            found.add((int(match[1]), int(match[2])))
+    return found
+
+
+def _numbered_extent(start: int, last_page: int, page_text_fn: Callable[[int], str]) -> int | None:
+    """The last page of the evaluation starting at ``start``, from its own bare footer ("N T") - or
+    None when its pages do not say. See the module: at least ``_EXTENT_VOTES`` pages agree on one
+    first page (``start`` or one of the next two) and one total, the end lies inside the record, and
+    a page within two of the end carries the footer."""
+    votes: dict[tuple[int, int], set[int]] = {}
+    for page in range(start, min(last_page, start + _EXTENT_SCAN) + 1):
+        for number, total in footer_labels(page_text_fn(page) or ""):
+            first = page - number + 1
+            if start <= first < start + _FIRST_PAGES:
+                votes.setdefault((first, total), set()).add(page)
+    if not votes:
+        return None
+    (first, total), pages = max(votes.items(), key=lambda vote: (len(vote[1]), -vote[0][0]))
+    end = first + total - 1
+    if len(pages) < _EXTENT_VOTES or not start < end <= last_page or max(pages) < end - 2:
+        return None
+    return end
 
 
 def _runs_on(before: set[Label], page: set[Label], step: int = 1) -> bool:
@@ -110,14 +169,34 @@ def _pieces_after(rows: list[dict], i: int, page_text_fn: Callable[[int], str]) 
         yield j
 
 
+def _rows_inside(rows: list[dict], i: int, end: int) -> Iterator[int]:
+    """The rows after row ``i`` that start no later than page ``end``."""
+    for j in range(i + 1, len(rows)):
+        if int(rows[j]["start"]) > end:
+            return
+        yield j
+
+
 def evaluation_piece_indices(rows: list[dict], page_text_fn: Callable[[int], str]) -> list[int]:
     """Indices of the rows that continue the evaluation before them - see the module."""
+    read: dict[int, str] = {}
+
+    def page_text(page: int) -> str:
+        if page not in read:
+            read[page] = page_text_fn(page) or ""
+        return read[page]
+
+    last_page = max((int(row["end"]) for row in rows), default=0)
     pieces: set[int] = set()
     for i, row in enumerate(rows):
         if i in pieces or not _is_evaluation(row):
             continue
-        if _numbering_starts_with_it(int(row["start"]), page_text_fn):
-            pieces.update(_pieces_after(rows, i, page_text_fn))
+        start = int(row["start"])
+        if _numbering_starts_with_it(start, page_text):
+            pieces.update(_pieces_after(rows, i, page_text))
+        end = _numbered_extent(start, last_page, page_text)
+        if end is not None:
+            pieces.update(_rows_inside(rows, i, end))
     return sorted(pieces)
 
 

@@ -180,8 +180,19 @@ def test_no_boundary_moves():
 # --- the setting -----------------------------------------------------------------------------
 
 
-def test_the_setting_is_off_by_default():
-    assert get_settings().__class__.model_fields["suggest_evaluation_pieces"].default is False
+def test_the_setting_is_on_by_default():
+    """DEMONSTRATES (2026-12-11): offered on every box unless turned off - it was off on the live
+    box, so none of the pieces it finds was offered there."""
+    assert get_settings().__class__.model_fields["suggest_evaluation_pieces"].default is True
+
+
+def test_compose_passes_the_setting_on_by_default():
+    """GUARD: compose names the setting for every backend container, so ITS default is what a box
+    without the line in `.env` runs."""
+    from pathlib import Path
+
+    compose = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text("utf-8")
+    assert "SUGGEST_EVALUATION_PIECES: ${SUGGEST_EVALUATION_PIECES:-true}" in compose
 
 
 def _segment(monkeypatch, enabled, page_text_fn):
@@ -204,7 +215,7 @@ def test_segmentation_marks_the_pieces_when_the_setting_is_on(monkeypatch):
 
 
 def test_segmentation_marks_nothing_when_the_setting_is_off(monkeypatch):
-    """GUARD: off by default, the draft is what it was."""
+    """GUARD: turned off, the draft is what it was."""
     rows = _segment(monkeypatch, False, _pages(_evaluation(1, 5)))
     assert [r["suggest_merge"] for r in rows] == [False, False]
 
@@ -213,3 +224,99 @@ def test_segmentation_without_page_text_marks_nothing(monkeypatch):
     """GUARD: with no stored page text there is nothing to read, so nothing is suggested."""
     rows = _segment(monkeypatch, True, None)
     assert [r["suggest_merge"] for r in rows] == [False, False]
+
+
+# --- a report numbered with a bare "N T" footer (2026-12-11) -------------------------------------
+
+
+def _footer_page(number, total, body="6.12. 03/14/2025 - PROGRESS NOTE - Sample Clinic"):
+    """A page of an evaluation whose footer is the page and the report's total, alone."""
+    return f"Sample Medical Group\n{body}\nPlan: continue care.\n{number} {total}"
+
+
+def _footer_report(first_page, total, skip=()):
+    """The report's pages, its footer read on every page but ``skip`` (the OCR dropped it there)."""
+    return {
+        first_page + n: (
+            "Sample Medical Group\nNotes continue.\nPlan: continue care."
+            if first_page + n in skip
+            else _footer_page(n + 1, total)
+        )
+        for n in range(total)
+    }
+
+
+def test_a_report_numbered_n_t_keeps_every_row_inside_its_pages():
+    """DEMONSTRATES the reviewer's record of 2026-12-11: a QME numbered "N T" in its footer, its
+    records summary cut into rows of earlier dates; every row inside the report's pages is a piece,
+    through pages whose footer the OCR did not read, and the next document is not."""
+    texts = _footer_report(9, 12, skip={9, 10, 15, 16})
+    texts[21] = "Proof of Service\nSample Attorney"
+    rows = [
+        _row(1, 8, "100"),
+        _row(9, 12, "13"),
+        _row(13, 14, "1"),
+        _row(15, 15, "5"),
+        _row(16, 17, "14"),
+        _row(18, 20, "1"),
+        _row(21, 21, "100"),
+    ]
+
+    out, stats = ep.suggest_evaluation_pieces(rows, _pages(texts))
+
+    assert [r["suggest_merge"] for r in out] == [False, False, True, True, True, True, False]
+    assert stats == {"evaluation_pieces": 4}
+
+
+def test_a_bare_footer_counts_from_an_unnumbered_cover():
+    """DEMONSTRATES: the report's page 1 may be one or two pages after the row's first page (an
+    unnumbered cover)."""
+    texts = {9: "Cover sheet", **_footer_report(10, 8)}
+    rows = [_row(9, 12, "13"), _row(13, 15, "1"), _row(16, 17, "1"), _row(18, 20, "1")]
+
+    out, _ = ep.suggest_evaluation_pieces(rows, _pages(texts))
+
+    assert [r["suggest_merge"] for r in out] == [False, True, True, False]
+
+
+def test_footer_labels_read_only_a_bare_pair_in_the_last_lines():
+    assert ep.footer_labels("Report\nBody\n37 72") == {(37, 72)}
+    assert ep.footer_labels("Report\nBody\n  37   72  ") == {(37, 72)}
+    # Not a footer: in the first lines, with words, the number over the total, a total of one.
+    assert ep.footer_labels("37 72\nBody\nmore\nmore\nmore\nmore\nend") == set()
+    assert ep.footer_labels("Body\nBP 119 82 sitting") == set()
+    assert ep.footer_labels("Body\n80 72") == set()
+    assert ep.footer_labels("Body\n1 1") == set()
+
+
+def test_a_footer_on_too_few_pages_or_none_near_the_end_says_nothing():
+    """GUARD: fewer than three pages agreeing, or no footer within two pages of the end the total
+    gives, and no row is marked from it."""
+    rows = [_row(9, 12, "13"), _row(13, 20, "1"), _row(21, 30, "1")]
+    two = {10: _footer_page(2, 22), 11: _footer_page(3, 22)}
+    early = {page: _footer_page(page - 8, 22) for page in range(9, 16)}
+
+    for texts in (two, early):
+        out, _ = ep.suggest_evaluation_pieces(rows, _pages(texts))
+        assert [r["suggest_merge"] for r in out] == [False, False, False]
+
+
+def test_a_footer_whose_count_starts_elsewhere_is_not_the_reports_own():
+    """GUARD: a footer that puts page 1 well before the evaluation's row - a bundle numbered from
+    the start of the record - is not the evaluation's own numbering."""
+    texts = {page: _footer_page(page, 30) for page in range(1, 31)}
+    rows = [_row(1, 8, "1"), _row(9, 12, "13"), _row(13, 20, "1"), _row(21, 30, "1")]
+
+    out, _ = ep.suggest_evaluation_pieces(rows, _pages(texts))
+
+    assert [r["suggest_merge"] for r in out] == [False, False, False, False]
+
+
+def test_a_footer_running_past_the_record_says_nothing():
+    """GUARD: a total that would end after the record's last page is not believed."""
+    texts = _footer_report(9, 40)
+    rows = [_row(9, 12, "13"), _row(13, 20, "1")]
+
+    out, _ = ep.suggest_evaluation_pieces(rows, _pages(texts))
+
+    assert [r["suggest_merge"] for r in out] == [False, False]
