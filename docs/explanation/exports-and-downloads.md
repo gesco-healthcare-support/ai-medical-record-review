@@ -65,7 +65,8 @@ the date of service (`SUPP` for a supplemental report, `LATE MEDS` for late meds
 previous office visit, the patient, the account (patient ID), the location as typed, the claim
 numbers, the type of visit (late meds print as `LATE MEDS`), the interpreter, and the sender's row: the page count its declaration
 states, the deposition pages (as typed when typed - several counts, one per deposition, separated
-by commas), Sub-rosa "None", the office count, the reason the counts differ and
+by commas), Sub-rosa ("None", or for a record an outside vendor reviews how long its sub rosas
+were, as the uploader typed it - asked at upload only then, optional; 2026-12-11), the office count, the reason the counts differ and
 the date received; "Dec/Attest valid" is left for a person. The billing codes below are printed
 blank, for billing.
 The office count is every page received but the internal email and the envelope; the deposition

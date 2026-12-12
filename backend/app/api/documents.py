@@ -655,6 +655,7 @@ _BILLING_LOCATION_DETAIL = "The location is at most 255 characters."
 _BILLING_PREVIOUS_DETAIL = "Enter the previous office visit as a date."
 _BILLING_DECLARED_DETAIL = "Enter the pages the declaration states as a whole number."
 _BILLING_REASON_DETAIL = "The reason for the discrepancy is at most 255 characters."
+_BILLING_SUB_ROSA_DETAIL = "How long the sub rosas were is at most 255 characters."
 _BILLING_OFFICE_DETAIL = "Enter the office count as a whole number."
 _BILLING_DEPO_DETAIL = (
     "Enter the deposition pages as whole numbers, separated by commas when there are several."
@@ -746,6 +747,13 @@ def _short_text(value: str, detail: str) -> str | None:
     return value or None
 
 
+def _vendor_sub_rosa(value: str, source: str) -> str | None:
+    """How long the sub rosas were, as typed, for a record an outside vendor reviews; None for a
+    record reviewed in house, which is never asked it."""
+    typed = _short_text(value, _BILLING_SUB_ROSA_DETAIL)
+    return typed if source == billing_sheet.OUTSIDE_VENDOR else None
+
+
 def _billing_at_upload(
     *,
     visit_type: str,
@@ -760,6 +768,7 @@ def _billing_at_upload(
     depo_pages: str = "",
     discrepancy_reason: str = "",
     review_source: str = "",
+    sub_rosa: str = "",
     known_doctors: tuple[str, ...] = DOCTORS,
 ) -> dict:
     """The billing sheet's fields as the uploader typed them on ``POST .../combine``, checked:
@@ -774,11 +783,24 @@ def _billing_at_upload(
     too, so the sheet needs nothing more after the upload (the uploader's ask, 2026-12-01: they
     typed them on the sheet after 72 of 79 uploads). Blank, a count is worked out from the
     record, as on the sheet's own edit.
+
+    How long the sub rosas were (``sub_rosa``, free text) is asked only for a record an outside
+    vendor reviews (Levon, 2026-12-11); it may be blank, and for a record reviewed in house it is
+    dropped.
     """
     visit = _choice(visit_type, billing_sheet.VISIT_TYPES, _BILLING_VISIT_DETAIL, required=True)
     appointment = None
     if visit not in billing_sheet.NO_APPOINTMENT:
         appointment = _form_date(appointment_date, _COMBINE_APPOINTMENT_DETAIL)
+    source = (
+        _choice(
+            review_source or billing_sheet.IN_HOUSE,
+            billing_sheet.REVIEW_SOURCES,
+            _BILLING_REVIEWED_DETAIL,
+            required=True,
+        )
+        or billing_sheet.IN_HOUSE
+    )
     return {
         "visit_type": visit,
         "appointment_date": appointment,
@@ -791,12 +813,8 @@ def _billing_at_upload(
         "office_count": _whole_number(office_count, _BILLING_OFFICE_DETAIL),
         "depo_pages": _page_counts(depo_pages, _BILLING_DEPO_DETAIL),
         "discrepancy_reason": _short_text(discrepancy_reason, _BILLING_REASON_DETAIL),
-        "review_source": _choice(
-            review_source or billing_sheet.IN_HOUSE,
-            billing_sheet.REVIEW_SOURCES,
-            _BILLING_REVIEWED_DETAIL,
-            required=True,
-        ),
+        "review_source": source,
+        "sub_rosa": _vendor_sub_rosa(sub_rosa, source),
     }
 
 
@@ -813,6 +831,7 @@ def _billing_form(
     depo_pages: str = Form(default=""),
     discrepancy_reason: str = Form(default=""),
     review_source: str = Form(default=""),
+    sub_rosa: str = Form(default=""),
 ) -> dict[str, str]:
     """The billing sheet's form fields on ``POST .../combine``, as sent. Read here so the route
     keeps a short signature; ``_billing_at_upload`` checks them inside the route, after the
@@ -830,6 +849,7 @@ def _billing_form(
         "depo_pages": depo_pages,
         "discrepancy_reason": discrepancy_reason,
         "review_source": review_source,
+        "sub_rosa": sub_rosa,
     }
 
 
@@ -1607,6 +1627,8 @@ def _billing_response(session: Session, document: Document) -> dict:
         "received_on": _iso(document.received_on),
         "office_count": _count_text(document.office_count),
         "depo_pages": document.depo_pages or "",
+        "outside_vendor": document.review_source == billing_sheet.OUTSIDE_VENDOR,
+        "sub_rosa": document.sub_rosa or "",
         "counted": {"office": counts.office, "depo": counts.depo},
         "pages_counted": read.counted,
         "pages_unread": read.unread,
@@ -1623,7 +1645,7 @@ def _billing_fields(payload: BillingPayload, document: Document) -> dict:
         payload.visit_type, billing_sheet.VISIT_TYPES, _BILLING_VISIT_DETAIL, required=False
     )
     appointment = _optional_date(payload.appointment_date, _COMBINE_APPOINTMENT_DETAIL)
-    return {
+    fields = {
         "visit_type": visit,
         "appointment_date": None if visit in billing_sheet.NO_APPOINTMENT else appointment,
         "doctor": _choice(payload.doctor, doctors, _BILLING_DOCTOR_DETAIL, required=False),
@@ -1639,6 +1661,13 @@ def _billing_fields(payload: BillingPayload, document: Document) -> dict:
         "office_count": _whole_number(payload.office_count, _BILLING_OFFICE_DETAIL),
         "depo_pages": _page_counts(payload.depo_pages, _BILLING_DEPO_DETAIL),
     }
+    # How long the sub rosas were: an outside vendor's record only, and kept as it is when the
+    # form does not send it (a page opened before it was asked).
+    if payload.sub_rosa is not None:
+        fields["sub_rosa"] = _vendor_sub_rosa(
+            payload.sub_rosa, billing_sheet.review_source(document.review_source)
+        )
+    return fields
 
 
 def _store_billing(session: Session, document: Document, user: User, fields: dict) -> None:
@@ -1742,6 +1771,7 @@ def _upload_response(session: Session, document: Document) -> dict:
         "depo_pages": document.depo_pages or "",
         "discrepancy_reason": document.discrepancy_reason or "",
         "review_source": billing_sheet.review_source(document.review_source),
+        "sub_rosa": document.sub_rosa or "",
         "files": [
             {
                 "part": index,
@@ -1774,6 +1804,7 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
         "depo_pages": payload.depo_pages,
         "discrepancy_reason": payload.discrepancy_reason,
         "review_source": payload.review_source,
+        "sub_rosa": payload.sub_rosa,
     }
     billing = _billing_at_upload(
         visit_type=payload.visit_type,
@@ -1793,6 +1824,11 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
     for name, sent in counts.items():
         if sent is None:
             del billing[name]
+    # The sub rosas typed while who reviews it was not sent: kept for the record's own reviewer.
+    if payload.sub_rosa is not None and payload.review_source is None:
+        billing["sub_rosa"] = _vendor_sub_rosa(
+            payload.sub_rosa, billing_sheet.review_source(document.review_source)
+        )
     return {
         "patient_last_name": last,
         "patient_first_name": first,

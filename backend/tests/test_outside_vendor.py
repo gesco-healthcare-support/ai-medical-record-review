@@ -336,3 +336,139 @@ def test_the_sheet_says_who_reviews_the_records(stored, title):
     assert sheet.reviewed_by == title
     with pymupdf.open(stream=billing_sheet.render(sheet), filetype="pdf") as pdf:
         assert pdf[0].get_text().splitlines()[0] == title
+
+
+# --- how long the sub rosas were (2026-12-11) -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "stored, typed, printed",
+    [
+        ("outside_vendor", "1:30", "1:30"),
+        ("outside_vendor", "2, 45", "2, 45"),
+        # Optional: left blank, the box says None, as for every record before.
+        ("outside_vendor", None, "None"),
+        # Never printed for a record reviewed in house, which is never asked it.
+        ("in_house", "1:30", "None"),
+        (None, None, "None"),
+    ],
+)
+def test_the_sub_rosa_box_prints_how_long_they_were_for_an_outside_vendor(stored, typed, printed):
+    """DEMONSTRATES (Levon, 2026-12-11): the sheet's Sub-rosa box prints what the uploader typed for
+    an outside vendor's record; otherwise "None", as before."""
+    document = Document(
+        review_source=stored, sub_rosa=typed, patient_last_name="Synthetic", records_from="defense"
+    )
+    sheet = billing_sheet.sheet_for(document, None)
+
+    assert sheet.sub_rosa == printed
+    with pymupdf.open(stream=billing_sheet.render(sheet), filetype="pdf") as pdf:
+        assert printed in pdf[0].get_text()
+
+
+async def test_an_outside_vendors_upload_keeps_how_long_the_sub_rosas_were(client):
+    """DEMONSTRATES: typed at upload for an outside vendor, it is stored as typed, shown on Edit
+    upload and on the billing sheet, and printed on the sheet."""
+    _, uploader = _user()
+    await _login(client, uploader)
+
+    resp = await _combine(client, review_source="outside_vendor", sub_rosa=" 1:30, 0:45 ")
+
+    assert resp.status_code == 201, resp.text
+    doc_id = resp.json()["id"]
+    assert _document(doc_id).sub_rosa == "1:30, 0:45"
+    assert (await client.get(f"/api/documents/{doc_id}/upload")).json()["sub_rosa"] == "1:30, 0:45"
+    sheet = (await client.get(f"/api/documents/{doc_id}/billing")).json()
+    assert (sheet["outside_vendor"], sheet["sub_rosa"]) == (True, "1:30, 0:45")
+    pdf_bytes = (await client.get(f"/api/documents/{doc_id}/billing-sheet")).content
+    with pymupdf.open(stream=pdf_bytes, filetype="pdf") as pdf:
+        assert "1:30, 0:45" in pdf[0].get_text()
+
+
+async def test_an_in_house_upload_drops_the_sub_rosas(client):
+    """GUARD: the box is never shown for a record reviewed in house; a value sent anyway is not
+    stored, and the sheet says None as before."""
+    _, uploader = _user()
+    await _login(client, uploader)
+
+    resp = await _combine(client, review_source="in_house", sub_rosa="1:30")
+
+    doc_id = resp.json()["id"]
+    assert _document(doc_id).sub_rosa is None
+    sheet = (await client.get(f"/api/documents/{doc_id}/billing")).json()
+    assert (sheet["outside_vendor"], sheet["sub_rosa"]) == (False, "")
+
+
+async def test_a_sub_rosa_too_long_for_the_sheet_is_refused(client):
+    _, uploader = _user()
+    await _login(client, uploader)
+
+    resp = await _combine(client, review_source="outside_vendor", sub_rosa="1" * 256)
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "How long the sub rosas were is at most 255 characters."
+
+
+async def test_the_sub_rosas_are_changed_on_the_billing_sheet_and_kept_when_not_sent(client):
+    """DEMONSTRATES: the billing sheet changes it for an outside vendor's record; a form that does
+    not send it (a page opened before it was asked) leaves it as it is; blank clears it."""
+    _, uploader = _user()
+    await _login(client, uploader)
+    doc_id = (await _combine(client, review_source="outside_vendor")).json()["id"]
+
+    changed = await client.put(f"/api/documents/{doc_id}/billing", json={"sub_rosa": "3:00"})
+
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["sub_rosa"] == "3:00"
+    await client.put(f"/api/documents/{doc_id}/billing", json={"visit_type": "QME"})
+    assert _document(doc_id).sub_rosa == "3:00"
+    await client.put(f"/api/documents/{doc_id}/billing", json={"sub_rosa": ""})
+    assert _document(doc_id).sub_rosa is None
+    # Only the field is named in the audit row, never what was typed.
+    first = _audit(doc_id, "billing.edit")[0] or ""
+    assert "sub_rosa" in first.split("=")[1].split(",")
+    assert "3:00" not in first
+
+
+async def test_the_billing_sheet_keeps_no_sub_rosas_for_an_in_house_record(client):
+    """GUARD: an in-house record's sheet never holds them, whatever is sent."""
+    _, uploader = _user()
+    await _login(client, uploader)
+    doc_id = (await _combine(client, review_source="in_house")).json()["id"]
+
+    await client.put(f"/api/documents/{doc_id}/billing", json={"sub_rosa": "3:00"})
+
+    assert _document(doc_id).sub_rosa is None
+
+
+async def test_edit_upload_changes_the_sub_rosas_and_in_house_clears_them(client):
+    """DEMONSTRATES: Edit upload changes them; marking the record in house clears them (never
+    asked there); a form that does not send them keeps them."""
+    _, uploader = _user()
+    await _login(client, uploader)
+    doc_id = (await _combine(client, review_source="outside_vendor", sub_rosa="1:00")).json()["id"]
+
+    changed = await _edit(client, doc_id, sub_rosa="2:15")
+
+    assert changed.status_code == 200, changed.text
+    assert _document(doc_id).sub_rosa == "2:15"
+    await _edit(client, doc_id)
+    assert _document(doc_id).sub_rosa == "2:15"
+    await _edit(client, doc_id, review_source="in_house", sub_rosa="2:15")
+    assert _document(doc_id).sub_rosa is None
+
+
+async def test_a_form_that_sends_no_reviewer_keeps_the_sub_rosas_it_sends(client):
+    """GUARD: with who reviews it not sent, the sub rosas are judged by the record's own reviewer."""
+    _, uploader = _user()
+    await _login(client, uploader)
+    doc_id = (await _combine(client, review_source="outside_vendor")).json()["id"]
+    got = (await client.get(f"/api/documents/{doc_id}/upload")).json()
+    body = {key: got[key] for key in (*_FIELDS, "claim_numbers", "location", "doctor")}
+    body |= {"previous_visit": got["previous_visit"], "declared_pages": got["declared_pages"]}
+    body |= {"files_version": got["files_version"], "sub_rosa": "0:50"}
+
+    resp = await client.put(f"/api/documents/{doc_id}/upload", json=body)
+
+    assert resp.status_code == 200, resp.text
+    assert _document(doc_id).sub_rosa == "0:50"

@@ -349,7 +349,9 @@ blank; so may the office count and the deposition pages - worked out from the re
 blank, the office count of the files shown under its box as they are read (`officePages`: every
 page but the internal email's and the envelope's) - and the reason for the discrepancy, asked
 when the declaration's count and the office count differ (`countsDiffer`), so nothing is left
-to type on the billing sheet after the upload), and adds the file or files in any order - dragged onto the dialog anywhere (a cover says
+to type on the billing sheet after the upload; for an outside vendor only, "Sub Rosa (how long)",
+optional free text such as "1:30, 0:45", printed in the sheet's Sub-rosa box - 2026-12-11; it is
+shown again on Edit upload and in the billing sheet dialog), and adds the file or files in any order - dragged onto the dialog anywhere (a cover says
 "Drop the files to add them" while they are dragged; the drop never reaches the records page
 underneath) or picked with Add files. The files come first in the dialog, so a drop shows them at
 once and they are read while the rest is typed. Only the body scrolls: the dialog stays inside the

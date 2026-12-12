@@ -145,6 +145,7 @@ export function BillingFields({
   officeWorked,
   depoWorked,
   idPrefix,
+  outsideVendor = false,
 }: Readonly<{
   value: BillingDraft;
   onChange: (patch: Partial<BillingDraft>) => void;
@@ -152,6 +153,8 @@ export function BillingFields({
   officeWorked: number | null;
   depoWorked: number | null;
   idPrefix: string;
+  /** An outside vendor reviews the record: ask how long its sub rosas were (2026-12-11). */
+  outsideVendor?: boolean;
 }>) {
   const id = (name: string) => `${idPrefix}-${name}`;
   const withAppointment = takesAppointment(value.visit_type);
@@ -288,6 +291,22 @@ export function BillingFields({
         depoWorked={depoWorked}
         id={id}
       />
+      {outsideVendor ? (
+        <div className="grid gap-1.5">
+          <label className="ev-lbl" htmlFor={id("subrosa")}>
+            Sub Rosa (how long)
+          </label>
+          <input
+            id={id("subrosa")}
+            className="ev-inp"
+            autoComplete="off"
+            placeholder="Blank when there is none"
+            value={value.sub_rosa}
+            onChange={(e) => onChange({ sub_rosa: e.target.value })}
+          />
+          <TooLong value={value.sub_rosa} />
+        </div>
+      ) : null}
     </>
   );
 }

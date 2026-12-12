@@ -6,7 +6,7 @@ carry catalog data.
 Source of truth: `backend/alembic/versions/` (one file per revision, named
 `<revision>_<slug>.py`), `backend/alembic/env.py` and `backend/alembic.ini`.
 
-**Current head: `c8d4f1a7e2b6`.** The chain has 44 revisions, one head and no branches. How to add
+**Current head: `d3e7b1f9a2c4`.** The chain has 45 revisions, one head and no branches. How to add
 a revision is in [How to create a database migration](../how-to/create-a-database-migration.md).
 
 ## Chain
@@ -61,6 +61,7 @@ columns or indexes; **data** changes rows only; **schema + data** does both.
 | 42 | `f6b2d8e41a93` | `e4a1c8f62b37` | 2026-11-25 | schema | Adds `documents.team_queue_since` (DateTime, nullable, no backfill): when a record put together from received files went into the team queue, NULL once a reviewer took it (D15) or for a record never in it. Downgrade drops it; records waiting in the queue then stay with their uploader. |
 | 43 | `a9c4e7b2d815` | `f6b2d8e41a93` | 2026-11-25 | schema + data | Adds `documents.depo_page_counts` (String(255), nullable): the billing sheet's deposition pages as typed, one count or several separated by commas. Copies every count already typed in `documents.depo_pages` across as text in one UPDATE, so no sheet changes; the old column is no longer written or read. Downgrade drops the new column (a list typed since is lost). **Current head.** |
 | 44 | `c8d4f1a7e2b6` | `a9c4e7b2d815` | 2026-12-09 | schema | Adds `summaries.page_checks` (JSON, nullable, no backfill): what the pages behind an entry say about it - hard to read, pages missing - for the Summaries tab's "Needs a look" flag. Downgrade drops it. |
+| 45 | `d3e7b1f9a2c4` | `c8d4f1a7e2b6` | 2026-12-11 | schema | Adds `documents.sub_rosa` (String(255), nullable, no backfill): how long an outside vendor's sub rosas were, as typed, printed in the billing sheet's Sub-rosa box. Downgrade drops it. |
 
 Totals: 29 schema, 9 data, 4 schema + data.
 
