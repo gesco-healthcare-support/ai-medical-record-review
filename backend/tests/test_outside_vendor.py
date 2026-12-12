@@ -399,6 +399,18 @@ async def test_an_in_house_upload_drops_the_sub_rosas(client):
     assert (sheet["outside_vendor"], sheet["sub_rosa"]) == (False, "")
 
 
+async def test_the_billing_fields_are_checked_in_the_forms_order(client):
+    """GUARD: who reviews the records is checked after the doctor, as before the sub rosas were
+    asked, so the uploader reads the first wrong field of the form."""
+    _, uploader = _user()
+    await _login(client, uploader)
+
+    resp = await _combine(client, doctor="Not On The List", review_source="somebody else")
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Choose the doctor from the list."
+
+
 async def test_a_sub_rosa_too_long_for_the_sheet_is_refused(client):
     _, uploader = _user()
     await _login(client, uploader)

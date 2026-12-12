@@ -16,6 +16,7 @@ import os
 import re
 import uuid
 import zipfile
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -754,24 +755,9 @@ def _vendor_sub_rosa(value: str, source: str) -> str | None:
     return typed if source == billing_sheet.OUTSIDE_VENDOR else None
 
 
-def _billing_at_upload(
-    *,
-    visit_type: str,
-    appointment_date: str,
-    doctor: str,
-    interpreter: str,
-    claim_numbers: str,
-    location: str,
-    previous_visit: str,
-    declared_pages: str,
-    office_count: str = "",
-    depo_pages: str = "",
-    discrepancy_reason: str = "",
-    review_source: str = "",
-    sub_rosa: str = "",
-    known_doctors: tuple[str, ...] = DOCTORS,
-) -> dict:
-    """The billing sheet's fields as the uploader typed them on ``POST .../combine``, checked:
+def _billing_at_upload(typed: Mapping[str, str], known_doctors: tuple[str, ...] = DOCTORS) -> dict:
+    """The billing sheet's fields as the uploader typed them on ``POST .../combine`` (``typed``,
+    by field name; a field not there is blank), checked:
     the type of visit and whether an interpreter is needed are required, and so is the
     appointment date unless the visit has none (a supplemental report, late meds). The doctor, the
     claim numbers, the location, the previous office visit and the declared page count may be
@@ -788,34 +774,38 @@ def _billing_at_upload(
     vendor reviews (Levon, 2026-12-11); it may be blank, and for a record reviewed in house it is
     dropped.
     """
-    visit = _choice(visit_type, billing_sheet.VISIT_TYPES, _BILLING_VISIT_DETAIL, required=True)
+
+    def field(name: str) -> str:
+        return typed.get(name) or ""
+
+    visit = _choice(
+        field("visit_type"), billing_sheet.VISIT_TYPES, _BILLING_VISIT_DETAIL, required=True
+    )
     appointment = None
     if visit not in billing_sheet.NO_APPOINTMENT:
-        appointment = _form_date(appointment_date, _COMBINE_APPOINTMENT_DETAIL)
-    source = (
-        _choice(
-            review_source or billing_sheet.IN_HOUSE,
+        appointment = _form_date(field("appointment_date"), _COMBINE_APPOINTMENT_DETAIL)
+    fields = {
+        "visit_type": visit,
+        "appointment_date": appointment,
+        "doctor": _choice(field("doctor"), known_doctors, _BILLING_DOCTOR_DETAIL, required=False),
+        "interpreter": _yes_no(field("interpreter"), required=True),
+        "claim_numbers": _short_text(field("claim_numbers"), _BILLING_CLAIM_DETAIL),
+        "location": _short_text(field("location"), _BILLING_LOCATION_DETAIL),
+        "previous_visit": _optional_date(field("previous_visit"), _BILLING_PREVIOUS_DETAIL),
+        "declared_pages": _whole_number(field("declared_pages"), _BILLING_DECLARED_DETAIL),
+        "office_count": _whole_number(field("office_count"), _BILLING_OFFICE_DETAIL),
+        "depo_pages": _page_counts(field("depo_pages"), _BILLING_DEPO_DETAIL),
+        "discrepancy_reason": _short_text(field("discrepancy_reason"), _BILLING_REASON_DETAIL),
+        "review_source": _choice(
+            field("review_source") or billing_sheet.IN_HOUSE,
             billing_sheet.REVIEW_SOURCES,
             _BILLING_REVIEWED_DETAIL,
             required=True,
         )
-        or billing_sheet.IN_HOUSE
-    )
-    return {
-        "visit_type": visit,
-        "appointment_date": appointment,
-        "doctor": _choice(doctor, known_doctors, _BILLING_DOCTOR_DETAIL, required=False),
-        "interpreter": _yes_no(interpreter, required=True),
-        "claim_numbers": _short_text(claim_numbers, _BILLING_CLAIM_DETAIL),
-        "location": _short_text(location, _BILLING_LOCATION_DETAIL),
-        "previous_visit": _optional_date(previous_visit, _BILLING_PREVIOUS_DETAIL),
-        "declared_pages": _whole_number(declared_pages, _BILLING_DECLARED_DETAIL),
-        "office_count": _whole_number(office_count, _BILLING_OFFICE_DETAIL),
-        "depo_pages": _page_counts(depo_pages, _BILLING_DEPO_DETAIL),
-        "discrepancy_reason": _short_text(discrepancy_reason, _BILLING_REASON_DETAIL),
-        "review_source": source,
-        "sub_rosa": _vendor_sub_rosa(sub_rosa, source),
+        or billing_sheet.IN_HOUSE,
     }
+    fields["sub_rosa"] = _vendor_sub_rosa(field("sub_rosa"), fields["review_source"])
+    return fields
 
 
 def _billing_form(
@@ -1107,7 +1097,7 @@ def combine_received_files(
     if not typed_id:
         raise HTTPException(status_code=400, detail=_COMBINE_ID_DETAIL)
     received = _form_date(date_received, _COMBINE_DATE_DETAIL)
-    billing = _billing_at_upload(**billing_form, known_doctors=DOCTORS)
+    billing = _billing_at_upload(billing_form, known_doctors=DOCTORS)
     party = _records_from(records_from)
     reviewer = upload_owner(session, user, owner)
     staged = _staged_files(user, tokens)
@@ -1807,15 +1797,17 @@ def _upload_fields(payload: UploadEditPayload, document: Document) -> dict:
         "sub_rosa": payload.sub_rosa,
     }
     billing = _billing_at_upload(
-        visit_type=payload.visit_type,
-        appointment_date=payload.appointment_date,
-        doctor=payload.doctor,
-        interpreter=payload.interpreter,
-        claim_numbers=payload.claim_numbers,
-        location=payload.location,
-        previous_visit=payload.previous_visit,
-        declared_pages=payload.declared_pages,
-        **{name: sent or "" for name, sent in counts.items()},
+        {
+            "visit_type": payload.visit_type,
+            "appointment_date": payload.appointment_date,
+            "doctor": payload.doctor,
+            "interpreter": payload.interpreter,
+            "claim_numbers": payload.claim_numbers,
+            "location": payload.location,
+            "previous_visit": payload.previous_visit,
+            "declared_pages": payload.declared_pages,
+            **{name: sent or "" for name, sent in counts.items()},
+        },
         known_doctors=_known_doctors(document),
     )
     # A form that does not send them - a page opened before the upload asked for them - leaves
