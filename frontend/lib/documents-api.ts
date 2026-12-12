@@ -107,6 +107,7 @@ function appendBilling(form: FormData, billing: BillingDraft) {
     ["office_count", billing.office_count.trim()],
     ["depo_pages", billing.depo_pages.trim()],
     ["discrepancy_reason", billing.discrepancy_reason.trim()],
+    ["sub_rosa", billing.sub_rosa.trim()],
   ];
   for (const [name, value] of optional) {
     if (value) form.append(name, value);
@@ -219,6 +220,7 @@ export function saveUploadEdit(id: string, edit: UploadEditSave) {
       office_count: edit.billing.office_count.trim(),
       depo_pages: edit.billing.depo_pages.trim(),
       discrepancy_reason: edit.billing.discrepancy_reason.trim(),
+      sub_rosa: edit.billing.sub_rosa.trim(),
       files: edit.files,
       files_version: edit.filesVersion,
     }),

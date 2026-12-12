@@ -164,6 +164,8 @@ class BillingPayload(BaseModel):
     records_from: str = ""
     office_count: str = ""
     depo_pages: str = ""
+    # How long an outside vendor's sub rosas were, as typed; not sent (null), it stays as it is.
+    sub_rosa: str | None = None
 
 
 class UploadEditFile(BaseModel):
@@ -187,7 +189,8 @@ class UploadEditPayload(BaseModel):
     counts and reason, asked at upload too - stay as they are when NOT SENT (null); an empty
     string clears them, a count going back to the one worked out from the record. So does
     `review_source` (who reviews the records, `in_house` or `outside_vendor`): not sent, it stays
-    as it is; an empty string is in house."""
+    as it is; an empty string is in house. And `sub_rosa`, how long an outside vendor's sub rosas
+    were: not sent, it stays as it is; for a record reviewed in house it is cleared."""
 
     last_name: str = ""
     first_name: str = ""
@@ -206,6 +209,7 @@ class UploadEditPayload(BaseModel):
     depo_pages: str | None = None
     discrepancy_reason: str | None = None
     review_source: str | None = None
+    sub_rosa: str | None = None
     files: list[UploadEditFile] | None = None
     files_version: str = ""
 

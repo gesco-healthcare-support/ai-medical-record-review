@@ -81,6 +81,8 @@ NO_APPOINTMENT: tuple[str, ...] = VISITS_WITHOUT_APPOINTMENT
 IN_HOUSE = "in_house"
 REVIEW_SOURCES: tuple[str, ...] = (IN_HOUSE, OUTSIDE_VENDOR)
 REVIEWED_BY: dict[str, str] = {IN_HOUSE: "IN-HOUSE", OUTSIDE_VENDOR: "OUTSIDE VENDOR"}
+# The Sub-rosa box when nothing is typed there: none comes with the records.
+NO_SUB_ROSA = "None"
 
 
 def review_source(stored: str | None) -> str:
@@ -304,6 +306,18 @@ class Sheet:
     discrepancy_reason: str = ""
     date_received: str = ""
     reviewed_by: str = REVIEWED_BY[IN_HOUSE]
+    # The Sub-rosa box: "None" (none comes with the records), or how long an outside vendor's sub
+    # rosas were, as typed.
+    sub_rosa: str = NO_SUB_ROSA
+
+
+def sub_rosa(document: Document) -> str:
+    """The sheet's Sub-rosa box: how long the sub rosas were, as typed - for a record an outside
+    vendor reviews (Levon, 2026-12-11) - else "None", as for every record before."""
+    typed = (document.sub_rosa or "").strip()
+    if typed and review_source(document.review_source) == OUTSIDE_VENDOR:
+        return typed
+    return NO_SUB_ROSA
 
 
 def us_date(value: date | None) -> str:
@@ -366,6 +380,7 @@ def sheet_for(document: Document, counts: Counts | None) -> Sheet:
         discrepancy_reason=document.discrepancy_reason or "",
         date_received=us_date(document.received_on),
         reviewed_by=REVIEWED_BY[review_source(document.review_source)],
+        sub_rosa=sub_rosa(document),
     )
 
 
@@ -532,13 +547,13 @@ def _draw_grid(page) -> None:
 
 
 def _fill_row(page, y: float, sheet: Sheet) -> None:
-    """The sender's row: the declared count, the deposition pages, Sub-rosa (none comes with the
-    records), the office count, the reason the counts differ and the date received. Whether the
-    declaration is valid is left for a person to circle."""
+    """The sender's row: the declared count, the deposition pages, Sub-rosa ("None", or how long an
+    outside vendor's sub rosas were), the office count, the reason the counts differ and the date
+    received. Whether the declaration is valid is left for a person to circle."""
     values = (
         _number(sheet.declared_pages),
         sheet.depo_pages,
-        "None",
+        sheet.sub_rosa,
         _number(sheet.office_count),
         sheet.discrepancy_reason,
     )

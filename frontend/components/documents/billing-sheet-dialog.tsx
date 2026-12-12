@@ -103,6 +103,7 @@ function BillingForm({
             officeWorked={sheet.counted?.office ?? null}
             depoWorked={sheet.counted?.depo ?? null}
             idPrefix="billing"
+            outsideVendor={sheet.outside_vendor ?? false}
           />
         </div>
       </div>

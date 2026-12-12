@@ -307,10 +307,11 @@ export function DocumentsView() {
 
   /** "Download raw PDF", at once. A record put together from received files starts with its
    *  billing sheet as it stands; when its deposition pages are not known yet (the record's pages
-   *  still being read), say that box prints blank. */
+   *  still being read), say that box prints blank. An outside vendor's record has no sheet on
+   *  top: its billing sheet is downloaded on its own ("Billing sheet" in the same menu). */
   async function downloadRaw(doc: DocumentListItem) {
     downloadRawPdf(doc.id);
-    if (!doc.received_on) return;
+    if (!doc.received_on || doc.outside_vendor) return;
     toast("Putting the billing sheet on top of the raw PDF.");
     let pending: boolean;
     try {

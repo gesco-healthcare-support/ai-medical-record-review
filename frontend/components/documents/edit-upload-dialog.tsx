@@ -78,6 +78,7 @@ function recordForm(upload: UploadEdit): RecordForm {
       office_count: upload.office_count,
       depo_pages: upload.depo_pages,
       discrepancy_reason: upload.discrepancy_reason,
+      sub_rosa: upload.sub_rosa ?? "",
     },
   };
 }

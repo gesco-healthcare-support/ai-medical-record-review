@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -67,6 +67,16 @@ afterEach(() => {
 });
 
 describe("BillingSheetDialog", () => {
+  it("asks how long the sub rosas were only on an outside vendor's sheet", () => {
+    // Levon, 2026-12-11.
+    show();
+    expect(screen.queryByLabelText("Sub Rosa (how long)")).toBeNull();
+    cleanup();
+
+    show({ outside_vendor: true, sub_rosa: "1:30" });
+    expect(screen.getByLabelText("Sub Rosa (how long)")).toHaveValue("1:30");
+  });
+
   it("shows what was typed at upload and the counts worked out from the record", () => {
     show();
 

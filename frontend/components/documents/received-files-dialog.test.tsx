@@ -348,6 +348,7 @@ describe("ReceivedFilesDialog sending", () => {
         office_count: "",
         depo_pages: "",
         discrepancy_reason: "",
+        sub_rosa: "",
       },
       files: [
         { token: "tok-scan.pdf", kind: "advocacy_letter" },
@@ -417,6 +418,32 @@ describe("ReceivedFilesDialog sending", () => {
     );
     expect(vi.mocked(toast).success).toHaveBeenCalledWith(
       "Record uploaded, 1 page, in your records for the outside vendor.",
+    );
+  });
+
+  it("asks how long the sub rosas were only for an outside vendor, and may be left blank", async () => {
+    // Levon, 2026-12-11: optional, free text ("1:30", "2, 45").
+    const user = userEvent.setup();
+    combine.mutateAsync.mockResolvedValue({ id: "d1", page_count: 1, patient_records: 0 });
+    render(<ReceivedFilesDialog open onOpenChange={vi.fn()} />);
+    addFiles([pdf("records.pdf")]);
+    await allRead(1);
+    await fillPatient(user);
+    expect(screen.queryByLabelText("Sub Rosa (how long)")).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText("Reviewed by"), "outside_vendor");
+    expect(screen.getByLabelText("Sub Rosa (how long)")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
+    await user.type(screen.getByLabelText("Sub Rosa (how long)"), "1:30, 0:45");
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+
+    await waitFor(() =>
+      expect(combine.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reviewSource: "outside_vendor",
+          billing: expect.objectContaining({ sub_rosa: "1:30, 0:45" }),
+        }),
+      ),
     );
   });
 

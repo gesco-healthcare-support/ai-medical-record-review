@@ -565,6 +565,19 @@ describe("DocumentsView raw PDF", () => {
     expect(vi.mocked(toast)).not.toHaveBeenCalledWith(BLANK_DEPO);
   });
 
+  it("hands an outside vendor's record over as it is, with no word of a sheet on top", async () => {
+    // Levon, 2026-12-11: the outside vendor's billing sheet is downloaded on its own.
+    const user = userEvent.setup();
+    docsState.data = [doc({ id: "d1", received_on: "2026-11-19", outside_vendor: true })];
+    render(<DocumentsView />);
+
+    await user.click(await menuItem(user, /^Download raw PDF$/));
+
+    await waitFor(() => expect(downloadRawPdf).toHaveBeenCalledWith("d1"));
+    expect(getBillingSheet).not.toHaveBeenCalled();
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
+  });
+
   it("still downloads when the look at the sheet fails", async () => {
     const user = userEvent.setup();
     docsState.data = [doc({ id: "d1", received_on: "2026-11-19" })];
