@@ -11,6 +11,7 @@ reserved-ish words; SQLAlchemy quotes them automatically, and the names are kept
 match the source schema.
 """
 
+import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -73,6 +74,41 @@ def _uniquifier() -> str:
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+# WHY A SUMMARY CARRIES THE MANUAL CHECK, for the Summaries tab's "Needs a look" hover (a
+# reviewer, 2026-12-11: "sometimes it is flagged but reviewers are not aware of the reason"). The
+# check is set from three things (`worker/tasks.py`): the row's own flag - the identification step's
+# AI marks a document "x" for substantial handwriting, a check-box form, a work-status report or a
+# QME/PQME/AME report (`services/gemini.py`) - and, at summary time, a body cut off at the token
+# cap or written by the fallback model. The row's flag is the one that puts `[ManualCheck] ` before
+# the stored title, so the title tells the two apart; the row's category and the title say which
+# of the always-marked kinds it is. Measured on the live box (2026-12-11), 14,015 of 24,557
+# summaries carry the check: 506 an evaluator's report (12/13), 740 a work-status report, 12,753
+# another document the AI marked, 16 a summary it could not finish normally.
+_MANUAL_CHECK_TAG = "[ManualCheck]"
+_EVALUATOR_REPORT_CATEGORIES = frozenset({"12", "13"})
+_WORK_STATUS_TITLE = re.compile(
+    r"\bwork\s+(?:activity\s+)?status\b|\bactivity\s+status\b", re.IGNORECASE
+)
+
+
+def manual_check_reason(
+    manual_check: bool, title: str | None, row_category: str | None, shown_title: str | None
+) -> str | None:
+    """Why a summary carries the manual check: ``evaluator_report``, ``work_status``,
+    ``identification`` (another document the identification step's AI marked: handwriting or a
+    check-box form), ``cut_short`` (a body cut off or written by the fallback model), or None when
+    it carries none. ``title`` is the title as stored, ``shown_title`` the one shown."""
+    if not manual_check:
+        return None
+    if not (title or "").lstrip().startswith(_MANUAL_CHECK_TAG):
+        return "cut_short"
+    if str(row_category or "") in _EVALUATOR_REPORT_CATEGORIES:
+        return "evaluator_report"
+    if _WORK_STATUS_TITLE.search(shown_title or title or ""):
+        return "work_status"
+    return "identification"
 
 
 def _utc_iso(value: datetime | None) -> str | None:
@@ -727,6 +763,10 @@ class Summary(Base):
             "summaryDate": self.effective_date(),
             "summaryText": self.effective_text(),
             "manualCheck": self.manual_check,
+            # Why: `manual_check_reason` above.
+            "manualCheckReason": manual_check_reason(
+                self.manual_check, self.title, self.row_category, self.effective_title()
+            ),
             "excluded": self.excluded,
             "edited": any(
                 value is not None
