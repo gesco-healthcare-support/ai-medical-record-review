@@ -1219,10 +1219,17 @@ class Settings(BaseSettings):
     # 2026-11-05: an evaluation's records review is split into entries that belong to the report.
     # Suggestions only, on stored page text, no model call. Measured read-only on the live box
     # (2026-11-05, 502 records): finds 267 of the 382 pieces reviewers merged into evaluations by
-    # hand; 12 of the 325 rows it marks are real documents a reviewer kept.
+    # hand; 12 of the 325 rows it marks are real documents a reviewer kept. A report numbered with
+    # a bare footer ("37 72") is read too, to its last page (2026-12-11).
     #
-    # Off by default: it changes the draft a reviewer is shown. Turn it on per box.
-    suggest_evaluation_pieces: bool = False
+    # ON by default since 2026-12-11. A reviewer: an evaluation's records summary "instead of
+    # breaking down keep it together under cat. 13"; the senior reviewer for one visit's pieces,
+    # 2026-12-09: "we can let the user decide ... something in the 'Needs Look' tab too". It was off
+    # on the live box, so none of the pieces below was offered there. Measured again 2026-12-11 on
+    # the finished records: of 700 draft starts reviewers merged into an evaluation it marks 521;
+    # of the other rows it marks, 54 reviewers kept as unticked rows and 4 as ticked documents.
+    # false turns it off.
+    suggest_evaluation_pieces: bool = True
     # Letter-header fields the header call (`extraction.extract_header`, the record's first 15
     # pages, the same call that reads name / date of birth / law firm) also reads and PRE-FILLS,
     # comma-separated, any of `HEADER_LETTER_FIELDS`: attorney_name, doctor, letter_date,

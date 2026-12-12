@@ -325,8 +325,9 @@ x-backend-env: &backend-env
   # 2026-12-09 (the senior reviewer: the reviewer decides, in "Needs a look"); false turns it off.
   VISIT_MERGE_HINTS: ${VISIT_MERGE_HINTS:-true}
   # Mark the pieces of a QME/AME evaluation cut at its records review as suggested merges (the
-  # report's own page numbering runs on across the cut). Suggestions only, no model call.
-  SUGGEST_EVALUATION_PIECES: ${SUGGEST_EVALUATION_PIECES:-false}
+  # report's own page numbering runs on across the cut, or its bare "N T" footer covers them).
+  # Suggestions only, no model call. On by default since 2026-12-11; false turns it off.
+  SUGGEST_EVALUATION_PIECES: ${SUGGEST_EVALUATION_PIECES:-true}
   # Covering-letter fields the header call also reads and pre-fills where still empty: any of
   # attorney_name, doctor, letter_date, pages_received. Empty by default: a field is turned on
   # once its extraction matches what reviewers type.
