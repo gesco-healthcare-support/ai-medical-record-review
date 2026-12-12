@@ -5,7 +5,7 @@ Pure: summaries built in memory. Code: `app.models.manual_check_reason`, sent by
 
 import pytest
 
-from app.models import Summary, manual_check_reason
+from app.models import Summary
 
 
 def _summary(**over) -> Summary:
@@ -61,7 +61,7 @@ def test_the_title_shown_decides_a_work_status_report():
 
 
 def test_the_evaluator_category_wins_over_a_work_status_title():
-    """GUARD: an evaluator's report that names a work status is still the evaluator's report."""
-    assert manual_check_reason(True, "[ManualCheck] QME - WORK STATUS", "13", None) == (
-        "evaluator_report"
-    )
+    """DEMONSTRATES: an evaluator's report that names a work status is the evaluator's report."""
+    summary = _summary(title="[ManualCheck] QME - WORK STATUS", row_category="13")
+
+    assert summary.listing()["manualCheckReason"] == "evaluator_report"

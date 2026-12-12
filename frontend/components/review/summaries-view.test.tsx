@@ -154,8 +154,12 @@ describe("SummariesView verify flag", () => {
       <SummariesView documentId="d1" categories={[]} header={null} onGotoSummarizeStep={vi.fn()} />,
     );
     const chips = screen.getAllByText("Needs a look");
-    expect(chips[0]).toHaveAttribute("title", SUMMARY_LOOK_TEXT.work_status);
-    expect(chips[1]).toHaveAttribute("title", SUMMARY_LOOK_TEXT.identification);
+    expect(chips[0].getAttribute("title")).toBe(
+      "A work-status report: these are always marked for a second look.",
+    );
+    expect(chips[1].getAttribute("title")).toBe(
+      "Marked when the record was identified: the AI saw handwriting or a check-box form on these pages.",
+    );
   });
 
   it("flags a summary whose pages alone need a look, and not one with nothing to say", () => {
