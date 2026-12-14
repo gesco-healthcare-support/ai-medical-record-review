@@ -314,6 +314,10 @@ class Document(Base):
     interpreter: Mapped[bool | None] = mapped_column(Boolean)
     claim_numbers: Mapped[str | None] = mapped_column(String(255))
     location: Mapped[str | None] = mapped_column(String(255))
+    # How long an outside vendor's sub rosa recordings were, as typed ("1:30", "2, 45"): asked only
+    # for a record an outside vendor reviews (Levon, 2026-12-11) and printed in the sheet's
+    # Sub-rosa box, which says "None" otherwise. NULL: none typed.
+    sub_rosa: Mapped[str | None] = mapped_column(String(255))
     previous_visit: Mapped[date | None] = mapped_column(Date)
     declared_pages: Mapped[int | None] = mapped_column(Integer)
     discrepancy_reason: Mapped[str | None] = mapped_column(String(255))

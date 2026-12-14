@@ -139,6 +139,7 @@ describe("the sheet's edit", () => {
       records_from: "defense",
       office_count: "",
       depo_pages: "",
+      sub_rosa: "",
     });
   });
 
@@ -149,6 +150,8 @@ describe("the sheet's edit", () => {
     expect(editValid({ ...edit, depo_pages: "1.5" })).toBe(false);
     expect(editValid({ ...edit, depo_pages: "120, 85" })).toBe(true);
     expect(editValid({ ...edit, depo_pages: "120 and 85" })).toBe(false);
+    expect(editValid({ ...edit, sub_rosa: "1:30, 0:45" })).toBe(true);
+    expect(editValid({ ...edit, sub_rosa: "1".repeat(256) })).toBe(false);
     expect(editValid({ ...edit, declared_pages: "x" })).toBe(false);
     expect(editValid({ ...edit, discrepancy_reason: "x".repeat(256) })).toBe(false);
     expect(editValid({ ...edit, location: "x".repeat(256) })).toBe(false);

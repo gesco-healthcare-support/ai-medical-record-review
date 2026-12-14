@@ -315,6 +315,7 @@ One uploaded PDF and its report-header fields. The PDF itself is stored on disk 
 | `interpreter` | Boolean | yes | none | Billing sheet: whether the evaluation needs an interpreter. | `c7f3a9e2d5b1` |
 | `claim_numbers` | String(255) | yes | none | Billing sheet: the claim numbers as typed (a case can have several). Patient data. | `c7f3a9e2d5b1` |
 | `location` | String(255) | yes | none | Billing sheet: where the evaluation takes place, as typed at D2a or D6d. | `e4a1c8f62b37` |
+| `sub_rosa` | String(255) | yes | none | Billing sheet: how long an outside vendor's sub rosas were, as typed ("1:30", "2, 45"), at D2a, D6d or D6f - asked only for a record an outside vendor reviews (2026-12-11) and printed in the sheet's Sub-rosa box, which says "None" otherwise. NULL: none typed. | `d3e7b1f9a2c4` |
 | `previous_visit` | Date | yes | none | Billing sheet: the patient's previous office visit, when there was one. | `c7f3a9e2d5b1` |
 | `declared_pages` | Integer | yes | none | Billing sheet: the page count the sender's declaration states. | `c7f3a9e2d5b1` |
 | `discrepancy_reason` | String(255) | yes | none | Billing sheet: why the declared count and the office count differ, typed at upload (D2a, D6f) or on the sheet (D6d). | `c7f3a9e2d5b1` |

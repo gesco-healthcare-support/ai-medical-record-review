@@ -1067,6 +1067,46 @@ async def test_the_raw_download_never_waits_for_the_pages_to_be_read(client, mon
     assert "download_raw" in _actions(doc_id)
 
 
+async def test_an_outside_vendor_records_raw_download_is_the_record_alone(client):
+    """DEMONSTRATES (2026-12-11): a record an outside vendor reviews downloads raw as it was
+    received - no billing sheet on top, byte for byte the stored file - and its billing sheet is a
+    download of its own."""
+    doc_id = await _record(client, review_source="outside_vendor")
+    _read_pages(doc_id, _SPEC)
+    stored_path = _document(doc_id).stored_path
+    with open(stored_path, "rb") as fh:
+        stored = fh.read()
+
+    resp = await client.get(f"/api/documents/{doc_id}/raw")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.content == stored
+    with pymupdf.open(stream=resp.content, filetype="pdf") as pdf:
+        assert pdf.page_count == len(_SPEC)
+    assert 'filename="Synthetic_Patient-801234-11032026.pdf"' in resp.headers["content-disposition"]
+    assert resp.headers["cache-control"] == "no-store"
+    assert _built_files() == []
+    assert "download_raw" in _actions(doc_id)
+
+    sheet = await client.get(f"/api/documents/{doc_id}/billing-sheet")
+    assert sheet.status_code == 200, sheet.text
+    with pymupdf.open(stream=sheet.content, filetype="pdf") as pdf:
+        assert pdf.page_count == 1
+        assert "OUTSIDE VENDOR" in pdf[0].get_text()
+
+
+async def test_an_in_house_records_raw_download_keeps_the_sheet_on_top(client):
+    """GUARD: picking In-house (the preset) changes nothing - page 1 is still the sheet."""
+    doc_id = await _record(client, review_source="in_house")
+    _read_pages(doc_id, _SPEC)
+
+    resp = await client.get(f"/api/documents/{doc_id}/raw")
+
+    with pymupdf.open(stream=resp.content, filetype="pdf") as pdf:
+        assert pdf.page_count == len(_SPEC) + 1
+        assert "IN-HOUSE" in pdf[0].get_text()
+
+
 async def test_a_raw_download_that_fails_to_build_leaves_no_file(client, monkeypatch):
     """GUARD: patient data at rest is not left behind by a build that fails part way."""
     doc_id = await _record(client)

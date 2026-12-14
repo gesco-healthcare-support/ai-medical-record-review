@@ -206,6 +206,27 @@ describe("uploading", () => {
     expect(JSON.parse(lastCall().init.body as string).review_source).toBe("in_house");
   });
 
+  it("sends how long the sub rosas were, trimmed, at upload and on Edit upload", async () => {
+    await combineReceivedFiles({
+      ...UPLOAD,
+      reviewSource: "outside_vendor",
+      billing: { ...BILLING, sub_rosa: " 1:30 " },
+    });
+    expect((lastCall().init.body as FormData).get("sub_rosa")).toBe("1:30");
+
+    await combineReceivedFiles({ ...UPLOAD, billing: { ...BILLING, sub_rosa: "  " } });
+    expect((lastCall().init.body as FormData).has("sub_rosa")).toBe(false);
+
+    await saveUploadEdit("d1", {
+      ...UPLOAD,
+      reviewSource: "outside_vendor",
+      billing: { ...BILLING, sub_rosa: " 2, 45 " },
+      files: [{ part: 0, kind: "records" }],
+      filesVersion: "v1",
+    });
+    expect(JSON.parse(lastCall().init.body as string).sub_rosa).toBe("2, 45");
+  });
+
   it("saves an edited upload with its counts and reason trimmed", async () => {
     await saveUploadEdit("d 1", {
       ...UPLOAD,
