@@ -3484,6 +3484,10 @@ def test_the_december_11_rules_leave_other_titles_alone(title, expected):
         ("Initial Complex Orthopedic Evaluation", None, "2"),
         ("Secondary Treating Physician's Initial Complex Orthopedic Evaluation", None, "2"),
         ("Report of Initial Complex Orthopedic Evaluation", None, "2"),
+        # The primary treating physician's complex report or consultation, which the complex
+        # evaluation rule (an evaluation only) does not claim.
+        ("Primary Treating Physician's Complex Report", None, "2"),
+        ("PTP Complex Consultation", None, "2"),
     ],
 )
 def test_the_senior_reviewers_december_14_answers(title, before, after):
@@ -3504,6 +3508,10 @@ def test_the_senior_reviewers_december_14_answers(title, before, after):
         ("Supplemental Psychological Report - Review of Medical Records", None),
         ("QME Supplemental Report - Psychiatry", "12"),
         ("QME Complex Evaluation", "13"),
+        # The evaluator rule stands down for a named study or lab, and the complex rule must not
+        # claim the evaluator's title then either.
+        ("QME Complex Evaluation with Laboratory Results", "14"),
+        ("AME Complex Evaluation - MRI Results", "3"),
         # A deposition, a utilization review and a claim form keep their own rules.
         ("Deposition Transcript of the Treating Psychologist", "9"),
         ("Utilization Review Determination - Psychotherapy", "15"),
@@ -3523,6 +3531,8 @@ def test_the_senior_reviewers_december_14_answers(title, before, after):
         ("Office Visit 12 Oct 2024", "1"),
         ("Office Visit - Oct. 5, 2023", "1"),
         ("Office Visit 10/Oct/2024", "1"),
+        ("Office Visit - 12 Oct", "1"),
+        ("Progress Note 12-Oct", "1"),
         # Complex regional pain syndrome names a diagnosis; a re-evaluation or follow-up is not a
         # first evaluation; a progress report and a supplemental keep their answers.
         ("Complex Regional Pain Syndrome Evaluation", None),
