@@ -205,7 +205,7 @@ def test_evaluation_reports_survive_their_cover_page(title, expected):
 @pytest.mark.parametrize(
     "title",
     [
-        "Cover Letter - Psychological Evaluation Report",
+        "Cover Letter - Neurology Evaluation Report",
         "Transmittal Letter - Nerve Conduction Study Report",
         "Cover Letter - Narrative Medical Report",
     ],
@@ -345,7 +345,7 @@ def test_service_receipt_naming_a_covered_document_type_is_still_misfiled():
         ("Cover Letter - PR-2 Progress Report", "1"),
         ("Transmittal Letter - Operative Report", "8"),
         ("Supplemental QME Report - Cover Letter", "12"),
-        ("Cover Letter - Psychological Evaluation Report", None),
+        ("Cover Letter - Neurology Evaluation Report", None),
     ],
 )
 def test_wrapper_paperwork_still_yields_to_the_document_it_carries(title, expected):
@@ -3430,5 +3430,121 @@ def test_the_reviewers_december_11_titles(title, before, after):
     ],
 )
 def test_the_december_11_rules_leave_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rules existed."""
+    assert classification.match_rules(title) == expected
+
+
+# THE SENIOR REVIEWER'S ANSWERS OF 2026-12-14: eye, dental and psych records are left out (100)
+# unless an evaluator wrote them; a primary treating physician's initial report and a complex
+# evaluation are comprehensive evaluations (2). Every "before" is what the title answered before
+# these rules: None means the model decided it.
+@pytest.mark.parametrize(
+    "title, before, after",
+    [
+        ("Ophthalmology Consultation Note", None, "100"),
+        ("Optometry Office Visit - Progress Notes", "1", "100"),
+        ("Eye Exam", None, "100"),
+        ("Vision Testing", None, "100"),
+        ("OCT Report - Macula", None, "100"),
+        ("Macula-OCT", None, "100"),
+        ("Visual Field Test", None, "100"),
+        ("Retinal Exam", None, "100"),
+        ("Glaucoma Follow-up Visit", "1", "100"),
+        ("Cataract Surgery Consultation", None, "100"),
+        ("Ocular Exam", None, "100"),
+        ("Dental Clinical Note", None, "100"),
+        ("Progress Notes - Dental Clinical Note", "1", "100"),
+        ("Initial Report in the Field of Dentistry and Request for Authorization", "10", "100"),
+        ("Permanent and Stationary Report in the Field of Dentistry", "2", "100"),
+        ("Office Visit - Exam Adult - DDS", "1", "100"),
+        ("Orthodontic Records", None, "100"),
+        ("Psychiatric Evaluation - Office Visit", "1", "100"),
+        ("Psychological Testing Report", None, "100"),
+        ("Follow-Up Treating Psychologist Report", "1", "100"),
+        ("Psychotherapy Progress Note", "1", "100"),
+        ("Behavioral Health", None, "100"),
+        ("Mental Health Treatment Plan Progress Note", "1", "100"),
+        ("Psych Therapy Follow Up Note", "1", "100"),
+        ("Neuropsychological Evaluation", None, "100"),
+        ("Progress Report - LCSW", "1", "100"),
+        ("Psychiatric Consultation Report with Psychological Test Results", "14", "100"),
+        ("Initial Psychological Consultation", "2", "100"),
+        (
+            "Secondary Treating Physician's Progress Report (PR-2) - Psychological Evaluation",
+            "1",
+            "100",
+        ),
+        ("Primary Treating Physician's Initial Report", None, "2"),
+        ("PRIMARY TREATING PHYSICIAN PAIN MANAGEMENT INITIAL REPORT", None, "2"),
+        ("Primary Treating Physician Comprehensive Initial Report", None, "2"),
+        ("Primary Treating Physician's Comprehensive Medical-Legal Report", None, "2"),
+        ("Primary Treating Physician's Initial Comprehensive Orthopedic Consultation", None, "2"),
+        ("Primary Treating Physician's Initial Examination", None, "2"),
+        ("Complex Orthopedic Evaluation", None, "2"),
+        ("Initial Complex Orthopedic Evaluation", None, "2"),
+        ("Secondary Treating Physician's Initial Complex Orthopedic Evaluation", None, "2"),
+        ("Report of Initial Complex Orthopedic Evaluation", None, "2"),
+        # The primary treating physician's complex report or consultation, which the complex
+        # evaluation rule (an evaluation only) does not claim.
+        ("Primary Treating Physician's Complex Report", None, "2"),
+        ("PTP Complex Consultation", None, "2"),
+    ],
+)
+def test_the_senior_reviewers_december_14_answers(title, before, after):
+    """DEMONSTRATES: each title answers its new category; it answered another rule or nothing."""
+    assert before != after
+    assert classification.match_rules(title) == after
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # An evaluator's report stays with the evaluator rules and the model, named or not.
+        ("Panel Qualified Medical Evaluation in Psychiatry", None),
+        ("Psychiatric Panel Qualified Medical Evaluation", None),
+        ("Agreed Medical Examination in Psychiatry", None),
+        ("Comprehensive Medical-Legal Psychiatric Evaluation", None),
+        ("Initial Psychological Comprehensive Medical-Legal Evaluation", None),
+        ("Supplemental Psychological Report - Review of Medical Records", None),
+        ("QME Supplemental Report - Psychiatry", "12"),
+        ("QME Complex Evaluation", "13"),
+        # The evaluator rule stands down for a named study or lab, and the complex rule must not
+        # claim the evaluator's title then either.
+        ("QME Complex Evaluation with Laboratory Results", "14"),
+        ("AME Complex Evaluation - MRI Results", "3"),
+        # A deposition, a utilization review and a claim form keep their own rules.
+        ("Deposition Transcript of the Treating Psychologist", "9"),
+        ("Utilization Review Determination - Psychotherapy", "15"),
+        ("Application for Adjudication of Claim (Psych)", "7"),
+        ("DWC-1 Claim Form - Psych", "7"),
+        # A study of another part of the body, or of the face's bones, is a study.
+        ("Open Eye Imaging - MRI of Left Knee", "3"),
+        ("CT Maxillofacial without Contrast", "3"),
+        ("X-Ray of the Orbits - Eye Clinic", "3"),
+        # A psychosocial section of another note, and words that only hold "dental" or "oct".
+        ("Psychosocial Assessment", None),
+        ("Physical Therapy Psychosocial Note", "5"),
+        ("Psyche Stipulations", None),
+        ("Accidental Injury Report", None),
+        ("Incidental Findings - MRI Lumbar Spine", "3"),
+        ("Progress Note Oct 12 2024", "1"),
+        ("Office Visit 12 Oct 2024", "1"),
+        ("Office Visit - Oct. 5, 2023", "1"),
+        ("Office Visit 10/Oct/2024", "1"),
+        ("Office Visit - 12 Oct", "1"),
+        ("Progress Note 12-Oct", "1"),
+        # Complex regional pain syndrome names a diagnosis; a re-evaluation or follow-up is not a
+        # first evaluation; a progress report and a supplemental keep their answers.
+        ("Complex Regional Pain Syndrome Evaluation", None),
+        ("Complex Orthopedic Re-Evaluation", None),
+        ("Primary Treating Physician's Comprehensive Re-Evaluation", None),
+        ("PTP Follow-up Evaluation", "1"),
+        ("Primary Treating Physician's Progress Report", "1"),
+        ("Primary Treating Physician's Re-Evaluation Request for Authorization", "1"),
+        ("Primary Treating Physician's Initial Report with Request for Authorization", "2"),
+        ("Supplemental Report - Primary Treating Physician", None),
+    ],
+)
+def test_the_december_14_rules_leave_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
