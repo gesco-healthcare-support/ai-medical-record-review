@@ -265,6 +265,28 @@ describe("RowsTable Split back", () => {
     expect(onSplitBack).toHaveBeenCalledWith(0);
   });
 
+  it("says the pieces of one visit were merged", () => {
+    renderTable([erow({ start: 1, end: 3, merged_pieces: pieces })], undefined, {
+      onSplitBack: vi.fn(),
+    });
+    expect(screen.getByText("Merged from 2 pieces")).toHaveAttribute(
+      "title",
+      "This row was merged automatically from pieces of one visit (same date). Split back if they are separate documents.",
+    );
+  });
+
+  it("says the pieces of a QME/AME report were merged when the first piece is the evaluation", () => {
+    // The senior reviewer, 2026-12-14: an evaluation's review of records is merged with the report.
+    const evaluation = [{ ...pieces[0], category: "13" }, pieces[1]];
+    renderTable([erow({ start: 1, end: 3, merged_pieces: evaluation })], undefined, {
+      onSplitBack: vi.fn(),
+    });
+    expect(screen.getByText("Merged from 2 pieces")).toHaveAttribute(
+      "title",
+      "This row was merged automatically from pieces of one QME/AME report. Split back if they are separate documents.",
+    );
+  });
+
   it("offers nothing once the row's pages no longer match its pieces", () => {
     renderTable([erow({ start: 1, end: 5, merged_pieces: pieces })], undefined, {
       onSplitBack: vi.fn(),

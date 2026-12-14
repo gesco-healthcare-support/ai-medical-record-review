@@ -754,9 +754,18 @@ def _row_fields(idx, row) -> dict:
 
 
 def _reviewer_rows(rows) -> list[dict]:
-    """The draft the reviewer gets: ``rows``, with one visit's pieces merged when
-    AUTO_MERGE_VISIT_PIECES is on (`visit_merge.auto_merge_visit_pieces`)."""
-    if not get_settings().auto_merge_visit_pieces:
+    """The draft the reviewer gets: ``rows``, with a QME/AME evaluation's pieces merged into it
+    when AUTO_MERGE_EVALUATION_PIECES is on (`evaluation_pieces.auto_merge_evaluation_pieces`),
+    then one visit's pieces merged when AUTO_MERGE_VISIT_PIECES is on
+    (`visit_merge.auto_merge_visit_pieces`). The evaluation first: a visit dated inside its
+    records review is part of the report, not a visit to merge with the next one."""
+    settings = get_settings()
+    if settings.auto_merge_evaluation_pieces:
+        from app.services.evaluation_pieces import auto_merge_evaluation_pieces
+
+        rows, stats = auto_merge_evaluation_pieces(rows)
+        logger.info("auto evaluation merge: %s", stats)
+    if not settings.auto_merge_visit_pieces:
         return rows
     # Imported here: the merge module pulls in the model seam, which most jobs never need.
     from app.services.visit_merge import auto_merge_visit_pieces

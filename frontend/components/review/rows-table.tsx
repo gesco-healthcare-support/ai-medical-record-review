@@ -6,6 +6,7 @@ import type { CategoryOption, Row } from "@/lib/types";
 import {
   CATEGORY_CHECK_HINTS,
   mergedPieces,
+  mergedWhat,
   type CategoryCheckReason,
   type EditorRow,
 } from "@/lib/review-rows";
@@ -97,8 +98,9 @@ function RowActions({
   onSplitBack?: (i: number) => void;
   onDelete: (i: number) => void;
 }>) {
-  // A row the automatic visit merge made, still on the pages it made: a wrong merge hides a
-  // document, so the mark says it was merged and one click puts the pieces back.
+  // A row an automatic merge made (one visit's pieces, or a QME/AME report's), still on the pages
+  // it made: a wrong merge hides a document, so the mark says it was merged and one click puts the
+  // pieces back.
   const pieces = onSplitBack ? mergedPieces(row) : null;
   return (
     <>
@@ -106,7 +108,7 @@ function RowActions({
         <>
           <span
             className="rc-unid-chip rc-merged-chip"
-            title="This row was merged automatically from pieces of one visit (same date). Split back if they are separate documents."
+            title={`This row was merged automatically from ${mergedWhat(pieces)}. Split back if they are separate documents.`}
           >
             Merged from {pieces.length} pieces
           </span>

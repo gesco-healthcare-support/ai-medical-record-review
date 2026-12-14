@@ -28,7 +28,7 @@ from app.services.rasterise import page_image_parts, pdf_or_page_images
 from app.services.summary_doi import extract_injury_date
 from app.services.taxonomy import DEFAULT_ID
 from app.services.verify_pass import verify_and_merge
-from app.services.evaluation_pieces import suggest_evaluation_pieces
+from app.services.evaluation_pieces import mark_evaluation_pieces
 from app.services.visit_merge import hint_visit_pieces, merge_visit_pieces
 from app.services.windows import byte_budgeted_windows
 from app.worker.failures import JobCancelled
@@ -655,11 +655,15 @@ def _suggested_merges(rows, settings, page_text_fn):
         rows, hinted = hint_deposition_paperwork(rows)
         logger.info("deposition paperwork hints: %d", hinted)
 
-    # A QME/AME evaluation cut into pieces at its records review, offered back as one: suggestions
-    # only, on stored page text (the senior reviewer, 2026-11-02). After the verify pass, so its own
-    # suggestions are never cleared, and with no page text there is nothing to read.
-    if settings.suggest_evaluation_pieces and page_text_fn is not None:
-        rows, stats = suggest_evaluation_pieces(rows, page_text_fn)
+    # A QME/AME evaluation cut into pieces, given back as one: the pieces are marked here, on
+    # stored page text (the senior reviewer, 2026-11-02), and merged into the evaluation when the
+    # reviewer's copy is written (`AUTO_MERGE_EVALUATION_PIECES`, 2026-12-14), else offered as
+    # suggestions. After the verify pass, so its own suggestions are never cleared, and with no
+    # page text there is nothing to read.
+    if (
+        settings.suggest_evaluation_pieces or settings.auto_merge_evaluation_pieces
+    ) and page_text_fn is not None:
+        rows, stats = mark_evaluation_pieces(rows, page_text_fn)
         logger.info("evaluation pieces: %s", stats)
     return rows
 

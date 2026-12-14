@@ -328,6 +328,10 @@ x-backend-env: &backend-env
   # report's own page numbering runs on across the cut, or its bare "N T" footer covers them).
   # Suggestions only, no model call. On by default since 2026-12-11; false turns it off.
   SUGGEST_EVALUATION_PIECES: ${SUGGEST_EVALUATION_PIECES:-true}
+  # Merge those pieces into their evaluation, with no model call, when the reviewer's copy of the
+  # draft is made; the machine's copy keeps every piece and the editor offers "Split back". On by
+  # default (the senior reviewer, 2026-12-14: "it can be automatic"); false leaves suggestions.
+  AUTO_MERGE_EVALUATION_PIECES: ${AUTO_MERGE_EVALUATION_PIECES:-true}
   # Covering-letter fields the header call also reads and pre-fills where still empty: any of
   # attorney_name, doctor, letter_date, pages_received. Empty by default: a field is turned on
   # once its extraction matches what reviewers type.

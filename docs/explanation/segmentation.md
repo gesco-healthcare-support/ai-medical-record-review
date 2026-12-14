@@ -401,11 +401,13 @@ worth using, but it also applies the few wrong ones, and a wrong merge hides a d
 > images-first reordering and have not been re-measured. The code comments say only the shape of
 > the trade survives: the narrow net buys precision with recall. Do not quote the levels as current.
 
-## Suggesting an evaluation's pieces as merges (on by default)
+## An evaluation's pieces, merged into it (on by default)
 
-When `suggest_evaluation_pieces` is true (`SUGGEST_EVALUATION_PIECES`; the default since 2026-12-11,
-off until then - so on the live box none of these suggestions had been offered), a pass runs
-after the verify pass (`backend/app/services/evaluation_pieces.py` `suggest_evaluation_pieces()`).
+When `suggest_evaluation_pieces` (`SUGGEST_EVALUATION_PIECES`; the default since 2026-12-11, off
+until then - so on the live box none of these suggestions had been offered) or
+`auto_merge_evaluation_pieces` (`AUTO_MERGE_EVALUATION_PIECES`, the default since 2026-12-14) is
+true, a pass runs after the verify pass (`backend/app/services/evaluation_pieces.py`
+`mark_evaluation_pieces()`).
 The senior reviewer, 2026-11-02: "for QME/AME reports (or any report that has a Medical Record
 Review as part of the report), the segmentation is splitting the individual summaries as different
 entries, despite just being a summary as part of the larger report." It came back on 2026-11-05 with
@@ -444,10 +446,26 @@ few pages. Only the bare footer at the bottom counts: read from the first lines 
 "Page N of T" labels, the extent marked 77 ticked documents reviewers kept on the live box - a fax
 or Bates stamp numbering the whole bundle from the evaluation on.
 
-**Suggestions only.** A piece gets `suggest_merge`, the flag the verify pass sets, so the reviewer
-merges it into the evaluation with one click. No boundary moves, nothing already suggested is
-cleared, and there is no model call: it reads the stored page text. With no page text it does
-nothing.
+**Marked in segmentation.** A piece gets `suggest_merge`, the flag the verify pass sets, and a
+mark (`evaluation_piece`) that lives only until the draft is stored. No boundary moves in
+segmentation, nothing already suggested is cleared, and there is no model call: it reads the
+stored page text. With no page text it does nothing.
+
+**Merged in the reviewer's copy.** The senior reviewer, 2026-12-14: "the QME/AME review of
+records should always be merged together with the rest of the report, so yes it can be
+automatic." With `AUTO_MERGE_EVALUATION_PIECES` on (the default), when the draft is stored
+(`backend/app/worker/tasks.py` `_reviewer_rows()`) each evaluation and the marked pieces right
+after it become one row in `review_rows` (`evaluation_pieces.auto_merge_evaluation_pieces()`):
+the evaluation's category, title, date and classification, its start and its own merge hint,
+the last piece's end, flagged if any of them was. `segment_rows` keep every piece, so every
+measurement of the draft stays honest and the editor can offer Split back: when the record is
+read, `_auto_merged_pieces()` in `backend/app/api/documents.py` rebuilds the spans from the
+pieces (`evaluation_pieces.merged_evaluation_pieces()`: an evaluation row followed by rows
+carrying `suggest_merge`, ending at any of them), and a review row whose pages still match one is
+sent with `merged_pieces`. The mark's hover says the pieces of one QME/AME report were merged.
+The evaluation is merged before one visit's pieces (`AUTO_MERGE_VISIT_PIECES`): a visit dated
+inside its records review is part of the report. Off, the pieces stay rows of their own with the
+suggestion on them, merged with one click each.
 
 **Measured**, read-only on the live box (2026-11-05): the newest draft of 502 records holding a
 category 12/13 row, against the reviewer's final rows. A draft start strictly inside a final 12/13
@@ -469,8 +487,12 @@ reviewer's record above, all merged - for 521; among the other rows it marks, re
 unticked rows of their own, 4 as ticked documents and merged 3 elsewhere. The pass was then turned
 on by default: the senior reviewer had said of one visit's pieces (2026-12-09) "we can let the user
 decide ... something in the 'Needs Look' tab too", and these are suggestions of the same kind.
+Asked directly on 2026-12-14, the senior reviewer said the merge itself can be automatic, so
+since then the reviewer gets those 521 pieces already merged, and the 4 ticked documents and 3
+rows merged elsewhere behind Split back.
 
-The engine logs `evaluation pieces: {'evaluation_pieces': n}` when the pass runs.
+The engine logs `evaluation pieces: {'evaluation_pieces': n}` when the pass runs, and the segment
+job `auto evaluation merge: {'evaluations': n, 'merged': m}` when the reviewer's copy is written.
 
 ## Merging one visit's pieces (off by default)
 
