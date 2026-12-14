@@ -120,6 +120,7 @@ from app.services.summarize_engine import (
     visit_outputs,
 )
 from app.services.summary_doi import doi_prefix
+from app.services.evaluation_pieces import merged_evaluation_pieces
 from app.services.visit_merge import (
     auto_merge_pieces,
     newest_draft_pieces,
@@ -1289,25 +1290,32 @@ def _editor_row(row: ReviewRow) -> dict:
 
 
 def _auto_merged_pieces(session: Session, document: Document) -> dict[tuple[int, int], list[dict]]:
-    """The pieces of every row AUTO_MERGE_VISIT_PIECES makes, keyed by the row's pages.
+    """The pieces of every row AUTO_MERGE_VISIT_PIECES or AUTO_MERGE_EVALUATION_PIECES makes,
+    keyed by the row's pages (an evaluation's spans start on a 12 or 13 row, a visit's never do).
 
     Recomputed from the newest segment job's `segment_rows` (the machine's pieces, never merged) by
     the same deterministic rule that merged them, so nothing has to be stored. A reviewer row whose
     pages still match one of these spans is offered "Split back"; once the reviewer changes those
     pages, there is nothing to split back. Each piece carries its category's include default, as
-    `segment_document` gives a row it writes. Empty when the setting is off.
+    `segment_document` gives a row it writes. Empty when both settings are off.
     """
-    if not get_settings().auto_merge_visit_pieces:
+    settings = get_settings()
+    if not (settings.auto_merge_visit_pieces or settings.auto_merge_evaluation_pieces):
         return {}
     rows = newest_draft_pieces(session, document.id)
     if not rows:
         return {}
+    spans: dict[tuple[int, int], list[dict]] = {}
+    if settings.auto_merge_evaluation_pieces:
+        spans.update(merged_evaluation_pieces(rows))
+    if settings.auto_merge_visit_pieces:
+        spans.update(auto_merge_pieces(rows))
     return {
         span: [
             piece | {"include": catalog.summarize_default_for(session, piece["category"])}
             for piece in run
         ]
-        for span, run in auto_merge_pieces(rows).items()
+        for span, run in spans.items()
     }
 
 

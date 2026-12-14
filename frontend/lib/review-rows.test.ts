@@ -9,6 +9,7 @@ import {
   joinsAVisit,
   mergeRows,
   mergedPieces,
+  mergedWhat,
   moveSharedBoundary,
   needsALook,
   newKey,
@@ -661,6 +662,14 @@ describe("mergedPieces (Split back)", () => {
   it("returns null for a row with no pieces or a single one", () => {
     expect(mergedPieces(row(1, 3))).toBeNull();
     expect(mergedPieces(merged(1, 3, [piece(1, 3)]))).toBeNull();
+  });
+
+  it("names what was merged by the first piece's category", () => {
+    const of = (category: string) => [{ ...piece(1, 2), category }, piece(3, 3)];
+    expect(mergedWhat(of("13"))).toBe("pieces of one QME/AME report");
+    expect(mergedWhat(of("12"))).toBe("pieces of one QME/AME report");
+    expect(mergedWhat(of("1"))).toBe("pieces of one visit (same date)");
+    expect(mergedWhat(of("5"))).toBe("pieces of one visit (same date)");
   });
 
   it("is never sent back on a save", () => {
