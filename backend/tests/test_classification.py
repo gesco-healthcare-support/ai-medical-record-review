@@ -3550,8 +3550,8 @@ def test_the_december_14_rules_leave_other_titles_alone(title, expected):
     assert classification.match_rules(title) == expected
 
 
-# THE SENIOR REVIEWER, 2026-12-14: a functional capacity evaluation is a study (3). Every "before" is
-# what the title answered before the rule: None means the model decided it.
+# THE SENIOR REVIEWER, 2026-12-14: a functional capacity evaluation is a study (3). Every "before"
+# is what the title answered before the rule: None means the model decided it.
 @pytest.mark.parametrize(
     "title, before",
     [

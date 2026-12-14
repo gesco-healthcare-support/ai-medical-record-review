@@ -737,14 +737,15 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # Above the therapy rules, so a therapist's FCE is still the evaluation; the evaluator rule
         # above stands down for it (`_EVALUATOR_YIELDS_TO`), like any named study.
         #
-        # Measured read-only on the live box (2026-12-14) over every stored title: 10 distinct titles
-        # move, all from no rule to 3, on 41 draft rows in 34 finished records; of the 38 the reviewer
-        # kept as rows of their own, 32 were filed 3 (12 from 5, 11 from 2, 6 from 100, 2 from 17, 1
-        # from 13), 3 kept 2, 2 kept 5 and 1 kept 1. A request, referral, order or letter about an FCE
-        # was left unticked every time, so the rule leaves them; a "Form" was joined into
-        # paperwork; a consent was filed 3 with the evaluation. "Work capacity evaluation" (2 rows,
-        # kept 2 and 100) is not claimed. 40 of the 41 rows print findings or results words, so the
-        # workbench's category check for a study without findings does not flag them.
+        # Measured read-only on the live box (2026-12-14) over every stored title: 10 distinct
+        # titles move, all from no rule to 3, on 41 draft rows in 34 finished records; of the 38
+        # the reviewer kept as rows of their own, 32 were filed 3 (12 from 5, 11 from 2, 6 from 100,
+        # 2 from 17, 1 from 13), 3 kept 2, 2 kept 5 and 1 kept 1. A request, referral, order or
+        # letter about an FCE was left unticked every time, so the rule leaves them; a "Form" was
+        # joined into paperwork; a consent was filed 3 with the evaluation. "Work capacity
+        # evaluation" (2 rows, kept 2 and 100) is not claimed. 40 of the 41 rows print findings or
+        # results words, so the workbench's category check for a study without findings does not
+        # flag them.
         (_FUNCTIONAL_CAPACITY_EVALUATION, "3"),
         # The return-to-work voucher -> 1, asked and answered 2026-08-21. See
         # _RETURN_TO_WORK_VOUCHER above for why both tokens are required and why 1 is no longer
