@@ -162,7 +162,9 @@ no view of everyone's records at once.
   `backend/app/api/admin.py`, audited as `assign`). It is refused while a job is queued or running,
   because that job is already in the old owner's queue lane; later jobs run in the new owner's.
 - Deleting stays owner-only, even for an admin (`delete_document`): deleting is not fixing, and it
-  cannot be undone.
+  cannot be undone. A record waiting in the team queue is the exception: it belongs to nobody yet,
+  so any reviewer may delete it, not only its uploader (Levon, 2026-12-14); the audit row names who
+  deleted it and, by account id, who uploaded it. Once taken, it is its taker's.
 - A prepared export's token is bound to both the user and the document that made it
   (`lookup` and `delivery_status` in `backend/app/services/downloads.py`). A mismatch is the same
   404 as an unknown token.

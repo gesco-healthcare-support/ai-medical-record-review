@@ -2144,7 +2144,10 @@ def _mark_completed(session: Session, document: Document, user: User, completed:
 @router.delete(
     "/{document_id}",
     responses={
-        404: {"description": "No such document, or it is not the caller's own (admins included)."},
+        404: {
+            "description": "No such document, or it is not the caller's own and does not wait in"
+            " the team queue (admins included)."
+        },
         409: {"description": "A job is running for this document."},
     },
 )
@@ -2153,13 +2156,29 @@ def delete_document(
     session: Session = Depends(get_db),
     user: User = Depends(current_active_user),
 ):
-    # Owner-only, even for an admin. `get_owned_document` lets an admin open and fix another
-    # reviewer's record; deleting it is not fixing it, and a delete cannot be undone. Same 404 the
-    # guard answers, so this reveals nothing the guard would not.
-    if document.user_id != user.id:
+    # A record waiting in the TEAM QUEUE belongs to nobody yet, so anyone may delete it, not only
+    # the reviewer who uploaded it (Levon, 2026-12-14: "let everyone be able to delete the
+    # uploaded records"). A record someone has taken is its owner's to delete, even for an admin:
+    # `get_owned_document` lets an admin open and fix another reviewer's record; deleting it is
+    # not fixing it, and a delete cannot be undone. Same 404 the guard answers, so this reveals
+    # nothing the guard would not.
+    #
+    # Asked with the record's row locked and read from the database: taking a record from the
+    # queue (`_take_from_team_queue`) updates that row, so a delete and a take pressed at the
+    # same moment cannot both go through - whichever comes second finds the record gone, or
+    # taken and its identification started.
+    session.execute(
+        select(Document)
+        .where(Document.id == document.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    queued = document.team_queue_since is not None
+    if not queued and document.user_id != user.id:
         raise HTTPException(status_code=404, detail=_NOT_FOUND_DETAIL)
-    if document.active_job is not None:
+    if active_job(session, document.id) is not None:
         raise HTTPException(status_code=409, detail=_JOB_RUNNING_DETAIL)
+    uploader = document.user_id
     stored_path = document.stored_path
     # The persisted id (a DB-sourced value, not the raw request path) is safe to log.
     document_uuid = document.id
@@ -2169,7 +2188,14 @@ def delete_document(
         os.remove(stored_path)
     except OSError:
         logger.warning("could not remove stored file for document %s", document_uuid)
-    audit(session, "delete", user.id, document_uuid)
+    # Who uploaded a queued record, by account id, so a delete by someone else can be traced.
+    audit(
+        session,
+        "delete",
+        user.id,
+        document_uuid,
+        detail=f"from the team queue, uploaded by user {uploader}" if queued else None,
+    )
     return {"ok": True}
 
 

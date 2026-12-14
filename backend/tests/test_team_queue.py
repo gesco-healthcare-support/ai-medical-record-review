@@ -5,8 +5,8 @@ working on them (the office's answer, 2026-11-25).
   admin uploads it into a named reviewer's account;
 - GET /api/documents/queue lists the queue for every reviewer; GET /api/documents (one's own
   records) leaves it out;
-- every reviewer may open a record in the queue (`get_owned_document`); only the uploader may
-  delete it;
+- every reviewer may open a record in the queue (`get_owned_document`) and delete it (Levon,
+  2026-12-14); once taken, only the reviewer who took it may;
 - starting Identify takes it (`_take_from_team_queue`): it becomes the caller's, leaves the queue,
   and its job runs in the caller's lane; of two pressing at once the second is told who has it;
 - an admin's Assign takes it out of the queue for the reviewer named.
@@ -67,6 +67,14 @@ async def _queued(client) -> tuple[str, int, str]:
     assert resp.status_code == 201, resp.text
     assert resp.json()["in_team_queue"] is True
     return resp.json()["id"], uploader, email
+
+
+def _end_jobs(doc_id: str) -> None:
+    """Mark every job of the record done, as a worker would once it finished."""
+    with get_sessionmaker()() as session:
+        for job in session.scalars(select(Job).where(Job.document_id == doc_id)):
+            job.state = "done"
+        session.commit()
 
 
 def _audit(doc_id: str, action: str) -> list[tuple[int, str | None]]:
@@ -168,17 +176,60 @@ async def test_a_record_another_reviewer_holds_stays_closed(client):
     assert (await client.get(f"/api/documents/{resp.json()['id']}")).status_code == 404
 
 
-async def test_only_the_uploader_may_delete_a_record_in_the_queue(client):
-    doc_id, _, uploader_email = await _queued(client)
-    _, other = _user()
-    await _login(client, other)
+async def test_any_reviewer_may_delete_a_record_in_the_queue(client):
+    """DEMONSTRATES: a record waiting in the queue is nobody's yet, so a reviewer who did not
+    upload it may delete it; the audit row names the deleter and, by id, the uploader."""
+    doc_id, uploader, _ = await _queued(client)
+    other, email = _user()
+    await _login(client, email)
 
-    refused = await client.delete(f"/api/documents/{doc_id}")
-    await _login(client, uploader_email)
     deleted = await client.delete(f"/api/documents/{doc_id}")
 
-    assert refused.status_code == 404
     assert deleted.status_code == 200, deleted.text
+    with get_sessionmaker()() as session:
+        assert session.get(Document, doc_id) is None
+    assert _audit(doc_id, "delete") == [
+        (other, f"from the team queue, uploaded by user {uploader}")
+    ]
+    assert (await client.get("/api/documents/queue")).json() == []
+
+
+async def test_the_uploader_may_still_delete_their_own_upload_in_the_queue(client):
+    """GUARD: the uploader keeps the delete they always had."""
+    doc_id, uploader, _ = await _queued(client)
+
+    deleted = await client.delete(f"/api/documents/{doc_id}")
+
+    assert deleted.status_code == 200, deleted.text
+    assert _audit(doc_id, "delete") == [
+        (uploader, f"from the team queue, uploaded by user {uploader}")
+    ]
+
+
+async def test_once_taken_only_the_reviewer_who_took_it_may_delete_it(client):
+    """GUARD: a record someone has taken is theirs - its uploader and the other reviewers get
+    the same 404 as for any record that is not theirs, and nothing is deleted; the reviewer
+    who took it may, once its identification has ended. A delete pressed on a page that still
+    shows the record in the queue meets the same answer."""
+    doc_id, _, uploader_email = await _queued(client)
+    taker, taker_email = _user()
+    await _login(client, taker_email)
+    assert (await client.post(f"/api/documents/{doc_id}/segment/start")).status_code == 200
+    _end_jobs(doc_id)
+    _, other = _user()
+
+    await _login(client, uploader_email)
+    by_uploader = await client.delete(f"/api/documents/{doc_id}")
+    await _login(client, other)
+    by_other = await client.delete(f"/api/documents/{doc_id}")
+    kept = _document(doc_id)
+    await _login(client, taker_email)
+    by_taker = await client.delete(f"/api/documents/{doc_id}")
+
+    assert (by_uploader.status_code, by_other.status_code) == (404, 404)
+    assert kept.user_id == taker
+    assert by_taker.status_code == 200, by_taker.text
+    assert _audit(doc_id, "delete") == [(taker, None)]
 
 
 # --- taken by starting Identify -------------------------------------------------------------------
