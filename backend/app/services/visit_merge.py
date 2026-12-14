@@ -389,7 +389,7 @@ def auto_merge_pieces(rows):
     }
 
 
-# --- the summary title of a row that opens on a form ---------------------------------------------
+# --- the summary title of a row that opens or ends on a form ------------------------------------
 
 
 def newest_draft_pieces(session, document_id) -> list[dict]:
@@ -438,9 +438,36 @@ def visit_page_after_a_form(row, pieces) -> int | None:
     return int(after["start"]) if after is not None else None
 
 
+def report_page_before_forms(row, pieces) -> int | None:
+    """The last page of the report a visit row holds, when the row ENDS on an RFA or a work status
+    piece of the machine's draft (``pieces``) - the page before the first of the forms at its end -
+    else ``None``.
+
+    The title call's second image is the row's last page, read for the author's signature block.
+    When a work status or an RFA is attached at the end of a report - a reviewer's merge, "One
+    entry per date", or the automatic visit merge - that page is the form, and the title can name
+    the form instead of the report: a reviewer, 2026-12-14, on a PR-2 with its work activity status
+    report on the last page, titled as the work status. The report's own last page carries its
+    own signature. See `visit_page_after_a_form` for the mirror case, a row that opens on the
+    form.
+
+    MEASURED_PLACEHOLDER"""
+    if str(row.get("category")) not in _HINT_VISIT_CATEGORIES:
+        return None
+    start, end = int(row["start"]), int(row["end"])
+    inside = [piece for piece in pieces if start <= int(piece["start"]) <= end]
+    trailing = len(inside)
+    while trailing > 0 and joins_a_visit(inside[trailing - 1]):
+        trailing -= 1
+    if trailing in (0, len(inside)):
+        return None
+    return int(inside[trailing]["start"]) - 1
+
+
 def seed_title_pages(session, document_id, rows) -> None:
-    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), as
-    row data for `summarize_engine`, which is database-free. Rows that do not are left alone."""
+    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), and
+    each row that ends on one its ``title_last_page`` (`report_page_before_forms`), as row data
+    for `summarize_engine`, which is database-free. Rows that do neither are left alone."""
     pieces = newest_draft_pieces(session, document_id)
     if not pieces:
         return
@@ -448,3 +475,6 @@ def seed_title_pages(session, document_id, rows) -> None:
         page = visit_page_after_a_form(row, pieces)
         if page is not None:
             row["title_page"] = page
+        last = report_page_before_forms(row, pieces)
+        if last is not None:
+            row["title_last_page"] = last

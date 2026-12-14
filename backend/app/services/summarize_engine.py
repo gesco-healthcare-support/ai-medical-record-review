@@ -1503,13 +1503,20 @@ def _title_contents(pdf_path, row, text):
     the visit document after the form (`visit_merge.visit_page_after_a_form`, seeded by the caller,
     since this module is database-free): that page is the first image, so the title names the visit
     rather than the form - 12 of 281 such rows named the form that way, against 97 from the row's
-    first page (live box, 2026-11-24)."""
+    first page (live box, 2026-11-24).
+
+    The mirror case: a visit row that ENDS on such a form carries ``title_last_page``, the
+    report's own last page before the form (`visit_merge.report_page_before_forms`): that page
+    is the second image, so the signature block and the document read are the report's."""
     if not get_settings().summary_multimodal:
         return text
     start, end = int(row["start"]), int(row["end"])
     title_page = row.get("title_page")
     if isinstance(title_page, int) and start < title_page <= end:
         start = title_page
+    title_last_page = row.get("title_last_page")
+    if isinstance(title_last_page, int) and start <= title_last_page < end:
+        end = title_last_page
     try:
         images = page_image_parts(pdf_path, start, start, 1)
         if end > start:
