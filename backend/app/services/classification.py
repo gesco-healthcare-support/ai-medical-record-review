@@ -405,6 +405,15 @@ _SPECIALTY_LEFT_OUT = (
     rf"^(?!.*(?:{_SPECIALTY_KEPT}))(?=.*(?:{_EYE_WORDS}|{_DENTAL_WORDS}|{_PSYCH_WORDS}))"
 )
 
+# A FUNCTIONAL CAPACITY EVALUATION (FCE) itself - not a request, order, referral, prescription,
+# authorization, schedule, letter, notice or form about one (see its entry in _RULES).
+_FCE_PAPERWORK = (
+    r"\brfa\b|request|order|referr|prescri|authori[sz]|schedul|appointment|letter|notice|\bform\b"
+)
+_FUNCTIONAL_CAPACITY_EVALUATION = (
+    rf"^(?!.*(?:{_FCE_PAPERWORK}))(?=.*(?:functional\s+capacit|\bfce\b))"
+)
+
 
 def _evaluator_paperwork(text: str) -> bool:
     """Is this lowercased title a letter or notice ABOUT a QME/AME rather than their report?"""
@@ -722,6 +731,22 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # measured and left out: "psychosocial" (a section of a therapy or hospital note,
         # joined into it by reviewers), "maxillofacial" (a face CT, not dentistry), "counsel".
         (_SPECIALTY_LEFT_OUT, "100"),
+        # A FUNCTIONAL CAPACITY EVALUATION, 2026-12-14. The senior reviewer: "Functional Capacity
+        # Evaluations (FCE) should be classified as a category 3, usually they tend to be put under
+        # category 2 or occasionally 5." No rule named it, so the model filed it 5, 2, 100 or 17.
+        # Above the therapy rules, so a therapist's FCE is still the evaluation; the evaluator rule
+        # above stands down for it (`_EVALUATOR_YIELDS_TO`), like any named study.
+        #
+        # Measured read-only on the live box (2026-12-14) over every stored title: 10 distinct
+        # titles move, all from no rule to 3, on 41 draft rows in 34 finished records; of the 38
+        # the reviewer kept as rows of their own, 32 were filed 3 (12 from 5, 11 from 2, 6 from 100,
+        # 2 from 17, 1 from 13), 3 kept 2, 2 kept 5 and 1 kept 1. A request, referral, order or
+        # letter about an FCE was left unticked every time, so the rule leaves them; a "Form" was
+        # joined into paperwork; a consent was filed 3 with the evaluation. "Work capacity
+        # evaluation" (2 rows, kept 2 and 100) is not claimed. 40 of the 41 rows print findings or
+        # results words, so the workbench's category check for a study without findings does not
+        # flag them.
+        (_FUNCTIONAL_CAPACITY_EVALUATION, "3"),
         # The return-to-work voucher -> 1, asked and answered 2026-08-21. See
         # _RETURN_TO_WORK_VOUCHER above for why both tokens are required and why 1 is no longer
         # provisional.
