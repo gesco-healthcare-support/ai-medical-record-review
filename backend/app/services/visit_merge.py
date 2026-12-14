@@ -66,6 +66,7 @@ the category 1 visit stays its own row, and the export fold puts it with the cat
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from itertools import takewhile
 
 from sqlalchemy import select
 
@@ -461,12 +462,11 @@ def report_page_before_forms(row, pieces) -> int | None:
         return None
     start, end = int(row["start"]), int(row["end"])
     inside = [piece for piece in pieces if start <= int(piece["start"]) <= end]
-    trailing = len(inside)
-    while trailing > 0 and joins_a_visit(inside[trailing - 1]):
-        trailing -= 1
-    if trailing in (0, len(inside)):
+    # The forms at the row's end, last first: a report must come before them.
+    forms = list(takewhile(joins_a_visit, reversed(inside)))
+    if not forms or len(forms) == len(inside):
         return None
-    return int(inside[trailing]["start"]) - 1
+    return int(forms[-1]["start"]) - 1
 
 
 def seed_title_pages(session, document_id, rows) -> None:
