@@ -71,7 +71,7 @@ title plus the text. Rules always look at the title.
 `match_rules(title)` lowercases the title and tests two separate lists of regular expressions.
 Both are code in `classification.py`; nothing in the admin console can change them.
 
-**Document-type rules (`_RULES`).** 32 ordered patterns, each mapping to a category. Order is
+**Document-type rules (`_RULES`).** 34 ordered patterns, each mapping to a category. Order is
 precedence: specific categories sit above the categories they are confused with, and each rule's
 comment in the code records why it sits where it does. In order:
 
@@ -84,33 +84,35 @@ comment in the code records why it sits where it does. In order:
 | 5 | Supplemental plus QME/AME/PQME, in either order | 12 |
 | 6 | QME, AME, PQME, qualified or agreed medical evaluator | 13 |
 | 7 | Utilization review, independent medical review, IMR | 15 |
-| 8 | Return-to-work and voucher, both present | 1 |
-| 9 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
-| 10 | PT or P.T. together with a visit word (note, evaluation, progress, treatment, visit, daily, initial, discharge, SOAP, plan of care, report), and no prothrombin-time lab word (INR, PTT, protime, prothrombin) | 5 |
-| 11 | A shockwave treatment's report or note: shockwave or ESWT with procedure, report, therapy, treatment, SOAP, note or session; not lithotripsy and not an RFA | 5 |
-| 12 | A primary treating physician's (or PTP's) first evaluation: the PTP named, an evaluation, and initial, medical-legal or comprehensive; not a re-evaluation, follow-up, progress report or supplemental | 2 |
-| 13 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
-| 14 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
-| 15 | A primary treating physician's (or PTP's) report with an RFA: the PTP named, a word naming the report (re-evaluation, evaluation, report, progress, follow-up, visit, exam), and RFA or request for authorization; not an initial report | 1 |
-| 16 | The same, for the primary treating physician's initial report | 2 |
-| 17 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
-| 18 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
-| 19 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation, a GI procedure or a pre-operative test (labs, results, EKG, echocardiogram) | 1 |
-| 20 | Operative report, pathology, operation performed | 8 |
-| 21 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
-| 22 | RFA, request for authorization | 10 |
-| 23 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
-| 24 | Comprehensive interval history, medical decision making | 11 |
-| 25 | GI outpatient, outpatient procedure H&P | 4 |
-| 26 | Lab or test results, lab discharge summary | 14 |
-| 27 | Emergency department record, report or visit; emergency patient record | 1 |
-| 28 | Emergency nursing assessment form | 100 |
-| 29 | History and physical, H&P | 1 |
-| 30 | A title that starts with referral (optionally "patient" or "medical") | 100 |
-| 31 | Discharge summary | 16 |
-| 32 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
+| 8 | Eye, dental or psych records (ophthalmology, optometry, OCT, retina, vision, dental, dentist, DDS, psychiatric, psychological, psychotherapy, mental or behavioral health, LCSW): left out unless the title names an evaluator (QME, AME, panel or agreed medical, medical-legal, supplemental), a deposition, a claim form or a study of another part of the body | 100 |
+| 9 | Return-to-work and voucher, both present | 1 |
+| 10 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
+| 11 | PT or P.T. together with a visit word (note, evaluation, progress, treatment, visit, daily, initial, discharge, SOAP, plan of care, report), and no prothrombin-time lab word (INR, PTT, protime, prothrombin) | 5 |
+| 12 | A shockwave treatment's report or note: shockwave or ESWT with procedure, report, therapy, treatment, SOAP, note or session; not lithotripsy and not an RFA | 5 |
+| 13 | A primary treating physician's (or PTP's) first evaluation: the PTP named, an evaluation, report, consultation or examination, and initial, medical-legal, comprehensive or complex; not a re-evaluation, follow-up, progress report or supplemental | 2 |
+| 14 | A complex evaluation, whoever wrote it: not a re-evaluation, follow-up, evaluator's report or complex regional pain syndrome | 2 |
+| 15 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
+| 16 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
+| 17 | A primary treating physician's (or PTP's) report with an RFA: the PTP named, a word naming the report (re-evaluation, evaluation, report, progress, follow-up, visit, exam), and RFA or request for authorization; not an initial report | 1 |
+| 18 | The same, for the primary treating physician's initial report | 2 |
+| 19 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
+| 20 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
+| 21 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation, a GI procedure or a pre-operative test (labs, results, EKG, echocardiogram) | 1 |
+| 22 | Operative report, pathology, operation performed | 8 |
+| 23 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
+| 24 | RFA, request for authorization | 10 |
+| 25 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
+| 26 | Comprehensive interval history, medical decision making | 11 |
+| 27 | GI outpatient, outpatient procedure H&P | 4 |
+| 28 | Lab or test results, lab discharge summary | 14 |
+| 29 | Emergency department record, report or visit; emergency patient record | 1 |
+| 30 | Emergency nursing assessment form | 100 |
+| 31 | History and physical, H&P | 1 |
+| 32 | A title that starts with referral (optionally "patient" or "medical") | 100 |
+| 33 | Discharge summary | 16 |
+| 34 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
 
-Ten placements show the pattern:
+Twelve placements show the pattern:
 
 - The preliminary-form rule sits above both evaluator rules, which would answer its QME/AME
   token first. Before it, "Preliminary Report AME/QME" answered 13 and was ticked for summary,
@@ -125,39 +127,57 @@ Ten placements show the pattern:
   titles move, all from no rule to 100, on 408 draft rows the model had filed 7 (277), 13 (2) or
   100; reviewers left 382 unticked, and the 22 they ticked never got a summary. A DWC-1 claim
   form does not name these forms and keeps 7.
-- The notice of application rule (4) sits above the claim-form rule (23), which a "Notice of
+- The notice of application rule (4) sits above the claim-form rule (25), which a "Notice of
   Application for Adjudication of Claim" would otherwise match: the notice the appeals board sends
   that an application was filed is not the application. A reviewer, 2026-12-11: "They don't
   summarize notice of application - category 100".
-- The shockwave rule (11) and the primary treating physician's first evaluation (12) sit below
-  the therapy rules and above rule 13 and the treating-visit rule (14). A reviewer, 2026-12-11:
+- The eye, dental and psych rule (8) sits below the evaluator and utilization review rules and
+  above every clinical rule. The senior reviewer, 2026-12-14: "eye (Optometry, Ophthalmology)
+  as well as dentistry and psych (psychology or psychiatric) can all be left out unless they
+  are QME/AME." So such a title answers 100 before it can be filed a visit, a study, a request
+  or a treating report, while a title naming an evaluator, a medical-legal evaluation or a
+  supplemental report is left to the rules below and the model ("Comprehensive Medical-Legal
+  Psychiatric Evaluation" is how a QME titles the report even without the word QME), and so is
+  a deposition, a claim form, a utilization review and a study of another part of the body.
+  "Dental" must stand alone ("accidental", "incidental") and OCT must not be the month.
+  Measured on the live box over every stored title: 143 titles move, all to 100, none naming an
+  evaluator; on finished records reviewers had ticked 107 of the 229 such rows they kept as
+  their own, so they summarized these specialties about as often as not before the answer.
+- The shockwave rule (12) and the primary treating physician's first evaluation (13) sit below
+  the therapy rules and above rule 15 and the treating-visit rule (16). A reviewer, 2026-12-11:
   "Extracorporeal shockwave procedure report goes to category 5", and a primary treating
-  physician's medical-legal evaluation goes to 2. Rule 9 knew shockwave only as "therapy" or
+  physician's medical-legal evaluation goes to 2. Rule 10 knew shockwave only as "therapy" or
   "treatment", and no rule named the PTP's initial evaluation, so the model decided both: the
   report 4, 5, 100 or 3; the evaluation mostly 2, sometimes 13 or 1. Reviewers file a PTP
-  re-evaluation or follow-up evaluation 1 (120 of 125 rows), so rule 12 claims only the first:
-  initial, medical-legal or comprehensive. Measured on the live box (finished records, the
+  re-evaluation or follow-up evaluation 1 (120 of 125 rows), so rule 13 claims only the first:
+  initial, medical-legal, comprehensive or complex. Measured on the live box (finished records, the
   reviewer's final row at the same start): the shockwave rule changes 81 draft rows, and of the 67
   reviewers kept as rows of their own 57 were filed 5; the evaluation rule changes 70, and of the
-  60 kept 57 were filed 2.
-- The PT rule (10) sits above the treating-visit rule (14), so "Transcription - PT Re-Eval Progress
-  Note" is a therapy note (5) rather than a progress note (1). Before it, rule 9 knew "PT" only as
+  60 kept 57 were filed 2. The senior reviewer confirmed it on 2026-12-14 ("Initial reviews or
+  things like Complex/Comprehensive/Medical-Legal Evaluations I would put under category 2
+  ... all other follow-up evaluations should be category [1]"), so rule 13 also claims an
+  initial report, consultation or examination ("Primary Treating Physician's Initial
+  Report", the commonest such title, was left to the model): of 45 more rows reviewers kept,
+  36 were filed 2. Rule 14 claims a complex evaluation whoever wrote it, which category 2
+  already names as an example: of 7 rows kept, 6 were filed 2.
+- The PT rule (11) sits above the treating-visit rule (16), so "Transcription - PT Re-Eval Progress
+  Note" is a therapy note (5) rather than a progress note (1). Before it, rule 10 knew "PT" only as
   "PT initial" and "PT progress", and reviewers re-filed such titles 5 by hand. It needs a visit
-  word and leaves a prothrombin-time lab ("PT/INR") to the lab rule (26).
-- A primary treating physician's report with an RFA (rules 15 and 16) sits above the orders and
-  authorization rules (17 and 22), so "Primary Treating Physician's Re-Evaluation Request for
+  word and leaves a prothrombin-time lab ("PT/INR") to the lab rule (28).
+- A primary treating physician's report with an RFA (rules 17 and 18) sits above the orders and
+  authorization rules (19 and 24), so "Primary Treating Physician's Re-Evaluation Request for
   Authorization" is the report (1) rather than the request (10): the senior reviewer, 2026-12-10,
   "Category 1 should supersede category 10". Its initial report is a comprehensive evaluation (2),
-  as reviewers filed 26 of 27 such rows. Both sit below the treating-visit rule (14), which claims a
+  as reviewers filed 26 of 27 such rows. Both sit below the treating-visit rule (16), which claims a
   title with a progress-report token first. The PTP must be named: a title naming another treating physician
   stays with the authorization rule, as do a bare "Request for Authorization" and "Primary
   Treating Physician's Request for Authorization" (no word naming a report).
 - The supplemental-request rule sits above the supplemental-report rule, and is directional (the
   request words must come before "supplement"), because "Supplemental Report in Response to Your
   Request" is the real report and must not be sent to General.
-- Orders (rule 17) sit above imaging (rule 18), so "Radiology Order" is an order, not a study.
-- The pre-operative examination rule (19) sits below imaging (18) and above the operative-report
-  rule (20): "Preoperative Report" is the internist's or surgeon's examination before surgery (1)
+- Orders (rule 19) sit above imaging (rule 20), so "Radiology Order" is an order, not a study.
+- The pre-operative examination rule (21) sits below imaging (20) and above the operative-report
+  rule (22): "Preoperative Report" is the internist's or surgeon's examination before surgery (1)
   rather than an operative report (8), while a pre-operative x-ray is still an x-ray (3). The senior reviewer, 2026-12-10, on a pre-operative examination
   report the model had filed 4 (a non-orthopedic procedure's H&P) before a shoulder arthroscopy:
   "Should be a category 1". Below the orders rules, so pre-op orders are orders. Measured on
@@ -221,7 +241,7 @@ paperwork that wraps a record:
 
 13. A deposition's notice (`_DEPOSITION_PAPERWORK`): a deposition notice, a notice of (taking
     the) deposition. The word "deposition" in those phrases, and in "deposition subpoena", no
-    longer reaches rule 21, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
+    longer reaches rule 23, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
     of service with it. The senior
     reviewer, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when they should
     probably just be disregarded". A title that also names the deposition itself keeps 9: "Notice
@@ -258,7 +278,7 @@ flowchart TD
 
 - If the title names a document at all (`_DOCUMENT_NOUN`: report, transcript, note, study, scan,
   imaging, x-ray, chart, questionnaire, result), the administrative rules stand down and the title is
-  decided as if they had not matched. "Cover Letter - Psychological Evaluation Report" is a report;
+  decided as if they had not matched. "Cover Letter - Neurology Evaluation Report" is a report;
   if no document-type rule fits, it falls through to the embedding and LLM stages rather than being
   buried in General. "Records" is deliberately not a document noun: "Schedule of Records" is
   paperwork about records.
@@ -393,7 +413,7 @@ RFA, with no rule-1 token, that the authorization rule would answer 10. Across t
 records on the live box reviewers filed that shape 1 on 8 rows, 2 on 4 and 10 on 4. A bare "Request
 for Authorization" keeps its 10 (288 of 292 rows), and a title carrying a rule-1 token already
 answers 1. Since 2026-12-10 the primary treating physician's report with an RFA is answered by
-rules 15 and 16 on both models (1, its initial report 2), so the deferral is left with the titles
+rules 17 and 18 on both models (1, its initial report 2), so the deferral is left with the titles
 those rules do not claim: another treating physician's, and the PTP's own request with no word
 naming a report.
 
@@ -421,7 +441,8 @@ authorization.
 The gate is the backend that writes the TITLE, because the title is what goes wrong. A proof of
 service names the document it serves, and the trained adapter titled such pages after that
 document: on one exam record of 2026-10-07 it put an evaluation-report title on 25 proof-of-service
-pages the reviewer filed General, rule 13 claimed every one, and each became a summary to untick.
+pages the reviewer filed General, a title rule claimed every one, and each became a summary to
+untick.
 The base model and Gemini titled the same pages "Proof of Service". The training labels were not the
 cause (114 of 118 such pages are titled as proofs of service there).
 
@@ -615,7 +636,7 @@ reason.
   - An unanchored referral rule: claimed titles that merely mention a referral.
   - A bare "order" token for category 10: would move ward paperwork into a clinical category.
   - Escalating on one or two pages: measured wrong (above).
-- **Rule 14 (category 1) and the follow-up mirror are built from the same constants**, because two
+- **Rule 16 (category 1) and the follow-up mirror are built from the same constants**, because two
   hand-maintained copies had drifted twice.
 - **Several placements were decided in-house** rather than answered by the reviewers (the evaluator
   yield set and the paperwork-about-a-document exception); each is one line to reverse.
