@@ -282,6 +282,22 @@ def test_the_evaluation_is_merged_before_the_visit_pieces(monkeypatch):
     assert review == [(1, 5, "13"), (6, 6, "3"), (7, 8, "1")]
 
 
+def test_a_visit_right_after_the_evaluation_is_not_taken_into_it(monkeypatch):
+    """GUARD the order: the evaluation takes its pieces first, so a same-date visit right after its
+    last piece stays a visit; merged the other way round, the visit merge would join that piece and
+    the visit, and the evaluation would then take the visit too."""
+    from app.worker.tasks import _reviewer_rows
+
+    monkeypatch.setattr(get_settings(), "auto_merge_evaluation_pieces", True)
+    monkeypatch.setattr(get_settings(), "auto_merge_visit_pieces", True)
+    rows = [
+        _row(1, 3, "13", title="PANEL QME REPORT"),
+        _row(4, 4, "1", piece=True, title="PR-2 PROGRESS REPORT"),
+        _row(5, 5, "1", title="PR-2 PROGRESS REPORT"),
+    ]
+    assert _spans(_reviewer_rows(rows)) == [(1, 4, "13"), (5, 5, "1")]
+
+
 # --- what the editor is sent -----------------------------------------------------------------
 
 
