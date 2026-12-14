@@ -69,6 +69,7 @@ shared `conftest.py`.
 | `test_llm_provider.py` | The provider abstraction changes nothing on the Gemini path. |
 | `test_llm_vllm.py` | The vLLM provider: where it deliberately differs from OpenAI, and its retries. |
 | `test_main.py` | The application can start; its startup sweeps (prepared downloads, staged received files) run and never stop it serving. |
+| `test_manual_check_reason.py` | Why a summary carries the manual check (`manualCheckReason`): an evaluator's report, a work-status report, another document the identification step marked, or a summary cut short; none without the check. |
 | `test_models_methods.py` | Model helper methods (progress, active job, listing, row conversion), in memory. |
 | `test_ocr.py` | OCR bounds and per-page resilience. |
 | `test_ocr_cap_word_recall.py` | The eval instrument for word recall under a capped OCR render. |

@@ -28,7 +28,7 @@ be a rule change, use [How to change a summary prompt or rule](change-a-summary-
     | Chip | Stored state | Meaning |
     | --- | --- | --- |
     | Edited | Any of `edited_title`, `edited_date`, `edited_text` is set | A reviewer edited it; edits win over everything else |
-    | Needs a look | `manual_check`, or `page_checks` not empty | The hover says which: the manual check (the row flag was `x`, or the body was cut off at the token cap, or the body came from the fallback model); a scan hard to read (`hard_to_read`); pages that seem missing (`pages_missing`) |
+    | Needs a look | `manual_check`, or `page_checks` not empty | The hover says which, and for the manual check exactly why (`manualCheckReason`, 2026-12-11): a QME or AME report (the row flag was `x` and the category 12 or 13), a work-status report (`x` and the title names a work or activity status), handwriting or a check-box form the AI saw (any other `x` row), or a summary the AI could not finish normally (no `[ManualCheck] ` tag on the stored title: the body was cut off at the token cap, or came from the fallback model); a scan hard to read (`hard_to_read`); pages that seem missing (`pages_missing`) |
     | AI-fixed | `verified` and `verified_text` set | The audit's rewrite of the body was applied |
     | Flagged, not applied | `verified`, `verify_issues` set, `verified_text` empty | The audit found problems but its rewrite was rejected by a guard; the body is the model's own |
     | Not checked | `audit_model` set and `verified` false | The audit was requested and did not complete; the body exports unaudited |

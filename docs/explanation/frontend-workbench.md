@@ -480,7 +480,11 @@ changed since they were written; those will be regenerated, so it asks for confi
   state.
 - "Needs a look" (`summaryLookReasons()` in `frontend/lib/summary-look.ts`) is the generic flag the
   senior reviewer asked for on 2026-12-09 ("Could be a generic 'Needs a Look' flag"). Its hover
-  names each reason on its own line: the manual check (`manualCheck`), a scan hard to read, pages
+  names each reason on its own line: the manual check - and exactly why it is set
+  (`manualCheckReason`; a reviewer, 2026-12-11: "sometimes it is flagged but reviewers are not
+  aware of the reason"): a QME or AME report or a work-status report, which are always marked; other
+  pages where the identification step's AI saw handwriting or a check-box form; or a summary the AI
+  could not finish normally (cut off, or written by the backup model) -, a scan hard to read, pages
   that seem missing (`pageChecks`, from `backend/app/services/summary_checks.py`). A "Needs a look
   (N)" button beside the search shows only those summaries; it stays offered at zero while on.
   It is drawn in the manual check's own violet (`ev-chip-manual`); every other flag chip is amber.
