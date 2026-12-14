@@ -68,6 +68,10 @@ export type BillingSheet = {
   office_count: number | "";
   /** As typed and printed: one count, or several separated by commas ("120, 85"). */
   depo_pages: string;
+  /** Whether an outside vendor reviews the record, and how long its sub rosas were, as typed:
+   *  asked only then (2026-12-11). An older server sends neither. */
+  outside_vendor?: boolean;
+  sub_rosa?: string;
   counted: { office: number; depo: number | null } | null;
   pages_counted: number;
   pages_unread: number;
@@ -89,6 +93,9 @@ export type BillingSheetEdit = {
   records_from: string;
   office_count: string;
   depo_pages: string;
+  /** How long an outside vendor's sub rosas were, as typed ("1:30", "2, 45"); the sheet's
+   *  Sub-rosa box prints it, "None" when blank. Kept by the server only for an outside vendor. */
+  sub_rosa: string;
 };
 
 /** The billing fields typed at upload (and shown again on the sheet's dialog), as the form holds
@@ -109,6 +116,7 @@ export type BillingDraft = Pick<
   | "office_count"
   | "depo_pages"
   | "discrepancy_reason"
+  | "sub_rosa"
 >;
 
 export const EMPTY_BILLING: BillingDraft = {
@@ -123,6 +131,7 @@ export const EMPTY_BILLING: BillingDraft = {
   office_count: "",
   depo_pages: "",
   discrepancy_reason: "",
+  sub_rosa: "",
 };
 
 /** Whether the billing fields typed at upload are enough to make the record: the type of visit
@@ -139,7 +148,8 @@ export function billingReady(draft: BillingDraft): boolean {
     isPageCountList(draft.depo_pages) &&
     draft.claim_numbers.length <= BILLING_TEXT_MAX &&
     draft.location.length <= BILLING_TEXT_MAX &&
-    draft.discrepancy_reason.length <= BILLING_TEXT_MAX
+    draft.discrepancy_reason.length <= BILLING_TEXT_MAX &&
+    draft.sub_rosa.length <= BILLING_TEXT_MAX
   );
 }
 
@@ -173,6 +183,7 @@ export function toEdit(sheet: BillingSheet): BillingSheetEdit {
     records_from: sheet.records_from,
     office_count: String(sheet.office_count),
     depo_pages: sheet.depo_pages,
+    sub_rosa: sheet.sub_rosa ?? "",
   };
 }
 
@@ -185,7 +196,8 @@ export function editValid(edit: BillingSheetEdit): boolean {
     isPageCountList(edit.depo_pages) &&
     edit.claim_numbers.length <= BILLING_TEXT_MAX &&
     edit.location.length <= BILLING_TEXT_MAX &&
-    edit.discrepancy_reason.length <= BILLING_TEXT_MAX
+    edit.discrepancy_reason.length <= BILLING_TEXT_MAX &&
+    edit.sub_rosa.length <= BILLING_TEXT_MAX
   );
 }
 

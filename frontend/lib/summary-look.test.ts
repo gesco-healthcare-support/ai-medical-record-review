@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { needingALook, summaryLookReasons } from "@/lib/summary-look";
 import type { SummaryItem } from "@/lib/types";
 
-type Over = Partial<Pick<SummaryItem, "idx" | "manualCheck" | "pageChecks">>;
+type Over = Partial<Pick<SummaryItem, "idx" | "manualCheck" | "manualCheckReason" | "pageChecks">>;
 
 const item = (over: Over): SummaryItem => ({
   idx: 0,
@@ -26,6 +26,30 @@ describe("summaryLookReasons", () => {
     expect(
       summaryLookReasons(item({ manualCheck: true, pageChecks: ["pages_missing", "hard_to_read"] })),
     ).toEqual(["manual_check", "pages_missing", "hard_to_read"]);
+  });
+
+  it("names exactly why the manual check is set, when the server says", () => {
+    // A reviewer, 2026-12-11: "sometimes it is flagged but reviewers are not aware of the reason".
+    for (const reason of ["evaluator_report", "work_status", "identification", "cut_short"]) {
+      expect(summaryLookReasons(item({ manualCheck: true, manualCheckReason: reason }))).toEqual([
+        reason,
+      ]);
+    }
+    expect(
+      summaryLookReasons(
+        item({ manualCheck: true, manualCheckReason: "work_status", pageChecks: ["hard_to_read"] }),
+      ),
+    ).toEqual(["work_status", "hard_to_read"]);
+  });
+
+  it("falls back to the general line for a reason it does not know, or none (an older server)", () => {
+    expect(summaryLookReasons(item({ manualCheck: true }))).toEqual(["manual_check"]);
+    expect(summaryLookReasons(item({ manualCheck: true, manualCheckReason: null }))).toEqual([
+      "manual_check",
+    ]);
+    expect(
+      summaryLookReasons(item({ manualCheck: true, manualCheckReason: "something_new" })),
+    ).toEqual(["manual_check"]);
   });
 
   it("is empty with nothing to say, or with pages not checked (an older server)", () => {

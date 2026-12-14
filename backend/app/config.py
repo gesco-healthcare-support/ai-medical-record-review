@@ -1215,14 +1215,31 @@ class Settings(BaseSettings):
     # At the end of segmentation, after the verify pass: mark as a suggested merge every draft row
     # that continues the QME/AME evaluation before it - from an evaluation whose own page numbering
     # starts with it, every following row while the page label runs on across the cut
-    # (`evaluation_pieces.suggest_evaluation_pieces`). The senior reviewer, 2026-11-02 and again
+    # (`evaluation_pieces.mark_evaluation_pieces`). The senior reviewer, 2026-11-02 and again
     # 2026-11-05: an evaluation's records review is split into entries that belong to the report.
     # Suggestions only, on stored page text, no model call. Measured read-only on the live box
     # (2026-11-05, 502 records): finds 267 of the 382 pieces reviewers merged into evaluations by
-    # hand; 12 of the 325 rows it marks are real documents a reviewer kept.
+    # hand; 12 of the 325 rows it marks are real documents a reviewer kept. A report numbered with
+    # a bare footer ("37 72") is read too, to its last page (2026-12-11).
     #
-    # Off by default: it changes the draft a reviewer is shown. Turn it on per box.
-    suggest_evaluation_pieces: bool = False
+    # ON by default since 2026-12-11. A reviewer: an evaluation's records summary "instead of
+    # breaking down keep it together under cat. 13"; the senior reviewer for one visit's pieces,
+    # 2026-12-09: "we can let the user decide ... something in the 'Needs Look' tab too". It was off
+    # on the live box, so none of the pieces below was offered there. Measured again 2026-12-11 on
+    # the finished records: of 700 draft starts reviewers merged into an evaluation it marks 521;
+    # of the other rows it marks, 54 reviewers kept as unticked rows and 4 as ticked documents.
+    # false turns it off.
+    suggest_evaluation_pieces: bool = True
+    # MERGE those pieces into their evaluation, with no model call, when the reviewer's copy of the
+    # draft is made (`evaluation_pieces.auto_merge_evaluation_pieces`): the machine's copy
+    # (`segment_rows`) keeps every piece, and the editor offers "Split back" on the merged row.
+    # The senior reviewer, 2026-12-14: "the QME/AME review of records should always be merged
+    # together with the rest of the report, so yes it can be automatic." The pieces are found
+    # whichever of the two settings is on. Measured on the live box's finished records (the rule
+    # above): of the rows it would merge, reviewers had merged 521 into their evaluation, kept 54
+    # as unticked rows of their own, 4 as ticked documents and merged 3 elsewhere. On by default;
+    # false leaves the pieces as suggestions (with SUGGEST_EVALUATION_PIECES).
+    auto_merge_evaluation_pieces: bool = True
     # Letter-header fields the header call (`extraction.extract_header`, the record's first 15
     # pages, the same call that reads name / date of birth / law firm) also reads and PRE-FILLS,
     # comma-separated, any of `HEADER_LETTER_FIELDS`: attorney_name, doctor, letter_date,

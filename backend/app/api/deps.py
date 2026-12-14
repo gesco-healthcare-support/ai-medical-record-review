@@ -7,7 +7,8 @@ other reviewers are working on "if there is a mistake but they already left". Ev
 to ownership exactly as before - except for a record waiting in the TEAM QUEUE
 (`Document.team_queue_since`), which belongs to nobody yet and which every reviewer may open
 (the office's answer, 2026-11-25). Whoever acts is recorded - every audit row takes the acting user,
-not the owner - and deleting a record stays owner-only (`delete_document`).
+not the owner - and deleting a record stays its owner's, except one waiting in the team queue,
+which anyone may delete (`delete_document`).
 The domain layer runs on the SYNC session (get_db); the current-user dependency comes from the
 async FastAPI-Users backend (only the user id is read across the two).
 """

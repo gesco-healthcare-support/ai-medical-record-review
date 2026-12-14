@@ -49,6 +49,7 @@ shared `conftest.py`.
 | `test_documents_api.py` | The `/api/documents` routes against the database. |
 | `test_download_delivery.py` | The delivery status a page can ask about for each prepared download. |
 | `test_downloads.py` | Prepared exports: stored on the server, fetched by the browser, deleted on expiry. |
+| `test_auto_evaluation_merge.py` | A QME/AME evaluation's pieces merged into it in the reviewer's copy: the merge, Split back's spans, the setting, the order with the visit merge, the editor's `merged_pieces`. |
 | `test_evaluation_pieces.py` | A QME/AME evaluation's pieces suggested as merges: which rows, where the walk stops, suggestions only, the setting. |
 | `test_eval_corpus.py` | The eval corpus rule: one row per distinct PDF for anything pooled across records. |
 | `test_extraction.py` | Header extraction and how it reports a partial OCR read. |
@@ -69,6 +70,7 @@ shared `conftest.py`.
 | `test_llm_provider.py` | The provider abstraction changes nothing on the Gemini path. |
 | `test_llm_vllm.py` | The vLLM provider: where it deliberately differs from OpenAI, and its retries. |
 | `test_main.py` | The application can start; its startup sweeps (prepared downloads, staged received files) run and never stop it serving. |
+| `test_manual_check_reason.py` | Why a summary carries the manual check (`manualCheckReason`): an evaluator's report, a work-status report, another document the identification step marked, or a summary cut short; none without the check. |
 | `test_models_methods.py` | Model helper methods (progress, active job, listing, row conversion), in memory. |
 | `test_ocr.py` | OCR bounds and per-page resilience. |
 | `test_ocr_cap_word_recall.py` | The eval instrument for word recall under a capped OCR render. |

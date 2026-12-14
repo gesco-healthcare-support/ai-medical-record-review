@@ -91,7 +91,7 @@ behaviour is documented in the [HTTP API reference](http-api.md).
 | `saveUploadEdit()` | `PUT /documents/{id}/upload` | JSON: the fields as typed (`appointment_date` empty for `SUPP` or `LATE`), `files` (each `{part, kind}` or `{token, kind}`, in the order listed) and `files_version` | as GET, plus `page_count`, `rebuilt`, `in_team_queue`, `patient_records` | `useSaveUploadEdit()` in `EditUploadDialog`; the lists, the record and its billing sheet are read again |
 | `uploadedFilePreviewUrl()` | `GET /documents/{id}/upload/files/{part}/preview` | - | a PNG of the first page of one of the record's files | "Page 1" on a file's card in `EditUploadDialog` |
 | `downloadBillingSheet()` | `GET /documents/{id}/billing-sheet` (`billingSheetUrl()`) | - | the one-page PDF as an attachment, saved by the browser's download manager from a plain link | "Download PDF" in `BillingSheetDialog`, offered whenever nothing is unsaved; a deposition count not known yet prints blank (`depoPending` in `frontend/lib/billing-sheet.ts`) |
-| `downloadRawPdf()` | `GET /documents/{id}/raw` (`rawPdfUrl()`) | - | the record's PDF as an attachment - for a record put together from received files, with its billing sheet as page 1 - saved by the browser's download manager from a plain link | "Download raw PDF" in each record's row menu (`DocumentsTable`, through `DocumentsView`'s `downloadRaw`), handed to the browser at once; for a record with `received_on`, `getBillingSheet()` follows and a toast says when the sheet's deposition pages print blank (`The deposition pages on its billing sheet are blank: the record's pages are still being read. Type them on the billing sheet, or download again later.`) |
+| `downloadRawPdf()` | `GET /documents/{id}/raw` (`rawPdfUrl()`) | - | the record's PDF as an attachment - for a record put together from received files and reviewed in house, with its billing sheet as page 1 (an outside vendor's record has none: its sheet is downloaded on its own) - saved by the browser's download manager from a plain link | "Download raw PDF" in each record's row menu (`DocumentsTable`, through `DocumentsView`'s `downloadRaw`), handed to the browser at once; for a record with `received_on` that is not an outside vendor's, `getBillingSheet()` follows and a toast says when the sheet's deposition pages print blank (`The deposition pages on its billing sheet are blank: the record's pages are still being read. Type them on the billing sheet, or download again later.`) |
 | `setCompleted()` | `PUT /documents/{id}/completed` | `{completed}` | Document listing | `useSetCompleted()` in `DocumentsView` (the list is patched at once, then read again) |
 | `setPatientId()` | `PUT /documents/{id}/patient-id` | `{patient_id}` | Document listing plus `patient_records` | `PatientIdLine` on the workbench (saves on Enter or when the box loses focus) |
 | `deleteDocument()` | `DELETE /documents/{id}` | - | `{ok}` | `useDeleteDocument()` in `DocumentsView` |
@@ -247,7 +247,7 @@ Defined in `frontend/lib/types.ts` unless noted.
 | `Row` | `start`, `end`, `category`, `title`, `date`, `injury_date`, `flag`, `suggest_merge`, `include`, `ruled_paperwork?`, `method?`, `dupe_group?`, `dupe_primary?`, `dupe_dismissed?`, `merged_pieces?`, `left_out_of_export?`, `category_check?` (`CategoryCheck`: `reason`, `category`) |
 | `EditorRow` (`frontend/lib/review-rows.ts`) | `Row` plus the client-only `_key`, stripped before sending |
 | `CategoryOption` | `id`, `name` |
-| `SummaryItem` | `idx`, `summaryTitle`, `summaryDate`, `summaryText`, `manualCheck`, `pageChecks?`, `excluded`, `edited`, `verified`, `verifyChanged`, `verifyKeptRaw?`, `verifyFailed?`, `verifyIssues: VerifyIssue[]`, `originalText?` (nullable), `row: {start, end, category}`, `rowCategoryLive` (nullable), `rowMissing?`, `rowMethodLive?` |
+| `SummaryItem` | `idx`, `summaryTitle`, `summaryDate`, `summaryText`, `manualCheck`, `manualCheckReason?` (nullable), `pageChecks?`, `excluded`, `edited`, `verified`, `verifyChanged`, `verifyKeptRaw?`, `verifyFailed?`, `verifyIssues: VerifyIssue[]`, `originalText?` (nullable), `row: {start, end, category}`, `rowCategoryLive` (nullable), `rowMissing?`, `rowMethodLive?` |
 | `VerifyIssue` | `type`, `detail` |
 | `DuplicatesResponse` | `clusters: DuplicateCluster[]`, `job` (nullable), `stale`, `unreadable`, `checked` |
 | `DuplicateCluster` | `group`, `dismissed`, `similarity` (0-1, nullable), `rows: DuplicateRow[]` |
@@ -349,7 +349,9 @@ blank; so may the office count and the deposition pages - worked out from the re
 blank, the office count of the files shown under its box as they are read (`officePages`: every
 page but the internal email's and the envelope's) - and the reason for the discrepancy, asked
 when the declaration's count and the office count differ (`countsDiffer`), so nothing is left
-to type on the billing sheet after the upload), and adds the file or files in any order - dragged onto the dialog anywhere (a cover says
+to type on the billing sheet after the upload; for an outside vendor only, "Sub Rosa (how long)",
+optional free text such as "1:30, 0:45", printed in the sheet's Sub-rosa box - 2026-12-11; it is
+shown again on Edit upload and in the billing sheet dialog), and adds the file or files in any order - dragged onto the dialog anywhere (a cover says
 "Drop the files to add them" while they are dragged; the drop never reaches the records page
 underneath) or picked with Add files. The files come first in the dialog, so a drop shows them at
 once and they are read while the rest is typed. Only the body scrolls: the dialog stays inside the
@@ -392,7 +394,8 @@ Upload anyway?" listing each such file; Go back returns to the form, Upload anyw
 is refused: re-running a case is the uploader's choice. Removing a file, or closing the dialog
 without making a record, deletes the staged file on the server. "Download raw PDF" in a record's
 row menu saves the record's PDF as it was uploaded - for a record uploaded with "Upload records",
-the file or the joined files with its billing sheet on top as page 1 - for the office's backup.
+the file or the joined files with its billing sheet on top as page 1 (not for an outside vendor's
+record, whose sheet is downloaded on its own) - for the office's backup.
 It downloads at once; while the record's pages are still being read the sheet's deposition pages
 print blank, and a toast says so.
 
@@ -435,9 +438,10 @@ records" that nobody has taken yet, whoever uploaded them, in the same table (`D
 records, each saying who uploaded it. Its menu offers
 Open, Download raw PDF, Billing sheet, "Take it and start identification" (no confirmation: the
 record has nothing to lose; the toast says it is now in the reviewer's records, and a record another
-reviewer has just taken says so), Assign to... for an admin, and Delete to its uploader alone. A
-record uploaded with "Upload records" goes there ("..., in the team queue."), unless an admin
-uploaded it for a named reviewer, or the uploader chose an outside vendor to review it. Edit upload
+reviewer has just taken says so), Assign to... for an admin, and Delete to everyone (since
+2026-12-14; the question says it leaves the queue for everyone, and whose upload it is when it is
+not the reader's). A record uploaded with "Upload records" goes there ("..., in the team
+queue."), unless an admin uploaded it for a named reviewer, or the uploader chose an outside vendor to review it. Edit upload
 changes that choice: to an outside vendor, a record waiting in the queue leaves it for its uploader's
 records; back to in-house, one nobody has started returns to the queue.
 

@@ -85,7 +85,8 @@ vi.mock("@/lib/documents-api", async (importOriginal) => ({
 
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
-import { DocumentsView } from "@/components/documents/documents-view";
+import type { DocumentListItem } from "@/lib/types";
+import { DocumentsView, deleteMessage } from "@/components/documents/documents-view";
 
 afterEach(() => {
   // `clearAllMocks` resets `mock.calls`, `mock.instances` and `mock.results` and NOTHING ELSE - an
@@ -233,6 +234,46 @@ describe("DocumentsView delete", () => {
       expect(vi.mocked(toast).error).toHaveBeenCalledWith(
         expect.stringContaining("a job is running for this document"),
       ),
+    );
+  });
+
+  it("lets another reviewer delete a record waiting in the team queue, saying whose it is", async () => {
+    const user = userEvent.setup();
+    queueState.data = [
+      doc({ id: "q1", in_team_queue: true, uploaded_by: "Reviewer B", uploaded_by_me: false }),
+    ];
+    render(<DocumentsView />);
+
+    await user.click(await menuItem(user, /Delete/));
+
+    expect(
+      screen.getByText(
+        "This deletes the record from the team queue, for everyone. It was uploaded by Reviewer B. This cannot be undone.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Delete$/ }));
+    await waitFor(() => expect(del.mutateAsync).toHaveBeenCalledWith("q1"));
+  });
+});
+
+describe("deleteMessage", () => {
+  // `doc` builds the fields this file's mocks read; the list item type asks for more.
+  const item = (over: Record<string, unknown>) => doc(over) as unknown as DocumentListItem;
+
+  it("names the team queue, and whose upload it is when not the reader's", () => {
+    expect(deleteMessage(null)).toBe(
+      "This deletes the record and all of its rows and summaries. This cannot be undone.",
+    );
+    expect(deleteMessage(item({}))).toBe(
+      "This deletes the record and all of its rows and summaries. This cannot be undone.",
+    );
+    expect(
+      deleteMessage(item({ in_team_queue: true, uploaded_by: "Me", uploaded_by_me: true })),
+    ).toBe("This deletes the record from the team queue, for everyone. This cannot be undone.");
+    expect(
+      deleteMessage(item({ in_team_queue: true, uploaded_by: "Reviewer B", uploaded_by_me: false })),
+    ).toBe(
+      "This deletes the record from the team queue, for everyone. It was uploaded by Reviewer B. This cannot be undone.",
     );
   });
 });
@@ -563,6 +604,19 @@ describe("DocumentsView raw PDF", () => {
     await waitFor(() => expect(getBillingSheet).toHaveBeenCalledTimes(2));
     expect(downloadRawPdf).toHaveBeenCalledTimes(2);
     expect(vi.mocked(toast)).not.toHaveBeenCalledWith(BLANK_DEPO);
+  });
+
+  it("hands an outside vendor's record over as it is, with no word of a sheet on top", async () => {
+    // Levon, 2026-12-11: the outside vendor's billing sheet is downloaded on its own.
+    const user = userEvent.setup();
+    docsState.data = [doc({ id: "d1", received_on: "2026-11-19", outside_vendor: true })];
+    render(<DocumentsView />);
+
+    await user.click(await menuItem(user, /^Download raw PDF$/));
+
+    await waitFor(() => expect(downloadRawPdf).toHaveBeenCalledWith("d1"));
+    expect(getBillingSheet).not.toHaveBeenCalled();
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
   });
 
   it("still downloads when the look at the sheet fails", async () => {

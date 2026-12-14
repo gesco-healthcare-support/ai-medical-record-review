@@ -943,6 +943,7 @@ export function RecordFields({
             officeWorked={officeWorked}
             depoWorked={null}
             idPrefix={idPrefix}
+            outsideVendor={value.reviewSource === "outside_vendor"}
           />
         </fieldset>
       </div>

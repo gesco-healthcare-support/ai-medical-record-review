@@ -126,8 +126,8 @@ type RowActions = {
   /** Who may change a record's upload: in the team queue its uploader and admins (the server
    *  refuses anyone else). */
   mayEditUpload?: (doc: DocumentListItem) => boolean;
-  /** Download the record's PDF as received - for a record put together from received files,
-   *  with its billing sheet on top. Without it the menu saves the file at once. */
+  /** Download the record's PDF as received - for a record put together from received files and
+   *  reviewed in house, with its billing sheet on top. Without it the menu saves the file at once. */
   onDownloadRaw?: (doc: DocumentListItem) => void;
 };
 
@@ -150,8 +150,9 @@ function editUploadAction(
   return onEditUpload;
 }
 
-/** A record's "..." menu. In the team queue, Delete is offered to the uploader alone (the server
- *  refuses anyone else), and there is no Completed mark: nobody is working on the record yet. */
+/** A record's "..." menu. In the team queue, Delete is offered to everyone (a record waiting there
+ *  is nobody's yet, so anyone may delete it), and there is no Completed mark: nobody is working
+ *  on the record yet. */
 function RowMenu({
   doc,
   queue,
@@ -165,7 +166,6 @@ function RowMenu({
   mayEditUpload,
   onDownloadRaw,
 }: Readonly<{ doc: DocumentListItem; queue: boolean } & RowActions>) {
-  const deletable = onDelete && (!queue || doc.uploaded_by_me);
   const editUpload = editUploadAction(doc, onEditUpload, mayEditUpload);
   return (
     <DropdownMenu>
@@ -200,7 +200,7 @@ function RowMenu({
             Assign to...
           </DropdownMenuItem>
         ) : null}
-        {deletable ? (
+        {onDelete ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem

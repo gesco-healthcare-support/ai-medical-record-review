@@ -193,6 +193,9 @@ export type SummaryItem = {
   summaryDate: string;
   summaryText: string;
   manualCheck: boolean;
+  /** Why the manual check is set (backend `manual_check_reason`): `evaluator_report`,
+   *  `work_status`, `identification` or `cut_short`; null without one. Absent: an older server. */
+  manualCheckReason?: string | null;
   /** What the pages behind the entry say about it (backend `summary_checks`): `hard_to_read`,
    *  `pages_missing`. Absent or empty: nothing, or not checked (an older server or record). */
   pageChecks?: string[];

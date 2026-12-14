@@ -129,6 +129,20 @@ export function mergedPieces(row: Row): RowPiece[] | null {
     : null;
 }
 
+/** The categories of a QME/AME evaluation (12 supplemental, 13 the report). */
+const EVALUATION_CATEGORIES = new Set(["12", "13"]);
+
+/**
+ * What the automatic merge joined, for the mark on a merged row: a QME/AME report's pieces when
+ * the first piece is the evaluation (the senior reviewer, 2026-12-14: its review of records is
+ * always merged with the rest of the report), else one visit's.
+ */
+export function mergedWhat(pieces: RowPiece[]): string {
+  return EVALUATION_CATEGORIES.has(String(pieces[0]?.category))
+    ? "pieces of one QME/AME report"
+    : "pieces of one visit (same date)";
+}
+
 /**
  * Apply the row changes another tab made server-side onto the editor's in-memory rows.
  *

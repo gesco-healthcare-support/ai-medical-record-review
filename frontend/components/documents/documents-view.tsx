@@ -216,6 +216,17 @@ function OwnRecordsHeader({ owner }: Readonly<{ owner: RecordsOwner }>) {
  *  that nobody has taken yet, whoever uploaded them, closest deadline first. Every reviewer sees
  *  it, so whoever decides what to run next sees what is waiting; starting identification on one
  *  takes it into that reviewer's own records. Shown only while something waits. */
+/** What deleting ``doc`` does, for its confirmation. A record waiting in the team queue may be
+ *  deleted by anyone, so the question says it leaves the queue for everyone, and whose upload it is
+ *  when it is not the reader's own. */
+export function deleteMessage(doc: DocumentListItem | null): string {
+  if (!doc?.in_team_queue) {
+    return "This deletes the record and all of its rows and summaries. This cannot be undone.";
+  }
+  const whose = doc.uploaded_by_me || !doc.uploaded_by ? "" : ` It was uploaded by ${doc.uploaded_by}.`;
+  return `This deletes the record from the team queue, for everyone.${whose} This cannot be undone.`;
+}
+
 function TeamQueue({
   docs,
   ...actions
@@ -307,10 +318,11 @@ export function DocumentsView() {
 
   /** "Download raw PDF", at once. A record put together from received files starts with its
    *  billing sheet as it stands; when its deposition pages are not known yet (the record's pages
-   *  still being read), say that box prints blank. */
+   *  still being read), say that box prints blank. An outside vendor's record has no sheet on
+   *  top: its billing sheet is downloaded on its own ("Billing sheet" in the same menu). */
   async function downloadRaw(doc: DocumentListItem) {
     downloadRawPdf(doc.id);
-    if (!doc.received_on) return;
+    if (!doc.received_on || doc.outside_vendor) return;
     toast("Putting the billing sheet on top of the raw PDF.");
     let pending: boolean;
     try {
@@ -440,7 +452,7 @@ export function DocumentsView() {
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title="Delete this record?"
-        description="This deletes the record and all of its rows and summaries. This cannot be undone."
+        description={deleteMessage(deleteTarget)}
         confirmLabel="Delete"
         destructive
         onConfirm={() => {
