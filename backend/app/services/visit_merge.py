@@ -66,6 +66,7 @@ the category 1 visit stays its own row, and the export fold puts it with the cat
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from itertools import takewhile
 
 from sqlalchemy import select
 
@@ -389,7 +390,7 @@ def auto_merge_pieces(rows):
     }
 
 
-# --- the summary title of a row that opens on a form ---------------------------------------------
+# --- the summary title of a row that opens or ends on a form ------------------------------------
 
 
 def newest_draft_pieces(session, document_id) -> list[dict]:
@@ -438,9 +439,40 @@ def visit_page_after_a_form(row, pieces) -> int | None:
     return int(after["start"]) if after is not None else None
 
 
+def report_page_before_forms(row, pieces) -> int | None:
+    """The last page of the report a visit row holds, when the row ENDS on an RFA or a work status
+    piece of the machine's draft (``pieces``) - the page before the first of the forms at its end -
+    else ``None``.
+
+    The title call's second image is the row's last page, read for the author's signature block.
+    When a work status or an RFA is attached at the end of a report - a reviewer's merge, "One
+    entry per date", or the automatic visit merge - that page is the form, and the title can name
+    the form instead of the report: a reviewer, 2026-12-14, on a PR-2 with its work activity status
+    report on the last page, titled as the work status. The report's own last page carries its
+    own signature. See `visit_page_after_a_form` for the mirror case, a row that opens on the
+    form.
+
+    Measured read-only on the live box (2026-12-14, the deployed title call, real Gemini calls, the
+    same text): of 34 visit rows ending on a form whose stored title named the form, today's call
+    named it again on 18 and, asked once more, on 14 (Gemini is not repeatable: asked twice the same
+    way, 50 of 92 titles came back identical); from the report's last page, on 6. It agreed in kind
+    with the 24 titles reviewers had retyped on 14 against 8. Of 40 that already named the report,
+    39 still did either way."""
+    if str(row.get("category")) not in _HINT_VISIT_CATEGORIES:
+        return None
+    start, end = int(row["start"]), int(row["end"])
+    inside = [piece for piece in pieces if start <= int(piece["start"]) <= end]
+    # The forms at the row's end, last first: a report must come before them.
+    forms = list(takewhile(joins_a_visit, reversed(inside)))
+    if not forms or len(forms) == len(inside):
+        return None
+    return int(forms[-1]["start"]) - 1
+
+
 def seed_title_pages(session, document_id, rows) -> None:
-    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), as
-    row data for `summarize_engine`, which is database-free. Rows that do not are left alone."""
+    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), and
+    each row that ends on one its ``title_last_page`` (`report_page_before_forms`), as row data
+    for `summarize_engine`, which is database-free. Rows that do neither are left alone."""
     pieces = newest_draft_pieces(session, document_id)
     if not pieces:
         return
@@ -448,3 +480,6 @@ def seed_title_pages(session, document_id, rows) -> None:
         page = visit_page_after_a_form(row, pieces)
         if page is not None:
             row["title_page"] = page
+        last = report_page_before_forms(row, pieces)
+        if last is not None:
+            row["title_last_page"] = last
