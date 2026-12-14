@@ -3548,3 +3548,56 @@ def test_the_senior_reviewers_december_14_answers(title, before, after):
 def test_the_december_14_rules_leave_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
+
+
+# THE SENIOR REVIEWER, 2026-12-14: a functional capacity evaluation is a study (3). Every "before"
+# is what the title answered before the rule: None means the model decided it.
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Functional Capacity Evaluation", None),
+        ("Functional Capacity Evaluation Report", None),
+        ("FUNCTIONAL CAPACITY EVALUATION REPORT", None),
+        ("Comprehensive Functional Capacity Evaluation (FCE)", None),
+        ("Functional Capacity Evaluation Summary Report", None),
+        ("Functional Capacity Evaluation Consent", None),
+        ("FCE - Summary Report", None),
+        # A therapist's FCE is the evaluation, not a therapy note.
+        ("Physical Therapy Functional Capacity Evaluation", "5"),
+        ("PT FCE Report", "5"),
+        # The evaluator rule stands down for a named study.
+        ("Functional Capacity Evaluation (QME)", "13"),
+    ],
+)
+def test_a_functional_capacity_evaluation_is_a_study(title, before):
+    """DEMONSTRATES: each title answers 3; it answered another rule or nothing."""
+    assert before != "3"
+    assert classification.match_rules(title) == "3"
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # Paperwork about an FCE is not the FCE.
+        ("Functional Capacity Evaluation Request", "100"),
+        ("Referral for Functional Capacity Evaluation", "100"),
+        ("Prescription for FCE", "100"),
+        ("FCE Order", None),
+        ("FCE Summary Letter", None),
+        ("FCE Request Form", None),
+        ("FCE Appointment Notice", None),
+        ("Notice of FCE Scheduling", None),
+        ("Authorization for FCE", None),
+        ("Physical Functional Capacity Questionnaire Form", None),
+        # A request for one, or a determination about one, keeps its own rule.
+        ("Request for Authorization - FCE", "10"),
+        ("RFA - Functional Capacity Evaluation", "10"),
+        ("Utilization Review Determination - FCE", "15"),
+        # Not an FCE.
+        ("Work Capacity Evaluation Report", None),
+        ("Functional Improvement Measurements", "5"),
+    ],
+)
+def test_the_fce_rule_leaves_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected
