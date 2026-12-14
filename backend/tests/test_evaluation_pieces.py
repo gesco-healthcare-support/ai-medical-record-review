@@ -296,9 +296,11 @@ def test_a_footer_on_too_few_pages_or_none_near_the_end_says_nothing():
     gives, and no row is marked from it."""
     rows = [_row(9, 12, "13"), _row(13, 20, "1"), _row(21, 30, "1")]
     two = {10: _footer_page(2, 22), 11: _footer_page(3, 22)}
+    # Two pages agree, one of them near the end: still two, not three.
+    two_near_the_end = {10: _footer_page(2, 22), 29: _footer_page(21, 22)}
     early = {page: _footer_page(page - 8, 22) for page in range(9, 16)}
 
-    for texts in (two, early):
+    for texts in (two, two_near_the_end, early):
         out, _ = ep.mark_evaluation_pieces(rows, _pages(texts))
         assert [r["suggest_merge"] for r in out] == [False, False, False]
 
@@ -315,10 +317,12 @@ def test_a_footer_whose_count_starts_elsewhere_is_not_the_reports_own():
 
 
 def test_a_footer_running_past_the_record_says_nothing():
-    """GUARD: a total that would end after the record's last page is not believed."""
-    texts = _footer_report(9, 40)
+    """GUARD: a total that would end after the record's last page is not believed - far after it,
+    or one page after it with the footer on the record's last page."""
     rows = [_row(9, 12, "13"), _row(13, 20, "1")]
+    far = _footer_report(9, 40)
+    one_page = {page: _footer_page(page - 8, 13) for page in range(9, 21)}
 
-    out, _ = ep.mark_evaluation_pieces(rows, _pages(texts))
-
-    assert [r["suggest_merge"] for r in out] == [False, False]
+    for texts in (far, one_page):
+        out, _ = ep.mark_evaluation_pieces(rows, _pages(texts))
+        assert [r["suggest_merge"] for r in out] == [False, False]

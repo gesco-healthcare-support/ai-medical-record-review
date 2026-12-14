@@ -110,6 +110,8 @@ def test_rows_that_are_not_marked_are_left_alone():
     assert _spans(out) == _spans(rows)
     assert stats == {"evaluations": 0, "merged": 0}
     assert rows == before
+    # The mark lives only until the reviewer's copy is written: no row carries it on.
+    assert not any(_PIECE in row for row in out)
 
 
 def test_the_pieces_are_marked_for_the_merge():
@@ -358,6 +360,16 @@ async def test_no_evaluation_pieces_are_sent_with_the_setting_off(authed, monkey
     doc_id = _seed_draft(user_id, [(1, 5, "13"), (6, 6, "3"), (7, 7, "1"), (8, 8, "1")])
     rows = (await client.get(f"/api/documents/{doc_id}")).json()["rows"]
     assert not any("merged_pieces" in row for row in rows)
+
+
+async def test_no_evaluation_pieces_are_sent_with_only_the_visit_merge_on(authed, monkeypatch):
+    """GUARD: the visit merge's own setting does not bring the evaluation's Split back with it."""
+    client, user_id = authed
+    monkeypatch.setattr(get_settings(), "auto_merge_evaluation_pieces", False)
+    monkeypatch.setattr(get_settings(), "auto_merge_visit_pieces", True)
+    doc_id = _seed_draft(user_id, [(1, 5, "13"), (6, 6, "3"), (7, 7, "1"), (8, 8, "1")])
+    rows = (await client.get(f"/api/documents/{doc_id}")).json()["rows"]
+    assert "merged_pieces" not in rows[0]
 
 
 async def test_an_evaluation_the_reviewer_re_spanned_offers_no_split_back(authed, monkeypatch):
