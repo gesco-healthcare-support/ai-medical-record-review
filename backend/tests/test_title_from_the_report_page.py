@@ -2,12 +2,12 @@
 
 The summary's title call reads a row's first and last page images. When a work status or an RFA is
 attached at the END of a report - a reviewer's merge, "One entry per date", or the automatic visit
-merge - the last page is the form, and the title can name the form instead of the report. A reviewer,
-2026-12-14, on a primary treating physician's progress report with its work activity status report
-on the last page, titled as the work status: "Ideally it should be titled Primary Treating
-Physician's Progress Report." `visit_merge.report_page_before_forms` finds the report's last page
-from the machine's draft pieces, `seed_title_pages` hands it down as ``title_last_page``, and
-`summarize_engine._title_contents` reads it. The mirror of `test_title_from_the_visit_page.py`.
+merge - the last page is the form, and the title can name the form instead of the report. A
+reviewer, 2026-12-14, on a primary treating physician's progress report with its work activity
+status report on the last page, titled as the work status: "Ideally it should be titled Primary
+Treating Physician's Progress Report." `visit_merge.report_page_before_forms` finds the report's
+last page from the machine's draft pieces, `seed_title_pages` hands it down as ``title_last_page``,
+and `summarize_engine._title_contents` reads it. The mirror of `test_title_from_the_visit_page.py`.
 Synthetic rows only; no model call.
 """
 

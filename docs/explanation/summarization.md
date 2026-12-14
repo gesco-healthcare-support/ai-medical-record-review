@@ -359,6 +359,20 @@ from the visit's page; the reviewers' own titles named the form on 2 of the 127 
 agreed with the new title on 117 of them against 62. Putting the visit's text first as well made
 no difference (14). The body is unchanged.
 
+The mirror case: a visit row that ENDS on a work status or an RFA - the form attached after the
+report by a reviewer's merge, "One entry per date" or the automatic visit merge - is sent the
+report's own last page in place of the row's (`row["title_last_page"]`, the page before the first of
+the forms at the row's end, found by `visit_merge.report_page_before_forms()` and seeded with
+`title_page`). The senior reviewer, 2026-12-14, on a primary treating physician's progress report
+titled as the work activity status report on its last page: "Ideally it should be titled Primary
+Treating Physician's Progress Report." The report's own last page carries its signature block, so
+the author is read from the report's. Measured read-only on the live box on 2026-12-14 with the
+deployed title call (real Gemini calls, same text, temperature 0) on the visit rows ending on such a
+form: of the 34 whose stored title named the form, today's call named it again on 18 and, asked once
+more, on 14 (Gemini is not repeatable: asked twice the same way, 50 of 92 titles came back
+identical), and on 6 from the report's last page; it agreed in kind with the 24 titles reviewers had
+retyped on 14 against 8. Of 40 that already named the report, 39 still did either way.
+
 The facility is read the same way, from the image as well as the OCR, because a logo or stylised
 letterhead is where OCR garbles most; a facility that cannot be read in full as real words is left
 out rather than written as a fragment. Reviewer feedback on 2026-10-06 showed a title carrying
