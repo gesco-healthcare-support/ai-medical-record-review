@@ -560,13 +560,14 @@ describe("the team queue (the office's answer, 2026-11-25)", () => {
     expect(actions.onIdentify).toHaveBeenCalledWith(WAITING[1]);
   });
 
-  it("offers Delete to the uploader alone", async () => {
+  it("offers Delete to everyone, not only the uploader", async () => {
+    // Levon, 2026-12-14: a record waiting in the queue is nobody's yet, so anyone may delete it.
     const user = userEvent.setup();
     const { actions } = renderQueue();
 
     await menuOf(user, "Theirs.pdf");
-    expect(screen.queryByRole("menuitem", { name: "Delete..." })).toBeNull();
-    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("menuitem", { name: "Delete..." }));
+    expect(actions.onDelete).toHaveBeenCalledWith(WAITING[1]);
 
     await menuOf(user, "Mine.pdf");
     await user.click(screen.getByRole("menuitem", { name: "Delete..." }));

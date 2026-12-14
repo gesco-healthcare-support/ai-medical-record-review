@@ -438,9 +438,10 @@ records" that nobody has taken yet, whoever uploaded them, in the same table (`D
 records, each saying who uploaded it. Its menu offers
 Open, Download raw PDF, Billing sheet, "Take it and start identification" (no confirmation: the
 record has nothing to lose; the toast says it is now in the reviewer's records, and a record another
-reviewer has just taken says so), Assign to... for an admin, and Delete to its uploader alone. A
-record uploaded with "Upload records" goes there ("..., in the team queue."), unless an admin
-uploaded it for a named reviewer, or the uploader chose an outside vendor to review it. Edit upload
+reviewer has just taken says so), Assign to... for an admin, and Delete to everyone (since
+2026-12-14; the question says it leaves the queue for everyone, and whose upload it is when it is
+not the reader's). A record uploaded with "Upload records" goes there ("..., in the team
+queue."), unless an admin uploaded it for a named reviewer, or the uploader chose an outside vendor to review it. Edit upload
 changes that choice: to an outside vendor, a record waiting in the queue leaves it for its uploader's
 records; back to in-house, one nobody has started returns to the queue.
 
