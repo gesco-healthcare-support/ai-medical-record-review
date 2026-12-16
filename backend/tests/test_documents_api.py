@@ -1025,7 +1025,7 @@ def test_manualcheck_flag_is_stripped_from_both_exports():
         document_id="d",
         job_id=1,
         idx=0,
-        title="[ManualCheck] MRI Report - Dr Scan (Pages 3-5)",
+        title="[ManualCheck] Dr Scan. MRI Report (Pages 3-5)",
         text="body",
         row_start=3,
         row_end=5,
@@ -1268,7 +1268,7 @@ def _diagnostic_summary(**over):
         document_id="d",
         job_id=1,
         idx=0,
-        title="MRI Report - Dr Scan (Pages 3-5)",
+        title="Dr Scan. MRI Report (Pages 3-5)",
         text="body",
         row_start=3,
         row_end=5,
@@ -1291,7 +1291,7 @@ def test_page_range_is_omitted_by_default_and_included_on_request():
     # The internal [Diagnostic Study] tag no longer survives either: like [ManualCheck] it is a
     # review marker, and the human-written deliverables this output is measured against carry none.
     assert "[Diagnostic Study]" not in plain
-    assert with_pages == "MRI Report - Dr Scan (Pages 3-5)"
+    assert with_pages == "Dr Scan. MRI Report (Pages 3-5)"
 
     assert _export_entry(summary)["summaryTitle"] == plain
     assert _export_entry(summary, with_pages=True)["summaryTitle"] == with_pages
