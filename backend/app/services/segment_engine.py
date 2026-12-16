@@ -13,6 +13,14 @@ from concurrent.futures import ThreadPoolExecutor
 from app.config import get_settings
 from app.errors import OcrUnavailableError, PipelineTimeoutError
 from app.services.admission_dates import date_unsigned_hospital_papers
+from app.services.evaluator_letters import (
+    LETTER_CHARS,
+    LETTER_PAGES,
+    LETTER_TITLE,
+    greets_a_doctor,
+    is_letter_to_the_evaluator,
+    may_be_a_letter,
+)
 from app.services.classification import classify
 from app.services.deposition_tail import hint_deposition_paperwork
 from app.services.gemini import (
@@ -431,8 +439,11 @@ _ESCALATION_PAGES = 3
 _ESCALATION_CHARS = 12_000
 
 
-def _escalation_text(pdf_path, row, page_text_fn=None):
-    """Combined text of the row's first few pages, for the low-confidence re-classify.
+def _escalation_text(
+    pdf_path, row, page_text_fn=None, *, pages_read=_ESCALATION_PAGES, chars=_ESCALATION_CHARS
+):
+    """Combined text of the row's first few pages, for the low-confidence re-classify (and, with
+    its own page and character limits, for the letter check).
 
     Never reads past the row's own end, so the evidence always belongs to the document being
     classified. A page whose text is missing is skipped rather than ending the read - a blank
@@ -440,7 +451,7 @@ def _escalation_text(pdf_path, row, page_text_fn=None):
     """
     start = int(row["start"])
     end = int(row.get("end") or start)
-    pages = list(range(start, min(start + _ESCALATION_PAGES - 1, end) + 1))
+    pages = list(range(start, min(start + pages_read - 1, end) + 1))
     if page_text_fn is None:
         # Standalone path: one extraction call for the whole span, keeping this module DB-free.
         #
@@ -462,7 +473,7 @@ def _escalation_text(pdf_path, row, page_text_fn=None):
                 len(report["pages"]),
                 report["errored"],
             )
-        return text[:_ESCALATION_CHARS]
+        return text[:chars]
     parts = []
     total = 0
     for page in pages:
@@ -471,9 +482,9 @@ def _escalation_text(pdf_path, row, page_text_fn=None):
             continue
         parts.append(text)
         total += len(text)
-        if total >= _ESCALATION_CHARS:
+        if total >= chars:
             break
-    return "\n".join(parts)[:_ESCALATION_CHARS]
+    return "\n".join(parts)[:chars]
 
 
 def _escalated(pdf_path, row, page_text_fn, result):
@@ -607,6 +618,29 @@ def _opens_as_proof_of_service(pdf_path, row, page_text_fn):
     return _is_service_page(head)
 
 
+def _reads_as_a_letter_to_the_evaluator(pdf_path, row, page_text_fn):
+    """Is this row, filed as an evaluation, a letter to the evaluator (`evaluator_letters`)? Asked
+    on both models, after the cascade. A page that cannot be read answers no, so the cascade's
+    answer stands; a reviewer's Stop and a missing OCR installation propagate, as they do from the
+    escalation."""
+    if not may_be_a_letter(row):
+        return False
+    start = int(row["start"])
+    try:
+        first = _escalation_text(pdf_path, {"start": start, "end": start}, page_text_fn)
+        if not greets_a_doctor(first):
+            return False
+        letter = _escalation_text(
+            pdf_path, row, page_text_fn, pages_read=LETTER_PAGES, chars=LETTER_CHARS
+        )
+    except (OcrUnavailableError, JobCancelled):
+        raise
+    except Exception as exc:
+        logger.warning("letter check could not read page %s: %s", start, type(exc).__name__)
+        return False
+    return is_letter_to_the_evaluator(first, letter)
+
+
 def _categorize(pdf_path, row, page_text_fn=None):
     """B5 cascade on the title, escalating to the row's first pages when inconclusive; any
     low-confidence result routes the row to human review via the flag.
@@ -637,6 +671,12 @@ def _categorize(pdf_path, row, page_text_fn=None):
     row["method"] = result.method
     if result.needs_review or row["flag"].strip().lower() == "x":
         row["flag"] = "x"
+    if _reads_as_a_letter_to_the_evaluator(pdf_path, row, page_text_fn):
+        # The pages decided it, so "rules"; the title the segmenter took from the letter's subject
+        # line named the evaluation, so it goes too - see evaluator_letters.py.
+        row["category"] = DEFAULT_ID
+        row["method"] = "rules"
+        row["title"] = LETTER_TITLE
     return row
 
 
