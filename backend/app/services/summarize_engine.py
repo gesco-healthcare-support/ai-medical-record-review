@@ -3306,7 +3306,9 @@ def tidy_report_type(title: str) -> str:
 #     anything else follows a comma ("X-RAY OF THE CHEST, PA AND LATERAL").
 # A hyphen inside a word (X-RAY, PR-2, FOLLOW-UP, KERLAN-JOBE) is no spaced dash and stays. A title
 # with no spaced dash is returned byte for byte; a reviewer's own title is never touched.
-_SPACED_DASH = re.compile(r"\s+[-\u2013\u2014]+\s+")
+# Bounded, like `_TITLE_SEPARATOR_RE`: a title never holds that much space, and an unbounded run
+# backtracks.
+_SPACED_DASH = re.compile(r"\s{1,8}[-\u2013\u2014]{1,3}\s{1,8}")
 # What a piece or an element is stripped of at its ends: "M.D. - <CLINIC>" splits on its period.
 _DASH_ENDS = " ,-\u2013\u2014"
 _DISCIPLINE = re.compile(
