@@ -195,14 +195,15 @@ def black_and_white(image):
 
 
 def _word_confidence(image, kwargs: _TesseractArgs, config: str) -> float:
-    """Tesseract's mean confidence (0-100) over the words of three or more letters it reads."""
+    """Tesseract's mean confidence (0-100) over the words of three or more letters it reads. Its
+    layout entries (page, block, line: confidence -1) carry no text, so they are never counted."""
     data = pytesseract.image_to_data(
         image, timeout=kwargs["timeout"], config=config, output_type=pytesseract.Output.DICT
     )
     scores = [
         float(score)
         for word, score in zip(data["text"], data["conf"], strict=True)
-        if float(score) >= 0 and _FALLBACK_WORD.search(word or "")
+        if _FALLBACK_WORD.search(word or "")
     ]
     return sum(scores) / len(scores) if scores else 0.0
 

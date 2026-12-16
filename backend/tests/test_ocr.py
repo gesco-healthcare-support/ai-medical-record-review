@@ -844,6 +844,15 @@ def test_specks_in_black_and_white_keep_a_blank_page_blank(monkeypatch):
     assert ocr._ocr_image(_photo()).strip() == ""
 
 
+def test_fewer_than_five_real_words_keep_the_page_blank(monkeypatch):
+    """GUARD: the single block's floor holds here too - a page of short words and four real ones is
+    no page, however sure Tesseract is of the four."""
+    short = " ".join(["an", "at", "by", "do", "go", "he", "if", "in", "is", "it"] * 4)
+    _photo_tesseract(monkeypatch, black_and_white=short + " WORK STATUS DUTY NOTE", confidence=95)
+
+    assert ocr._ocr_image(_photo()).strip() == ""
+
+
 def test_junk_that_tesseract_is_unsure_of_keeps_the_page_blank(monkeypatch):
     """GUARD: a dark scan cut into black and white reads as word-shaped junk; Tesseract's own
     confidence in it (41 and less on the live box) leaves the page blank, as it is today."""
