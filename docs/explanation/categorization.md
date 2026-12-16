@@ -472,7 +472,7 @@ disagree, and a reviewer should look. Gemini is untouched and reads no extra pag
 ### A letter to the evaluator
 
 After the cascade, on both models, `_categorize()` asks `_reads_as_a_letter_to_the_evaluator()`
-(`services/evaluator_letters.py`) about a row filed as an evaluation (12 or 13) that starts in the
+(`backend/app/services/evaluator_letters.py`) about a row filed as an evaluation (12 or 13) that starts in the
 record's first twelve pages. The row is a letter to the evaluator when its first page greets a doctor
 ("Dear Dr.", "Dear Doctor", "Dear Sir", "Dear Mr./Ms."), and its first eight pages are signed by
 counsel or closed as a letter (Esq., attorneys for, law office, LLP, APC; sincerely, very truly,
