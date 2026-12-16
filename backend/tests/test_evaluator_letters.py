@@ -168,8 +168,9 @@ def test_a_reviewers_stop_is_not_swallowed(monkeypatch):
     def stopped(page):
         raise JobCancelled(1, 6)
 
+    row = _row(1, 6)
     with pytest.raises(JobCancelled):
-        se._categorize("x.pdf", _row(1, 6), stopped)
+        se._categorize("x.pdf", row, stopped)
 
 
 def test_our_model_gets_the_same_rule(monkeypatch):
