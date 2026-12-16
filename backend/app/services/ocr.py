@@ -52,6 +52,7 @@ from typing import NamedTuple, NotRequired, TypedDict
 
 import numpy as np
 import pytesseract
+from PIL import ImageOps
 from pdf2image import convert_from_path
 from pdf2image.exceptions import PDFInfoNotInstalledError, PDFPageCountError
 from pypdf import PdfReader
@@ -59,6 +60,7 @@ from pypdf import PdfReader
 from app.config import get_settings
 from app.errors import OcrUnavailableError, PdfUnreadableError
 from app.services.page_render import redraw_blank_pages
+from app.services.summary_checks import page_hard_to_read
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +120,11 @@ def _ocr_image(image, dpi=None) -> str:
         text = pytesseract.image_to_string(image, **kwargs)
         if text.strip():
             return text
-        return _single_block_fallback(image, kwargs) or text
+        return (
+            _single_block_fallback(image, kwargs)
+            or _black_and_white_fallback(image, kwargs)
+            or text
+        )
     except pytesseract.TesseractNotFoundError as exc:
         raise OcrUnavailableError(f"Tesseract not found: {exc}") from exc
     except RuntimeError as exc:
@@ -152,6 +158,74 @@ def _single_block_fallback(image, kwargs: _TesseractArgs) -> str:
     if len(_FALLBACK_WORD.findall(text)) < _FALLBACK_MIN_WORDS:
         return ""
     logger.info("OCR layout pass found no text; single-block pass read %d chars", len(text))
+    return text
+
+
+# A page both passes above read as EMPTY is read once more in BLACK AND WHITE, as one block, and
+# kept only when it reads as text that Tesseract itself is fairly sure of.
+#
+# Why: a page photographed with a phone - grey paper, soft light, the form a little askew - reads
+# as nothing to Tesseract in colour, layout or single-block. A reviewer, 2026-12-15 (both models): a
+# work status report from such a photo was refused with "No readable text was found" before any
+# model saw it, twice. Measured read-only on the live box the next day:
+#
+# * that page read 0 words in colour, 0 as one block and 0 at a stretched contrast; stretched and
+#   then cut at a FIXED grey level (`_BLACK_AND_WHITE_CUT`) it read 132. A cut chosen per page
+#   (Otsu's method) read 0 on it: its pale photo splits the page between paper and shadow, not
+#   ink. So the cut is fixed.
+# * on the box's other pages stored with no text, the same pass also turns dark scans and shadows
+#   into junk that still looks like words (`summary_checks.page_hard_to_read` passed 21 such pages
+#   of 110 read). Tesseract's own confidence tells them apart: every read whose words are mostly
+#   real words scored 45 or more (the reported page 49), the junk 41 or less but one five-word page
+#   (46). So a read is kept only at a mean word confidence of `_BW_MIN_CONFIDENCE` or more: 89
+#   pages stored blank today would read, 0 real ones are refused, and a dark photograph that reads
+#   as junk (one more refused summary, confidence 27) stays blank, as it is today.
+# * typed pages the colour pass reads score 69-94 in black and white, so the floor never sits near
+#   ordinary text.
+_CONTRAST_CUTOFF = 2
+_BLACK_AND_WHITE_CUT = 150
+_BW_MIN_CONFIDENCE = 45
+
+
+def black_and_white(image):
+    """``image`` with its contrast stretched and cut into black ink on white paper."""
+    gray = ImageOps.autocontrast(image.convert("L"), cutoff=_CONTRAST_CUTOFF)
+    # A lookup table, one entry per grey level: up to the cut is ink, above it paper.
+    return gray.point([0] * (_BLACK_AND_WHITE_CUT + 1) + [255] * (255 - _BLACK_AND_WHITE_CUT))
+
+
+def _word_confidence(image, kwargs: _TesseractArgs, config: str) -> float:
+    """Tesseract's mean confidence (0-100) over the words of three or more letters it reads."""
+    data = pytesseract.image_to_data(
+        image, timeout=kwargs["timeout"], config=config, output_type=pytesseract.Output.DICT
+    )
+    scores = [
+        float(score)
+        for word, score in zip(data["text"], data["conf"], strict=True)
+        if float(score) >= 0 and _FALLBACK_WORD.search(word or "")
+    ]
+    return sum(scores) / len(scores) if scores else 0.0
+
+
+def _black_and_white_fallback(image, kwargs: _TesseractArgs) -> str:
+    """Re-read an empty page in black and white, as one block; "" unless it reads as text and
+    Tesseract is sure enough of its words."""
+    config = " ".join(part for part in (kwargs.get("config", ""), "--psm 6") if part)
+    page = black_and_white(image)
+    text = pytesseract.image_to_string(page, timeout=kwargs["timeout"], config=config)
+    if len(_FALLBACK_WORD.findall(text)) < _FALLBACK_MIN_WORDS or page_hard_to_read(text):
+        return ""
+    confidence = _word_confidence(page, kwargs, config)
+    if confidence < _BW_MIN_CONFIDENCE:
+        logger.info(
+            "OCR black-and-white pass unsure (confidence %.0f); page left blank", confidence
+        )
+        return ""
+    logger.info(
+        "OCR found no text in colour; black-and-white pass read %d chars (confidence %.0f)",
+        len(text),
+        confidence,
+    )
     return text
 
 
