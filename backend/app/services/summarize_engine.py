@@ -35,6 +35,7 @@ from app.services.provenance import fingerprint, summary_prompt_fingerprint
 from app.services.rasterise import page_image_parts
 from app.services.reporting import parsed_date
 from app.services.title_formats import same_format
+from app.services.testimony import testimony_span
 from app.services.summary_verify import (
     audit_prompt,
     readable_issues,
@@ -4742,6 +4743,11 @@ class _RowSource:
     # was labelled with the number printed on it.
     page_offset: int | None = None
     condensed: bool = False
+    # The RECORD pages a deposition's summary is written from, when its text was cut to its
+    # testimony (`testimony.testimony_span`): its page images are taken from them too. None for
+    # every other row, and for a deposition whose span is not known in record pages.
+    first_page: int | None = None
+    last_page: int | None = None
 
 
 def _row_source_text(pdf_path, row, deposition) -> _RowSource:
@@ -4824,14 +4830,34 @@ def _deposition_source_text(pdf_path, row) -> _RowSource:
         text, report, numbers = extract_condensed_transcript(pdf_path, pages)
         unreadable_pages = sorted(report["errored"])
         cited = numbers.unreadable if numbers.unreadable is not None else unreadable_pages
+        # Four transcript pages to a sheet: the testimony is cut in transcript pages, which are not
+        # record pages, so the images and the notices stay the row's.
+        span = testimony_span(text)
+        text = span.text if span else text
         return _RowSource(text, unreadable_pages, cited, condensed=numbers.condensed)
     page_offset = transcript_page_offset(pdf_path, row["start"], row["end"])
     text, report = extract_pages_with_report(
         pdf_path, pages, mark_pages=True, page_label_offset=page_offset or 0
     )
     unreadable_pages = sorted(report["errored"])
+    span = testimony_span(text)
+    if span is None:
+        return _RowSource(
+            text, unreadable_pages, notice_pages(unreadable_pages, page_offset), page_offset
+        )
+    # A marker's number is the record page shifted by the offset; a page cut away before or after
+    # the testimony (a cover, a certificate) is no longer part of the summary, nor is its notice.
+    offset = page_offset or 0
+    first = span.first - offset if span.first is not None else int(row["start"])
+    last = span.last - offset if span.last is not None else int(row["end"])
+    kept = [page for page in unreadable_pages if first <= page <= last]
     return _RowSource(
-        text, unreadable_pages, notice_pages(unreadable_pages, page_offset), page_offset
+        span.text,
+        unreadable_pages,
+        notice_pages(kept, page_offset),
+        page_offset,
+        first_page=first,
+        last_page=last,
     )
 
 
@@ -5904,8 +5930,12 @@ def summarize_row(
             # The 15-page cap is passed EXPLICITLY now rather than read inside the rasteriser.
             # Segmentation shares that helper and runs to 100 pages, so a baked-in cap would have
             # silently truncated one of the two callers.
+            # A deposition's images are its testimony's, like its text (`_deposition_source_text`).
             body_contents = page_image_parts(
-                pdf_path, row["start"], row["end"], settings.summary_image_max_pages
+                pdf_path,
+                source.first_page or row["start"],
+                source.last_page or row["end"],
+                settings.summary_image_max_pages,
             ) + [
                 TextPart(_OCR_TEXT_HEADER + text),
                 # The form's check boxes, read on their own when SUMMARY_FORM_MARKS is on: context,
