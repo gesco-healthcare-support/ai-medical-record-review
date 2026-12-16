@@ -105,6 +105,28 @@ def test_a_name_and_more_after_the_dash_is_not_taken_for_an_author():
     out = se.without_dashes("JANE ROE, D.P.M., CMC - AIRPORT, INITIAL PODIATRY EVALUATION")
     assert out.startswith("JANE ROE, D.P.M., CMC. ")
     assert out.endswith("AIRPORT, INITIAL PODIATRY EVALUATION")
+    # nothing opens the line as an author, and the piece after the dash is more than a name and a
+    # credential: it stays where it is
+    assert se.without_dashes("HARBOR CLINIC - JANE ROE, INITIAL PODIATRY EVALUATION") == (
+        "HARBOR CLINIC. JANE ROE, INITIAL PODIATRY EVALUATION"
+    )
+
+
+@pytest.mark.parametrize(
+    ("generated", "expected"),
+    [
+        # a credential that reads like a document word (QME) still makes a bare author
+        ("JANE ROE, M.D., QME - VALLEY ORTHOPEDICS", "JANE ROE, M.D., QME. VALLEY ORTHOPEDICS"),
+        # a credential without periods leaves the author and the facility in one element
+        (
+            "JANE ROE, MD - HARBOR CLINIC. PROGRESS NOTE.",
+            "JANE ROE, MD. HARBOR CLINIC. PROGRESS NOTE.",
+        ),
+    ],
+)
+def test_a_dash_after_a_bare_author_becomes_the_period(generated, expected):
+    """DEMONSTRATES: the dash after "NAME, CREDENTIAL" parts the author from the facility."""
+    assert se.without_dashes(generated) == expected
 
 
 def test_a_first_element_with_no_author_loses_nothing():
@@ -220,6 +242,25 @@ def test_what_is_no_site_stays_in_the_facility(generated, expected):
 def test_a_dash_inside_the_document_type_is_read_as_one_type(generated, expected):
     """DEMONSTRATES: a discipline in front reads on, one after moves in front, anything else
     follows a comma - every word of the type is kept."""
+    assert se.tidy_title(generated) == expected
+
+
+@pytest.mark.parametrize(
+    ("generated", "expected"),
+    [
+        (
+            "JANE ROE, P.T. PHYSICAL THERAPY - DAILY NOTE.",
+            "JANE ROE, P.T. PHYSICAL THERAPY DAILY NOTE.",
+        ),
+        (
+            "JANE ROE, M.D. ENCOUNTER SUMMARY - PROGRESS NOTE.",
+            "JANE ROE, M.D. ENCOUNTER SUMMARY, PROGRESS NOTE.",
+        ),
+    ],
+)
+def test_a_type_right_after_the_author_is_no_facility(generated, expected):
+    """GUARD: only a piece that reads as a facility is taken for one run into the type - a
+    discipline or a document type before the dash stays in the type."""
     assert se.tidy_title(generated) == expected
 
 
