@@ -8,13 +8,18 @@ The per-page extraction loops log and skip a failed page rather than aborting th
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image, ImageDraw
 
 from app.errors import OcrUnavailableError, PdfUnreadableError
 from app.services import ocr
 
 
 class _Sentinel:
-    """Stand-in for a rasterized PIL page (image_to_string is monkeypatched, so identity suffices)."""
+    """Stand-in for a rasterized PIL page (image_to_string is monkeypatched, so identity suffices).
+    The black-and-white pass converts what it is given, so it converts to a blank page."""
+
+    def convert(self, mode):
+        return Image.new(mode, (4, 4), 255)
 
 
 def test_ocr_image_forwards_timeout(monkeypatch):
@@ -131,6 +136,10 @@ class _Page:
     def __init__(self, page):
         self.page = page
 
+    def convert(self, mode):
+        """The black-and-white pass's view of an empty page: a blank sheet."""
+        return Image.new(mode, (4, 4), 255)
+
 
 def _per_page_rasterize(path, first_page, last_page):
     return [_Page(first_page)]
@@ -146,6 +155,8 @@ def test_report_separates_pages_that_errored_from_pages_that_read_blank(monkeypa
     """
 
     def by_page(image, timeout=0, config=""):
+        if "--psm 6" in config:
+            return ""  # the single-block and black-and-white passes on the empty page: still empty
         if image.page == 1:
             raise RuntimeError("Tesseract process timeout")
         return "" if image.page == 2 else "real body text"
@@ -748,3 +759,153 @@ def test_a_blank_page_stays_blank_when_the_retry_finds_only_specks(monkeypatch):
     _tesseract(monkeypatch, {"default": "", "psm6": "~ Ill ab .. xyz :;"})
 
     assert ocr._ocr_image(_Sentinel()).strip() == ""
+
+
+# A PAGE BOTH PASSES READ AS EMPTY IS READ IN BLACK AND WHITE. A reviewer, 2026-12-15: a work status
+# report photographed with a phone was refused twice with "No readable text was found" - Tesseract
+# read nothing from it in colour or as one block, and 132 words once it was black and white, at a
+# mean word confidence of 49. Junk from dark pages scored 41 or less on the live box.
+
+_FORM_WORDS = "WORK STATUS REPORT patient released to modified duty with restrictions until recheck"
+
+
+def _photo():
+    """A page as a phone photographs it: grey paper, grey ink, never pure white or black."""
+    image = Image.new("RGB", (120, 60), (170, 168, 160))
+    draw = ImageDraw.Draw(image)
+    for row in range(10, 50, 10):
+        draw.rectangle((10, row, 110, row + 4), fill=(95, 92, 90))
+    return image
+
+
+def _two_tone(image):
+    return image.mode == "L" and set(image.tobytes()) <= {0, 255}
+
+
+def _photo_tesseract(monkeypatch, *, colour="", black_and_white="", confidence=49):
+    """image_to_string answering ``black_and_white`` only for a two-tone image, else ``colour``;
+    image_to_data scoring every word of the black-and-white read at ``confidence``."""
+    calls = []
+
+    def fake(image, timeout=0, config=""):
+        bw = _two_tone(image)
+        calls.append((config, "bw" if bw else "colour", timeout))
+        return black_and_white if bw else colour
+
+    def fake_data(image, timeout=0, config="", output_type=None):
+        assert _two_tone(image), "only the black-and-white read is scored"
+        calls.append((config, "confidence", timeout))
+        words = black_and_white.split()
+        return {"text": ["", *words], "conf": [-1, *[confidence] * len(words)]}
+
+    monkeypatch.setattr(ocr.pytesseract, "image_to_string", fake)
+    monkeypatch.setattr(ocr.pytesseract, "image_to_data", fake_data)
+    monkeypatch.setattr(ocr, "_configured", True)
+    return calls
+
+
+def test_a_photographed_page_is_read_in_black_and_white(monkeypatch):
+    """DEMONSTRATES the report: nothing in colour or as one block, the words in black and white,
+    which Tesseract is as sure of as it was of the reported page."""
+    calls = _photo_tesseract(monkeypatch, colour="", black_and_white=_FORM_WORDS)
+
+    assert ocr._ocr_image(_photo()) == _FORM_WORDS
+    assert [(config, kind) for config, kind, _ in calls] == [
+        ("", "colour"),
+        ("--psm 6", "colour"),
+        ("--psm 6", "bw"),
+        ("--psm 6", "confidence"),
+    ]
+
+
+def test_the_black_and_white_pass_keeps_the_declared_dpi_and_timeout(monkeypatch):
+    calls = _photo_tesseract(monkeypatch, black_and_white=_FORM_WORDS)
+
+    ocr._ocr_image(_photo(), dpi=100)
+
+    timeout = ocr.get_settings().ocr_timeout_seconds
+    assert calls[-2] == ("--dpi 100 --psm 6", "bw", timeout)
+    assert calls[-1] == ("--dpi 100 --psm 6", "confidence", timeout)
+
+
+def test_a_page_read_in_colour_is_never_read_in_black_and_white(monkeypatch):
+    """GUARD: every page read today, by the layout pass or the single block, is read as before."""
+    calls = _photo_tesseract(monkeypatch, colour="a normal page of text with many words in it")
+
+    ocr._ocr_image(_photo())
+
+    assert [kind for _, kind, _ in calls] == ["colour"]
+
+
+def test_specks_in_black_and_white_keep_a_blank_page_blank(monkeypatch):
+    """GUARD: a blank sheet's noise is not text - the same floor of words as the single block."""
+    _photo_tesseract(monkeypatch, black_and_white="~ Ill ab .. xyz :;", confidence=95)
+
+    assert ocr._ocr_image(_photo()).strip() == ""
+
+
+def test_fewer_than_five_real_words_keep_the_page_blank(monkeypatch):
+    """GUARD: the single block's floor holds here too - a page of short words and four real ones is
+    no page, however sure Tesseract is of the four."""
+    short = " ".join(["an", "at", "by", "do", "go", "he", "if", "in", "is", "it"] * 4)
+    _photo_tesseract(monkeypatch, black_and_white=short + " WORK STATUS DUTY NOTE", confidence=95)
+
+    assert ocr._ocr_image(_photo()).strip() == ""
+
+
+def test_junk_that_tesseract_is_unsure_of_keeps_the_page_blank(monkeypatch):
+    """GUARD: a dark scan cut into black and white reads as word-shaped junk; Tesseract's own
+    confidence in it (41 and less on the live box) leaves the page blank, as it is today."""
+    _photo_tesseract(monkeypatch, black_and_white=_FORM_WORDS, confidence=41)
+
+    assert ocr._ocr_image(_photo()).strip() == ""
+
+
+def test_the_confidence_floor_is_inclusive(monkeypatch):
+    _photo_tesseract(monkeypatch, black_and_white=_FORM_WORDS, confidence=ocr._BW_MIN_CONFIDENCE)
+
+    assert ocr._ocr_image(_photo()) == _FORM_WORDS
+
+
+def test_a_read_that_does_not_look_like_text_is_never_scored(monkeypatch):
+    """GUARD: letters that do not make words (consonant runs, no vowels) are no page, however sure
+    Tesseract is of them - the hard-to-read test the Summaries tab uses."""
+    junk = "bcdfgh klmnpq rstvwx zxcvbn mnbvcx lkjhgf qwrtyp sdfghj zxcvbm plkjhg"
+    calls = _photo_tesseract(monkeypatch, black_and_white=junk, confidence=95)
+
+    assert ocr._ocr_image(_photo()).strip() == ""
+    assert "confidence" not in [kind for _, kind, _ in calls]
+
+
+def test_the_confidence_counts_only_words(monkeypatch):
+    """Layout entries (-1), punctuation and short words never lower the mean."""
+    data = {
+        "text": ["", "REPORT", "--", "of", "Modified", ""],
+        "conf": [-1, 80, 10, 20, "60", -1],
+    }
+    monkeypatch.setattr(ocr.pytesseract, "image_to_data", lambda *a, **k: data)
+
+    assert ocr._word_confidence(object(), {"timeout": 5}, "--psm 6") == 70
+
+
+def test_black_and_white_makes_ink_black_and_paper_white():
+    """DEMONSTRATES: grey ink on grey paper becomes black on white, whatever the photo's tones."""
+    image = ocr.black_and_white(_photo())
+    assert _two_tone(image)
+    assert image.getpixel((5, 5)) == 255, "paper"
+    assert image.getpixel((50, 12)) == 0, "ink"
+    dim = Image.eval(_photo(), lambda level: level // 2)
+    darker = ocr.black_and_white(dim)
+    assert (darker.getpixel((5, 5)), darker.getpixel((50, 12))) == (255, 0)
+
+
+def test_the_cut_is_a_fixed_grey_level():
+    """The cut does not move with the page: on a page already spanning black to white, grey 150
+    is ink and 151 is paper. A cut chosen per page read nothing on the reported photograph."""
+    gray = Image.new("L", (40, 10), 0)
+    for left, level in ((10, 150), (20, 151), (30, 255)):
+        gray.paste(level, (left, 0, left + 10, 10))
+
+    cut = ocr.black_and_white(gray)
+
+    assert [cut.getpixel((x, 5)) for x in (5, 15, 25, 35)] == [0, 0, 255, 255]
