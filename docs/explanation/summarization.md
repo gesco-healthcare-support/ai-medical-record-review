@@ -406,7 +406,21 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   range; a bare year, a month and day, a spine level or a form number stay. The prompt already
   forbids a date, and the date has its own column, but 194 stored titles carried one, 34 of 151
   naming a different day from the summary's own; reviewers took it out 115 times in 117 and
-  never typed one in. Its `without_address()` step drops pieces of the
+  never typed one in. Its `without_dashes()` step reads every spaced dash in the header line
+  (a reviewer, 2026-12-15, on both models: titles "sometimes use dashes instead of
+  periods/commas"; 1,107 of the 24,527 titles made since August carried one, and reviewers typed
+  one into 2 of the 4,402 titles they retyped). A dash standing for the period between elements
+  becomes the period - in a title with no period, after a bare `NAME, CREDENTIAL`, and in a first
+  element no author anchors, where nothing is dropped. An author after the dash
+  (`<TYPE> - <NAME>, M.D.`, the shape of July's titles) moves in front. In the facility, the site
+  or branch after the dash goes (`CMC - <SITE>`, `<CLINIC> - <TOWN>`: of the 284 such titles
+  reviewers retyped, 273 lost it), but a practice's own name (`HARBOR - UCLA MEDICAL CENTER`
+  closes up), a department (`- CHIROPRACTIC` reads on) or a document stays. In the document type
+  nothing goes: a discipline in front reads on (`PHYSICAL THERAPY DAILY NOTE`), one after moves in
+  front (`ACUPUNCTURE VISIT NOTE`), anything else follows a comma (`X-RAY OF THE CHEST, PA AND
+  LATERAL`). A replay over every stored title changed 2,545 and left no spaced dash; of the 477 a
+  reviewer had retyped, 255 came closer to the reviewer's own and 11 went further (a reviewer who
+  kept a site). Its `without_address()` step drops pieces of the
   title that are unmistakably an address (street, suite, city before a state or ZIP, `CA` after a
   city, a phone number) and keeps everything else byte for byte. Since 2026-12-09 it also takes a
   street with its city after it in the same piece (`4240 <STREET> AVENUE <CITY>`), a street a

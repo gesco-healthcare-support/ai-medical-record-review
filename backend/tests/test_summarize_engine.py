@@ -309,8 +309,8 @@ def test_the_title_is_handed_to_the_verify_pass(monkeypatch):
     monkeypatch.setattr(se, "verify_summary", fake_verify)
     se.summarize_row("/x.pdf", _row(), prompt="P", verify=True)
     # The BARE model title, without the page suffix or tags - those are added after verification -
-    # in capitals.
-    assert seen["title"] == "PROGRESS NOTE - DR SMITH"
+    # in capitals, its spaced dash read (`without_dashes`).
+    assert seen["title"] == "PROGRESS NOTE, DR SMITH"
 
 
 def test_the_doi_call_runs_on_the_flash_model_not_the_summary_model(monkeypatch):
@@ -3448,8 +3448,9 @@ def test_a_usable_audited_title_still_comes_through(monkeypatch):
         "extract_pages_with_report",
         lambda path, pages, mark_pages=False, **_kw: ("Source text", _clean(pages)),
     )
-    # No date in it: a date never survives into a title (`without_dates`).
-    corrected = "PROGRESS NOTE - DR SMITH."
+    # No date and no spaced dash in it: neither survives into a title (`without_dates`,
+    # `without_dashes`).
+    corrected = "PROGRESS NOTE, DR SMITH."
     monkeypatch.setattr(
         se,
         "verify_summary",
@@ -4845,18 +4846,28 @@ def test_concentra_is_named_without_its_site(facility, expected):
 
 
 @pytest.mark.parametrize(
-    "title",
+    ("title", "expected"),
     [
-        # after a dash, the LAST piece is the document type and is never cut
-        "JANE ROE, M.D. KAISER PERMANENTE - URGENT CARE.",
+        # after a dash, the LAST piece is the document type and is never cut; the spaced dash
+        # stood for the period (`without_dashes`)
+        (
+            "JANE ROE, M.D. KAISER PERMANENTE - URGENT CARE.",
+            "JANE ROE, M.D. KAISER PERMANENTE. URGENT CARE.",
+        ),
         # a document named after the system, with "OF" in it
-        "KAISER PERMANENTE-RELEASE OF INFORMATION. LETTER.",
-        "KAISER PERMANENTE - RELEASE OF INFORMATION. LETTER.",
+        (
+            "KAISER PERMANENTE-RELEASE OF INFORMATION. LETTER.",
+            "KAISER PERMANENTE-RELEASE OF INFORMATION. LETTER.",
+        ),
+        (
+            "KAISER PERMANENTE - RELEASE OF INFORMATION. LETTER.",
+            "KAISER PERMANENTE. RELEASE OF INFORMATION. LETTER.",
+        ),
     ],
 )
-def test_a_dash_after_a_health_system_cuts_no_document(title):
+def test_a_dash_after_a_health_system_cuts_no_document(title, expected):
     """GUARD: relaxing "OF" for a town after a dash must not reach a document's own name."""
-    assert se.tidy_title(title) == title
+    assert se.tidy_title(title) == expected
 
 
 def test_cutting_a_site_leaves_the_author_line_as_it_came():

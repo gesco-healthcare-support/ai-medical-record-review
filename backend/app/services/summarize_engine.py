@@ -3279,13 +3279,215 @@ def tidy_report_type(title: str) -> str:
     return head + core[:start] + PR2_REPORT_TYPE + core[end:] + tail
 
 
+# NO DASH IN A TITLE'S HEADER LINE. TITLE_PROMPT asks for "AUTHOR, CREDENTIALS. FACILITY. DOCUMENT
+# TYPE." with a period between the elements. A reviewer, 2026-12-15, on both models: titles
+# "sometimes use dashes instead of periods/commas" - "<NAME> - <LAB> - TEST RESULTS" next to
+# "<NAME>. <TOWN>. TEST RESULTS." in one record. Measured on the live box the same day, over the
+# 24,527 titles made since August: 1,107 carried a spaced dash, 1,149 dashes in all -
+#   - 724 inside the FACILITY, before its site or branch ("<CLINIC> - <TOWN>", "CMC - <SITE>"). Of
+#     the 284 a reviewer retyped, 273 lost what came after the dash;
+#   - 268 inside the DOCUMENT TYPE ("PHYSICAL THERAPY - DAILY NOTE", "VISIT NOTE - ACUPUNCTURE",
+#     "X-RAY OF THE CHEST - PA AND LATERAL"), some with the facility run into it for want of a
+#     period ("CMC - <SITE> PROGRESS NOTE", "KAISER PERMANENTE - URGENT CARE");
+#   - 141 in a title with no period at all, the dash standing for it ("<NAME>, M.D. - <CLINIC> -
+#     MRI OF ..."), and 16 in the author's element ("<NAME>, M.D. - <CLINIC>").
+# The titles made in July, before the house format, put the type first: "<TYPE> - <NAME>, M.D.".
+# Reviewers typed a spaced dash into 2 of the 4,402 titles they retyped. So a spaced dash goes:
+#   - an author after it ("NAME, CREDENTIAL") moves to the front, where the format puts it;
+#   - between elements it becomes the period: in a title with none, after a bare
+#     "NAME, CREDENTIAL", and in a first element no author anchors;
+#   - in the facility, the site after it goes with it - "a health system's NAME only, never the
+#     branch", as Kaiser and Concentra already get. Not a practice's own name after it ("HARBOR -
+#     UCLA MEDICAL CENTER" closes up to Harbor-UCLA) or a department ("<CLINIC> - CHIROPRACTIC"
+#     reads on), and nothing that names a document, a person or has a comma (a comma takes the
+#     dash's place);
+#   - in the document type nothing is lost: a discipline in front reads as one type ("PHYSICAL
+#     THERAPY DAILY NOTE"), a discipline after it moves in front ("ACUPUNCTURE VISIT NOTE"), and
+#     anything else follows a comma ("X-RAY OF THE CHEST, PA AND LATERAL").
+# A hyphen inside a word (X-RAY, PR-2, FOLLOW-UP, KERLAN-JOBE) is no spaced dash and stays. A title
+# with no spaced dash is returned byte for byte; a reviewer's own title is never touched.
+# Bounded, like `_TITLE_SEPARATOR_RE`: a title never holds that much space, and an unbounded run
+# backtracks.
+_SPACED_DASH = re.compile(r"\s{1,8}[-\u2013\u2014]{1,3}\s{1,8}")
+# What a piece or an element is stripped of at its ends: "M.D. - <CLINIC>" splits on its period.
+_DASH_ENDS = " ,-\u2013\u2014"
+_DISCIPLINE = re.compile(
+    r"(?:PHYSICAL|OCCUPATIONAL|SPEECH|HAND|AQUATIC|MASSAGE) THERAPY|PHYSIOTHERAPY|CHIROPRACTIC"
+    r"|ACUPUNCTURE|URGENT CARE|PRIMARY CARE|PAIN MANAGEMENT|EMERGENCY (?:DEPARTMENT|ROOM|MEDICINE)"
+    r"|OCCUPATIONAL (?:MEDICINE|HEALTH)|ORTHOPA?EDICS?|RADIOLOGY",
+    re.I,
+)
+# A practice's own kind, the last word of "<NAME> ORTHOPEDIC GROUP" or "<NAME> IMAGING".
+_PRACTICE_KIND = re.compile(
+    r"\b(?:GROUP|CENTERS?|CENTRES?|INSTITUTE|CLINICS?|HOSPITAL|ASSOCIATES|PARTNERS|MEDICAL"
+    r"|ORTHOPA?EDICS|IMAGING|LAB(?:ORATOR(?:Y|IES))?S?|DIAGNOSTICS?)$",
+    re.I,
+)
+
+
+def _is_discipline(text: str) -> bool:
+    return bool(_DISCIPLINE.fullmatch(text.strip()))
+
+
+def _names_document(text: str) -> bool:
+    return bool(_DOCUMENT_WORD.search(text)) and not _is_discipline(text)
+
+
+def _reads_as_facility(text: str) -> bool:
+    """Whether a piece before a dash reads as a facility, not a document type: it names no
+    document, or only as its practice's kind ("<NAME> IMAGING", "<NAME> LAB")."""
+    if _is_discipline(text):
+        return False
+    return not _DOCUMENT_WORD.search(text) or bool(_PRACTICE_KIND.search(text.strip(" .")))
+
+
+def _is_author(text: str) -> bool:
+    """Whether ``text`` opens with ``NAME, CREDENTIAL`` - in any case: July's titles were not yet
+    in capitals."""
+    return _author_parts(text.strip(" .").upper()) is not None
+
+
+def _is_bare_author(text: str) -> bool:
+    """Whether ``text`` is exactly ``NAME, CREDENTIAL[, CREDENTIAL]`` and nothing else."""
+    if not _is_author(text):
+        return False
+    credentials = text.upper().partition(", ")[2].split(",")
+    return all(_AUTHOR_CRED.fullmatch(c.strip(" .").replace(" ", "")) for c in credentials)
+
+
+def _dash_pieces(text: str) -> list[str]:
+    return [p for p in (part.strip(_DASH_ENDS) for part in _SPACED_DASH.split(text)) if p]
+
+
+def _is_listed_system(name: str) -> bool:
+    return _abbreviated_system(name) is not None or any(
+        name.upper().startswith(s) for s in _HEALTH_SYSTEMS
+    )
+
+
+def _names_a_practice(rest: str) -> bool:
+    """Whether the words after a facility's dash are a practice's own name ("UCLA MEDICAL
+    CENTER", "<NAME> ORTHOPEDIC GROUP") rather than a site."""
+    return (
+        len(rest.split()) >= 2
+        and bool(_PRACTICE_KIND.search(rest))
+        and not _PRACTICE_KIND.fullmatch(rest.split()[0])
+    )
+
+
+def _facility_without_site(facility: str) -> str:
+    """The facility before its first spaced dash - see the note above."""
+    pieces = _dash_pieces(facility)
+    if len(pieces) < 2:
+        return pieces[0] if pieces else ""
+    name, rest = pieces[0], pieces[1]
+    if _names_a_practice(rest) and not _is_listed_system(name):
+        # One practice's name: "HARBOR - UCLA MEDICAL CENTER" is Harbor-UCLA, and two words in
+        # front ("<NAME> <NAME> - UCLA MEDICAL CENTER") read on with a space.
+        return f"{name}-{rest}" if len(name.split()) == 1 else f"{name} {rest}"
+    if _is_discipline(rest):
+        return f"{name} {rest}"
+    if any(_names_document(p) or "," in p or _is_author(p) for p in pieces[1:]):
+        return ", ".join(pieces)
+    return name
+
+
+def _type_without_dash(document_type: str) -> str:
+    """The document type with its spaced dashes read as one type - see the note above."""
+    pieces = _dash_pieces(document_type)
+    if not pieces:
+        return ""
+    out = pieces[0]
+    for piece in pieces[1:]:
+        if _is_discipline(piece) and _names_document(out):
+            out = out if piece.upper() in out.upper() else f"{piece} {out}"
+        elif _is_discipline(out) and _names_document(piece):
+            out = f"{out} {piece}"
+        else:
+            out = f"{out}, {piece}"
+    return out
+
+
+def _author_in_front(line: str) -> str:
+    """``line`` with an author that follows its last spaced dash moved in front - see the note
+    above - else ``line`` as it came."""
+    pieces = _dash_pieces(line)
+    if len(pieces) < 2 or _is_author(pieces[0]) or not _is_bare_author(pieces[-1]):
+        return line
+    return pieces[-1].rstrip(" .") + ". " + " - ".join(pieces[:-1])
+
+
+def _elements_of_one(line: str) -> list[str]:
+    """The elements of a header line with no period in it - see the note above."""
+    pieces = _dash_pieces(line)
+    first, last = pieces[0], pieces[-1]
+    # A first piece that already names the document ("<NAME>, M.D., ... PROGRESS REPORT - PR-2")
+    # keeps the dash inside its type.
+    separates = _is_bare_author(first) or (
+        _reads_as_facility(first) and (len(pieces) >= 3 or "," in first or _names_document(last))
+    )
+    if len(pieces) == 1 or not separates:
+        return [_type_without_dash(line)]
+    middle = " - ".join(pieces[1:-1])
+    return [first] + ([_facility_without_site(middle)] if middle else []) + [last]
+
+
+def _first_element(element: str, *, has_author: bool) -> list[str]:
+    """The line's first element and, when its dash stood for a period, the one after it."""
+    pieces = _dash_pieces(element)
+    if len(pieces) < 2:
+        return [element]
+    if not has_author:
+        # No author to anchor it: the dash may part a name from a facility, a facility from its site
+        # or a type from a name, so it becomes the period and nothing is dropped.
+        return [_type_without_dash(element)] if _names_document(pieces[0]) else pieces
+    if _is_bare_author(pieces[0]):
+        return [pieces[0], _facility_without_site(" - ".join(pieces[1:]))]
+    return [_facility_without_site(element)]
+
+
+def without_dashes(line: str) -> str:
+    """A header line with every spaced dash made a period, dropped with its facility's site, or
+    joined into the document type - see the note above. Returns ``line`` itself, byte for byte,
+    unless it has a spaced dash."""
+    if not _SPACED_DASH.search(line or ""):
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    stripped = line.strip()
+    end = "." if stripped.endswith(".") else ""
+    body = _author_in_front(stripped.rstrip(" ."))
+    elements = [e.strip(_DASH_ENDS) for e in title_elements(body)]
+    if len(elements) == 1:
+        elements = _elements_of_one(elements[0])
+    else:
+        has_author = _is_author(body)
+        elements[:1] = _first_element(elements[0], has_author=has_author)
+        for i in range(1, len(elements) - 1):
+            elements[i] = _facility_without_site(elements[i])
+        last = _dash_pieces(elements[-1])
+        run_in = (
+            len(elements) == 2
+            and has_author
+            and len(last) >= 2
+            and _reads_as_facility(last[0])
+            and (_names_document(last[-1]) or _is_discipline(last[-1]))
+        )
+        if run_in:
+            elements[-1:] = [_facility_without_site(" - ".join(last[:-1])), last[-1]]
+        else:
+            elements[-1] = _type_without_dash(elements[-1])
+    return lead + ". ".join(e for e in elements if e) + end + trail
+
+
 def tidy_title(title: str) -> str:
     """The deterministic clean-up every generated and every delivered title goes through: no
-    license number (`without_license_numbers`), no date (`without_dates`), no address
-    (`without_address`), the author first-name-first, a health system's name only, and one name for
-    a PR-2 (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
+    license number (`without_license_numbers`), no date (`without_dates`), no spaced dash
+    (`without_dashes`), no address (`without_address`), the author first-name-first, a health
+    system's name only, and one name for a PR-2 (`tidy_report_type`). Safe on a stored title: its
+    decoration is kept where it was."""
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
-    return tidy_report_type(tidy_author_and_facility(head + without_address(core) + tail))
+    core = without_address(without_dashes(core))
+    return tidy_report_type(tidy_author_and_facility(head + core + tail))
 
 
 # ONE spelling per provider across a record. Titles are generated one sub-document at a time, each
