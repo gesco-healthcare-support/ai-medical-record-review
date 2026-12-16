@@ -54,6 +54,7 @@ The rules, all in `backend/app/services/ocr.py`:
 | One huge page at a time | A page that renders above `LARGE_RENDER_MEGAPIXELS` (75) is rendered and read while holding a lock (`one_large_page_at_a_time`), so a process reads one such page at a time; every other page reads in parallel as before. |
 | `--dpi` flag | Passed to Tesseract only when a page was rendered below the base DPI. At the base DPI it is omitted. |
 | Empty-page second pass | A page the default layout pass reads as empty is read again as one block of text (`--psm 6`), and that reading is kept only when it holds at least five words of three or more letters (`_FALLBACK_MIN_WORDS`). The default pass finds nothing on some grey, speckled form scans that `--psm 6` reads. A page that produced text is never read twice, and a truly blank page stays blank. |
+| Black-and-white third pass | A page both passes read as empty is read once more as one block in black and white (`black_and_white`): its contrast stretched (`ImageOps.autocontrast`, 2% clipped each end) and cut at a fixed grey level (`_BLACK_AND_WHITE_CUT`, 150). The reading is kept only when it holds the five-word floor, reads as text (the Summaries tab's `summary_checks.page_hard_to_read`), and Tesseract's mean confidence in its words (`image_to_data`) is at least `_BW_MIN_CONFIDENCE` (45); otherwise the page stays blank. A page photographed with a phone - grey paper, soft light - reads as nothing in colour and as one block: a reviewer's work status report of 2026-12-15 was refused twice that way, and read 132 words in black and white at confidence 49. A cut chosen per page (Otsu's method) read nothing on it. Measured on the live box's pages stored with no text (2026-12-16): 89 would read; every read whose words are mostly real words scored 45 or more, the junk a dark scan turns into 41 or less; typed pages score 69-94. A page read by an earlier pass never reaches it. |
 | Timeout | `OCR_TIMEOUT_SECONDS` (default 120) per image. pytesseract kills the Tesseract subprocess on timeout, so a hung page cannot hold a thread forever. |
 | Retries | `extract_pages_with_report(..., retries=1)`: an errored page gets two attempts. A blank page is not an error and is not retried. |
 | Fail fast on configuration | A missing Tesseract (`TesseractNotFoundError`) or missing Poppler (`PDFInfoNotInstalledError`) raises `OcrUnavailableError`. Every layer re-raises it rather than degrading to empty text. |
@@ -135,7 +136,7 @@ An empty result has two causes that must stay apart:
 - **Errored**: the read itself failed (timeout, Tesseract error). Often transient, so worth
   another attempt later.
 - **Blank**: the read succeeded and found no words (a film, a photograph, a separator sheet), even
-  after the single-block second pass. No number of retries will change it.
+  after the single-block and black-and-white passes. No number of retries will change it.
 
 `page_text._extract` returns `(text, ok)` where `ok` is false only for an errored page. The
 duplicate check reports the difference to the reviewer, and the summarizer names errored pages in a
