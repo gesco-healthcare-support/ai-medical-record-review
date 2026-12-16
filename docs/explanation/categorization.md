@@ -41,7 +41,9 @@ far as it must:
    exception, on our own model only: see
    [A bare Progress Note on our model](#a-bare-progress-note-on-our-model). Also on our model only,
    a short row whose first page opens as a proof of service is answered before the cascade runs:
-   see [A proof of service on our model](#a-proof-of-service-on-our-model).
+   see [A proof of service on our model](#a-proof-of-service-on-our-model). On both models, a
+   row the cascade filed 12 or 13 near the front of the record is read once more, and a letter to
+   the evaluator is filed General: see [A letter to the evaluator](#a-letter-to-the-evaluator).
 2. **Embedding** vote, run locally.
 3. **LLM** vote, a constrained choice among the allowed category ids.
 
@@ -466,6 +468,29 @@ Gemini's.
 The category no longer follows the title, so a guarded row whose title the model got wrong shows in
 "Could not identify" (its title does not rule as paperwork). That is deliberate: title and category
 disagree, and a reviewer should look. Gemini is untouched and reads no extra page.
+
+### A letter to the evaluator
+
+After the cascade, on both models, `_categorize()` asks `_reads_as_a_letter_to_the_evaluator()`
+(`services/evaluator_letters.py`) about a row filed as an evaluation (12 or 13) that starts in the
+record's first twelve pages. The row is a letter to the evaluator when its first page greets a doctor
+("Dear Dr.", "Dear Doctor", "Dear Sir", "Dear Mr./Ms."), and its first eight pages are signed by
+counsel or closed as a letter (Esq., attorneys for, law office, LLP, APC; sincerely, very truly,
+respectfully) and ask the evaluator for something ("please address", "please comment", "questions
+for the QME", "we ask that you"). Such a row is filed General (100), which starts unticked, with
+method `rules`, and titled `ADVOCACY LETTER`; its flag is left as it was. No model call. A page that
+cannot be read answers no and the cascade's category stands.
+
+The senior reviewer, 2026-12-15, on the Gemini box: advocacy and interrogatory letters still came
+out as QME/AME evaluations. His example was a six-page letter from counsel to the panel QME whose
+subject line ("Panel Qualified Medical Examination") became its title; the cascade filed it 13 and
+it was ticked for summary. Measured read-only on the live box the next day, over 1,004 finished
+records: draft rows filed 12 or 13 in a record's first twelve pages were unticked by the reviewer
+509 times and kept as the evaluator's report 42 times. The rule matches 269 of those rows, and the
+reviewer had unticked 263. Further into a record it matched 5 letters and 6 reports, so it is not
+asked there. The cascade's own three pages missed the letter's signature on 72 of them, which is why
+the check reads eight. The uploader's "advocacy letter" file label was no help (12 of the 38 such
+rows inside one were reports the reviewer kept).
 
 ### Deciding from the pages first, on our model (`VLLM_CLASSIFY_FROM_PAGES`)
 
