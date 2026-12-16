@@ -18,7 +18,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import AuditLog, Document, PageText
-from app.services import billing_sheet, received_files
+from app.services import billing_sheet, received_files, testimony
 from app.services.reporting import DOCTOR_FONTS, DOCTOR_NAMES, DOCTORS
 from app.worker.queues import OCR_QUEUE, get_redis
 from tests.conftest import lanes
@@ -91,7 +91,7 @@ def test_the_internal_email_and_the_envelope_are_not_counted():
 
 
 @pytest.mark.parametrize(
-    ("text", "testimony"),
+    ("text", "expected"),
     [
         (_testimony(6), True),
         (_testimony(4), True),
@@ -101,8 +101,8 @@ def test_the_internal_email_and_the_envelope_are_not_counted():
         ("", False),
     ],
 )
-def test_a_page_of_testimony_has_four_question_or_answer_lines(text, testimony):
-    assert billing_sheet.is_testimony(text) is testimony
+def test_a_page_of_testimony_has_four_question_or_answer_lines(text, expected):
+    assert testimony.is_testimony(text) is expected
 
 
 def _texts(spec: str) -> dict[int, str]:
@@ -115,27 +115,27 @@ def test_testimony_runs_from_the_first_question_to_the_last():
     out; colloquy pages inside the transcript are counted."""
     texts = _texts("....QQQ.QQQ...")
 
-    assert billing_sheet.testimony_runs(texts, texts) == [(5, 11)]
+    assert testimony.testimony_runs(texts, texts) == [(5, 11)]
 
 
 def test_two_transcripts_apart_by_more_than_the_gap_are_two_runs():
-    gap = "." * (billing_sheet._RUN_GAP + 1)
+    gap = "." * (testimony._RUN_GAP + 1)
     texts = _texts("QQQQQ" + gap + "QQQQQ")
 
-    assert billing_sheet.testimony_runs(texts, texts) == [(1, 5), (13, 17)]
+    assert testimony.testimony_runs(texts, texts) == [(1, 5), (13, 17)]
 
 
 def test_a_gap_of_the_allowed_size_stays_one_transcript():
-    texts = _texts("QQQ" + "." * billing_sheet._RUN_GAP + "QQ")
+    texts = _texts("QQQ" + "." * testimony._RUN_GAP + "QQ")
 
-    assert billing_sheet.testimony_runs(texts, texts) == [(1, 11)]
+    assert testimony.testimony_runs(texts, texts) == [(1, 11)]
 
 
 def test_a_few_quoted_questions_are_not_a_transcript():
     """GUARD: a report quoting a deposition (fewer than five pages of questions) is not counted."""
     texts = _texts("..QQQQ..")
 
-    assert billing_sheet.testimony_runs(texts, texts) == []
+    assert testimony.testimony_runs(texts, texts) == []
 
 
 def test_the_office_count_and_the_deposition_pages():
