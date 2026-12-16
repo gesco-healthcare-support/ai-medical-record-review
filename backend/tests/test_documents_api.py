@@ -6686,7 +6686,9 @@ def test_an_excluded_summary_does_not_vote_on_the_record_s_names():
         idx=1, title="JOHN DOE, M.D. CMC - SPRINGFIELD. X-RAY.", row_category="3"
     )
     document = _record_of(excluded, xray)
-    assert _summary_response(document, xray)["summaryTitle"] == xray.title
+    # CMC stays CMC: the only title naming Concentra is left out. Its site after the dash goes
+    # (`without_dashes`).
+    assert _summary_response(document, xray)["summaryTitle"] == "JOHN DOE, M.D. CMC. X-RAY."
     assert _summary_response(document, excluded)["summaryTitle"] == (
         "JANE ROE, M.D. CONCENTRA. OFFICE VISIT."
     )
