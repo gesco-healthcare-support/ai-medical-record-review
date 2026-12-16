@@ -17,9 +17,10 @@ two counts are worked out here from the record itself:
   questions and answers to its last, leaving out its cover, appearances and index before and the
   reporter's certificate, errata and exhibits after (the office's answer, 2026-11-19).
 
-Testimony is found from the stored page text, before Identify has made any rows: a page with at
-least ``_MIN_QA_LINES`` lines that start with ``Q`` or ``A`` (after the transcript's own line
-number) is a page of questions and answers, and such pages close together are one transcript.
+Testimony is found from the stored page text, before Identify has made any rows, the way
+`testimony.py` defines it (a deposition's summary is written from the same span): a page with
+four or more lines that start with ``Q`` or ``A`` (after the transcript's own line number) is a
+page of questions and answers, and such pages close together are one transcript.
 Measured read-only on the live box (2026-11-19) against the reviewers' deposition rows of 740
 finished records - 131 of them holding testimony, 5,755 pages from first to last question: the
 count from the pages alone matched the count inside the reviewers' rows exactly on 732 records and
@@ -42,7 +43,6 @@ from __future__ import annotations
 import io
 import logging
 import os
-import re
 import shutil
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -55,6 +55,7 @@ from sqlalchemy import select
 from app.models import OUTSIDE_VENDOR, VISITS_WITHOUT_APPOINTMENT, Document, PageText
 from app.services.ocr import has_condensed_sheets
 from app.services.reporting import DOCTOR_NAMES
+from app.services.testimony import is_testimony, runs_of
 from app.worker.queues import get_redis
 
 logger = logging.getLogger(__name__)
@@ -103,20 +104,6 @@ _PARTY_ROWS: tuple[tuple[str, str], ...] = (
 # (received_files.KINDS).
 NOT_COUNTED_KINDS = frozenset({"email", "envelope"})
 
-# A line of questions and answers: an optional transcript line number, then Q or A and the words.
-_QA_LINE = re.compile(r"(?m)^\s*(?:\d{1,2}\s+)?[QA][\.:]?\s+\S")
-# A page with at least this many such lines is testimony. A transcript page holds 25 numbered
-# lines; on the 228 deposition rows of the live box a page of testimony reads 4 or more, while
-# outside them only 86 of 33,000 pages did (a report quoting a deposition, a page beside one).
-_MIN_QA_LINES = 4
-# Pages of testimony belong to one transcript when no more than this many pages without questions
-# and answers lie between them: colloquy, a break, an exhibit read into the record. Between two
-# transcripts lie the first one's certificate and errata and the next one's cover, appearances
-# and index - on the live box 4 and 5 pages at the median.
-_RUN_GAP = 6
-# A run needs this many pages of testimony to be a transcript; fewer is a report quoting one. With
-# 3 the live box counted 11 runs outside any deposition, with 5 only 3, and missed the same one row.
-_MIN_RUN_PAGES = 5
 # A condensed transcript prints this many of its pages on one sheet.
 _CONDENSED_PAGES = 4
 
@@ -143,28 +130,6 @@ def counted_pages(parts: Sequence[Mapping[str, object]] | None, page_count: int)
         start, end = int(part["start"]), int(part["end"])  # type: ignore[arg-type]
         pages.extend(range(start, end + 1))
     return pages
-
-
-def is_testimony(text: str) -> bool:
-    """Whether a page's text is a page of a transcript's questions and answers."""
-    return len(_QA_LINE.findall(text or "")) >= _MIN_QA_LINES
-
-
-def runs_of(testimony: Iterable[int]) -> list[tuple[int, int]]:
-    """``(first, last)`` page of each transcript's testimony, from its pages of testimony."""
-    runs: list[list[int]] = []
-    for page in sorted(set(testimony)):
-        if runs and page - runs[-1][1] - 1 <= _RUN_GAP:
-            runs[-1][1] = page
-            runs[-1][2] += 1
-        else:
-            runs.append([page, page, 1])
-    return [(first, last) for first, last, found in runs if found >= _MIN_RUN_PAGES]
-
-
-def testimony_runs(texts: Mapping[int, str], pages: Iterable[int]) -> list[tuple[int, int]]:
-    """``(first, last)`` page of each transcript's testimony among ``pages``, in page order."""
-    return runs_of(p for p in pages if is_testimony(texts.get(p, "")))
 
 
 def counts_of(
