@@ -4789,6 +4789,12 @@ def _row_pages(row) -> list:
     return list(range(int(row["start"]), int(row["end"]) + 1))
 
 
+def _image_pages(source: _RowSource, row) -> tuple[int, int]:
+    """The record pages a row's body images are taken from: a deposition's testimony when its text
+    was cut to it (`_deposition_source_text`), else the row's own."""
+    return source.first_page or int(row["start"]), source.last_page or int(row["end"])
+
+
 def _source_block(source: _RowSource, deposition: bool) -> str:
     """The system-message block that depends on what the read found: a deposition's page numbers.
 
@@ -5930,12 +5936,8 @@ def summarize_row(
             # The 15-page cap is passed EXPLICITLY now rather than read inside the rasteriser.
             # Segmentation shares that helper and runs to 100 pages, so a baked-in cap would have
             # silently truncated one of the two callers.
-            # A deposition's images are its testimony's, like its text (`_deposition_source_text`).
             body_contents = page_image_parts(
-                pdf_path,
-                source.first_page or row["start"],
-                source.last_page or row["end"],
-                settings.summary_image_max_pages,
+                pdf_path, *_image_pages(source, row), settings.summary_image_max_pages
             ) + [
                 TextPart(_OCR_TEXT_HEADER + text),
                 # The form's check boxes, read on their own when SUMMARY_FORM_MARKS is on: context,
