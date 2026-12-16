@@ -91,7 +91,7 @@ def test_the_internal_email_and_the_envelope_are_not_counted():
 
 
 @pytest.mark.parametrize(
-    ("text", "testimony"),
+    ("text", "expected"),
     [
         (_testimony(6), True),
         (_testimony(4), True),
@@ -101,8 +101,8 @@ def test_the_internal_email_and_the_envelope_are_not_counted():
         ("", False),
     ],
 )
-def test_a_page_of_testimony_has_four_question_or_answer_lines(text, testimony):
-    assert testimony.is_testimony(text) is testimony
+def test_a_page_of_testimony_has_four_question_or_answer_lines(text, expected):
+    assert testimony.is_testimony(text) is expected
 
 
 def _texts(spec: str) -> dict[int, str]:
