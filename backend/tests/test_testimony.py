@@ -9,6 +9,8 @@ live box (2026-12-16): over the 224 stored deposition summaries the cut applies 
 page of questions and answers outside it. Synthetic pages only; no model is called.
 """
 
+from types import SimpleNamespace
+
 from app.config import get_settings
 from app.services import summarize_engine as se
 from app.services import testimony
@@ -68,13 +70,16 @@ def test_a_page_without_questions_inside_the_testimony_is_kept():
 
 def test_two_transcripts_in_one_row_are_both_kept():
     """GUARD: two volumes merged into one row keep everything from the first one's testimony to the
-    second one's, the paperwork between them included."""
+    second one's, the paperwork between them included - even when that paperwork runs longer than
+    any gap inside one transcript, so the two count as two transcripts."""
     first = {p: _QA for p in range(1, 7)}
-    between = {7: _CERTIFICATE, 8: _ERRATA, 9: _COVER, 10: _APPEARANCES, 11: _INDEX, 12: _COVER}
-    second = {p: _QA for p in range(13, 19)}
-    span = testimony.testimony_span(_marked(first | between | second | {19: _CERTIFICATE}))
+    between = {7: _CERTIFICATE, 8: _ERRATA, 9: _EXHIBIT, 10: _EXHIBIT, 11: _COVER}
+    between |= {12: _APPEARANCES, 13: _INDEX, 14: _COVER}
+    second = {p: _QA for p in range(15, 21)}
+    span = testimony.testimony_span(_marked(first | between | second | {21: _CERTIFICATE}))
     assert span is not None
-    assert (span.first, span.last) == (1, 18)
+    assert (span.first, span.last) == (1, 20)
+    assert _CERTIFICATE in span.text and _INDEX in span.text
 
 
 def test_too_little_testimony_leaves_the_text_as_it_is():
@@ -125,6 +130,32 @@ def test_a_depositions_source_is_its_testimony(monkeypatch):
     assert _CERTIFICATE not in source.text and _ERRATA not in source.text
     assert (source.first_page, source.last_page) == (422, 433)
     assert source.page_offset == _OFFSET
+
+
+def test_a_condensed_transcript_is_cut_to_its_testimony(monkeypatch):
+    """DEMONSTRATES: a transcript printed four pages to a sheet is cut in transcript pages; its
+    images and notices stay the row's, as those numbers are not record pages."""
+    marked = (
+        f"{FRONT_MATTER_MARKER}\n{_COVER}\n"
+        + "".join(f"Page {n}:\n{_QA}\n" for n in range(1, 9))
+        + f"Page 9:\n{_CERTIFICATE}\nPage 10:\n{_ERRATA}\n"
+    )
+    monkeypatch.setattr(se, "has_condensed_sheets", lambda *a, **k: True)
+    monkeypatch.setattr(
+        se,
+        "extract_condensed_transcript",
+        lambda path, pages: (
+            marked,
+            _clean(pages, errored=(3,)),
+            SimpleNamespace(unreadable=None, condensed=True),
+        ),
+    )
+    source = se._deposition_source_text("/x.pdf", _row(start=1, end=4, category="9"))
+    assert source.text.startswith("Page 1:\n")
+    assert _COVER not in source.text and _CERTIFICATE not in source.text
+    assert source.condensed
+    assert (source.first_page, source.last_page) == (None, None)
+    assert source.notice_pages == [3]
 
 
 def test_a_page_cut_away_carries_no_notice(monkeypatch):
