@@ -149,6 +149,12 @@ front of the combined pages.
   column of its own, and a license number is not a credential. Applied at generation, to the
   audit's title, on the Summaries tab and at export, so a stored title is delivered without them;
   a title a reviewer typed is left as typed.
+- No spaced dash (`without_dashes()`): a dash standing for the period between elements becomes the
+  period (`<NAME> - <LAB> - TEST RESULTS` reads `<NAME>. <LAB>. TEST RESULTS.`), an author after
+  the dash moves in front, a facility's site or branch after its dash goes (`CMC - <SITE>` reads
+  `CMC`), and a dash inside the document type is read as one type with nothing dropped
+  (`PHYSICAL THERAPY DAILY NOTE`, `ACUPUNCTURE VISIT NOTE`, `X-RAY OF THE CHEST, PA AND LATERAL`).
+  A hyphen inside a word (`X-RAY`, `PR-2`) stays. Applied in the same places as the date rule.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
   So does a `SURNAME CREDENTIAL, GIVEN` opening, copied from a hospital system that signs a note
