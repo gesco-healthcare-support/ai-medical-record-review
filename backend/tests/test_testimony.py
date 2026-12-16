@@ -65,7 +65,8 @@ def test_a_page_without_questions_inside_the_testimony_is_kept():
     span = testimony.testimony_span(_marked(pages, _OFFSET))
     assert span is not None
     assert (span.first, span.last) == (3, 14)
-    assert "(A recess was taken.)" in span.text and _EXHIBIT in span.text
+    assert "(A recess was taken.)" in span.text
+    assert _EXHIBIT in span.text
 
 
 def test_two_transcripts_in_one_row_are_both_kept():
@@ -79,7 +80,8 @@ def test_two_transcripts_in_one_row_are_both_kept():
     span = testimony.testimony_span(_marked(first | between | second | {21: _CERTIFICATE}))
     assert span is not None
     assert (span.first, span.last) == (1, 20)
-    assert _CERTIFICATE in span.text and _INDEX in span.text
+    assert _CERTIFICATE in span.text
+    assert _INDEX in span.text
 
 
 def test_too_little_testimony_leaves_the_text_as_it_is():
@@ -127,7 +129,8 @@ def test_a_depositions_source_is_its_testimony(monkeypatch):
     _wired(monkeypatch)
     source = se._deposition_source_text("/x.pdf", _row(start=418, end=440, category="9"))
     assert source.text.startswith("Page 3:\n")
-    assert _CERTIFICATE not in source.text and _ERRATA not in source.text
+    assert _CERTIFICATE not in source.text
+    assert _ERRATA not in source.text
     assert (source.first_page, source.last_page) == (422, 433)
     assert source.page_offset == _OFFSET
 
@@ -152,7 +155,8 @@ def test_a_condensed_transcript_is_cut_to_its_testimony(monkeypatch):
     )
     source = se._deposition_source_text("/x.pdf", _row(start=1, end=4, category="9"))
     assert source.text.startswith("Page 1:\n")
-    assert _COVER not in source.text and _CERTIFICATE not in source.text
+    assert _COVER not in source.text
+    assert _CERTIFICATE not in source.text
     assert source.condensed
     assert (source.first_page, source.last_page) == (None, None)
     assert source.notice_pages == [3]
@@ -190,7 +194,8 @@ def test_the_summary_is_written_from_the_testimony_and_its_images(monkeypatch):
     assert (422, 433) in images
     body = [str(u) for u in seen if "Page 3:" in str(u)]
     assert body, "the body call was handed the testimony"
-    assert all(_CERTIFICATE not in b and _COVER not in b for b in body)
+    assert all(_CERTIFICATE not in b for b in body)
+    assert all(_COVER not in b for b in body)
 
 
 def test_any_other_category_is_untouched(monkeypatch):
@@ -199,4 +204,5 @@ def test_any_other_category_is_untouched(monkeypatch):
     monkeypatch.setattr(se, "_generate", _fake_generate)
     monkeypatch.setattr(se, "verify_summary", lambda *a, **k: _NO_ISSUES)
     source = se._row_source_text("/x.pdf", _row(start=418, end=440, category="13"), False)
-    assert source.first_page is None and source.last_page is None
+    assert source.first_page is None
+    assert source.last_page is None
