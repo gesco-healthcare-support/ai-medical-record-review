@@ -226,8 +226,8 @@ def _store_rows(session: Session, document: Document, rows) -> tuple[str | None,
         for row in document.review_rows
     }
     # Editing ONE copy's boundaries reopens the whole duplicate question, so the surviving copies drop
-    # their dismissal too. Otherwise the eroded cluster still looks like an intact dismissed one and a
-    # re-check would silently re-dismiss a set the reviewer never judged.
+    # their dismissal too. Otherwise the eroded cluster still looks like an intact dismissed one
+    # until the next re-check (which clears every answer anyway).
     incoming_ranges = {(int(row["start"]), int(row["end"])) for row in rows}
     reopened_groups = {
         group

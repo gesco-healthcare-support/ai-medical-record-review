@@ -30,9 +30,9 @@ def resolved_clusters(rows) -> set:
     """The `dupe_group` ids a reviewer actually resolved with keep_one, i.e. that HAVE a primary.
 
     Cluster state, not row state, and that distinction is the whole of this function. A cluster the
-    dedup worker has just written has NO primary: `worker/tasks.py` sets `dupe_group`,
-    `dupe_similarity` and `dupe_dismissed` on each member and never touches `dupe_primary`, which
-    becomes true only in `resolve_duplicate`'s keep_one. Measured on the box, **48 of 138 clusters
+    dedup worker has just written has NO primary: `worker/tasks.py` sets `dupe_group` and
+    `dupe_similarity` on each member and clears every `dupe_primary`, which becomes true only in
+    `resolve_duplicate`'s keep_one. Measured on the box, **48 of 138 clusters
     (35%) sit in exactly that state** - written, never opened.
 
     Judging a row in isolation therefore reads "no primary named" as "resolved away" and drops EVERY

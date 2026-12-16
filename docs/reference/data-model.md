@@ -405,8 +405,8 @@ unchanged.
 | `method` | String(32) | yes | - | As `segment_rows.method`. NULL also for a row the editor created or re-spanned; the client cannot set it. | `b9d3e5f81c47` |
 | `source_text` | Text | yes | - | OCR text of exactly these pages, stored by the duplicate check and reused by summarize. PHI. NULL = not stored. | `f1b8d3c60a29` |
 | `dupe_group` | Integer | yes | - | Duplicate cluster number within the document. Indexed. NULL = not in a cluster. | `f1b8d3c60a29` |
-| `dupe_primary` | Boolean | no | ORM `False`, server `false` | The reviewer's chosen copy within its cluster. | `f1b8d3c60a29` |
-| `dupe_dismissed` | Boolean | no | ORM `False`, server `false` | The reviewer dismissed the cluster as not duplicates. | `f1b8d3c60a29` |
+| `dupe_primary` | Boolean | no | ORM `False`, server `false` | The reviewer's chosen copy within its cluster. Cleared on every row by each completed duplicate check. | `f1b8d3c60a29` |
+| `dupe_dismissed` | Boolean | no | ORM `False`, server `false` | The reviewer dismissed the cluster as not duplicates. Cleared on every row by each completed duplicate check. | `f1b8d3c60a29` |
 | `dupe_similarity` | Float | yes | - | The cluster's lowest pairwise character similarity (0-1), stored on every member. NULL = singleton, or grouped before the column existed. | `b7c25e40a913` |
 
 ORM helper: `as_row()` returns `ROW_FIELDS` plus `suggest_merge`, `include`, `dupe_group`,

@@ -947,24 +947,6 @@ def classify_document(job_id) -> None:
     _run(job_id, work)
 
 
-def _dismissed_cluster_sets(rows) -> set[frozenset[tuple[int, int]]]:
-    """Which clusters the reviewer dismissed, keyed by their exact set of page ranges.
-
-    Pure over the row list - no session, no query. It reads `dupe_group` and `dupe_dismissed`, which
-    the end-of-run write-back later CLEARS, so it has to run before the OCR loop rather than beside
-    the regrouping it feeds.
-    """
-    previous_groups: dict[int, list[ReviewRow]] = {}
-    for row in rows:
-        if row.dupe_group is not None:
-            previous_groups.setdefault(row.dupe_group, []).append(row)
-    dismissed_sets = set()
-    for members in previous_groups.values():
-        if any(member.dupe_dismissed for member in members):
-            dismissed_sets.add(frozenset((member.start, member.end) for member in members))
-    return dismissed_sets
-
-
 def _ensure_row_source_text(session, document, row) -> int:
     """Read and persist a row's OCR text when it has none. Returns how often it counted unreadable.
 
@@ -1206,11 +1188,18 @@ def dedup_document(job_id) -> None:
     re-check cannot resurrect a cluster the reviewer already collapsed. That is the settled answer
     staying settled, not a loss.
 
-    Dismissed clusters ("not duplicates") are re-examined, but the dismissal is re-applied when the
-    new cluster holds exactly the same copies - so a settled answer stays quiet while a cluster that
-    gains or loses a copy is a fresh question. The grouping is rewritten in ONE transaction at the
-    end, so a run that dies during OCR leaves the previous clusters intact rather than emptying the
-    tab.
+    Every group a run finds is a NEW question: the run clears every earlier answer on the record -
+    the kept copies (`dupe_primary`) and "not duplicates" (`dupe_dismissed`) - so each group comes
+    back "Needs review" and the reviewer answers it again. The senior reviewer asked for exactly
+    this (2026-12-16): a kept mark used to stay on its row and land on whatever NEW group that row
+    joined, so the tab mixed fresh pairs with old answers and he could not tell which ones he had
+    clicked. Measured on the live box: 504 re-checks came after an answer on the same record; 215
+    groups then showed a "kept" nobody gave that group (22 of them read "Resolved" unseen), and 495
+    an old "not duplicates". What the reviewer settled by unticking a row stays settled: the run
+    reads only ticked rows, and it never changes `include`.
+
+    The grouping is rewritten in ONE transaction at the end, so a run that dies during OCR leaves
+    the previous clusters - and their answers - intact rather than emptying the tab.
     """
     import gc
 
@@ -1223,10 +1212,6 @@ def dedup_document(job_id) -> None:
             .order_by(ReviewRow.idx)
         ).all()
         total = len(rows)
-
-        # Captured BEFORE anything is rewritten, so the answer can be re-applied below to a cluster
-        # holding exactly the same copies.
-        dismissed_sets = _dismissed_cluster_sets(rows)
 
         # OCR each row's pages once (persist). The existing grouping is deliberately left in place:
         # a run that dies here must not empty the Duplicates tab, so clearing happens in one
@@ -1267,23 +1252,20 @@ def dedup_document(job_id) -> None:
 
         # Everything below is one transaction: the old grouping is dropped and the new one written
         # together, so the tab never shows a half-rewritten state (and a crash above changed nothing).
-        # `dupe_primary` is NOT cleared - it is the reviewer's "this is the copy I kept", and
-        # _store_rows already resets it when a row's page range changes.
+        # Every earlier answer goes with the old grouping, on EVERY row of the record (not only the
+        # ticked ones): a kept mark left on a row would show on any new group it joins, and the
+        # groups below start with no answer at all (see the docstring).
         session.execute(
             update(ReviewRow)
             .where(ReviewRow.document_id == job.document_id)
-            .values(dupe_group=None, dupe_dismissed=False, dupe_similarity=None)
+            .values(dupe_group=None, dupe_primary=False, dupe_dismissed=False, dupe_similarity=None)
             .execution_options(synchronize_session="fetch")
         )
         for group_no, (confirmed, similarity) in enumerate(confirmed_clusters, start=1):
-            members = [by_id[member["id"]] for member in confirmed]
-            # Same copies as a cluster the reviewer dismissed -> keep it dismissed; a cluster that
-            # gained or lost a copy is a new question and surfaces for review.
-            dismissed = frozenset((row.start, row.end) for row in members) in dismissed_sets
-            for row in members:
+            for member in confirmed:
+                row = by_id[member["id"]]
                 row.dupe_group = group_no
                 row.dupe_similarity = similarity
-                row.dupe_dismissed = dismissed
         session.commit()
 
     _run(job_id, work)

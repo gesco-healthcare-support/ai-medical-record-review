@@ -346,7 +346,9 @@ flowchart TD
 - "Check duplicates" (Review & correct) starts a check with `POST /dedup/start` and switches to the
   Duplicates tab. It is disabled while the autosave is `dirty`, because the check reads the included
   rows on the server. "Re-check duplicates" (Duplicates) asks for confirmation first when clusters
-  already exist, because removals of single copies do not survive a re-check.
+  already exist, because a re-check clears every Keep and Not duplicates answer and asks about
+  each group again (removals of single copies do not survive it either); rows already left out
+  stay left out.
 - A duplicate check is not a watched run: the header progress bar and Stop do not appear for it. Its
   progress shows in the Duplicates tab as "Checking for duplicates (current/total)".
 - `needsDuplicateCheck` is `!checked || stale`, and false while the duplicates answer is still loading.

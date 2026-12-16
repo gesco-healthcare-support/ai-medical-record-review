@@ -709,14 +709,16 @@ export function ReviewPageClient({
   const showSummarizeBlockers = tab === "review" || tab === "duplicates";
 
   const onRecheck = async () => {
-    // A re-check reclusters from scratch and re-applies a dismissal only to a cluster holding exactly
-    // the same copies, so per-copy removals do not survive it - a pruned group comes back intact.
-    // Warn only when there is something to lose.
+    // A re-check reclusters from scratch and clears every earlier answer (kept copies and "Not
+    // duplicates"), so each group it finds comes back as a new question - the senior reviewer asked
+    // for that so old answers never sit among new pairs. Rows already left out stay out (the check
+    // reads ticked rows only). Warn only when there is something to lose.
     if (
       hasClusters &&
       !window.confirm(
-        "Re-checking finds duplicate groups again from scratch. Copies you removed from a group " +
-          "individually will be asked about again. Continue?",
+        "Re-checking finds duplicate groups again from scratch and shows every group as new: " +
+          "your Keep and Not duplicates answers are cleared and asked about again. Copies you " +
+          "already left out stay left out. Continue?",
       )
     ) {
       return;
@@ -734,7 +736,7 @@ export function ReviewPageClient({
   };
 
   // Starting the FIRST duplicate check, from the Review step. Deliberately no confirm dialog:
-  // onRecheck warns about losing per-copy removals, and on a first run there is nothing to lose.
+  // onRecheck warns that earlier answers are cleared, and on a first run there is nothing to lose.
   const onCheckDuplicates = async () => {
     wf.setBanner("");
     try {

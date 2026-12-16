@@ -1635,11 +1635,12 @@ def test_dedup_document_counts_rows_it_could_not_read(monkeypatch):
     assert rows[2].dupe_group is None
 
 
-def _dedup_rows(doc_id, specs, dates=None, titles=None):
+def _dedup_rows(doc_id, specs, dates=None, titles=None, kept=()):
     """Seed ReviewRows from (start, end, include, dismissed, group, text) tuples + a dedup job id.
 
     ``dates`` / ``titles`` override the per-row metadata, which the accuracy gate reads: the default
     "-" date is UNKNOWN and never matches, so a default-seeded cluster is judged on content alone.
+    ``kept`` lists the row indexes a reviewer kept (`dupe_primary`).
     """
     with get_sessionmaker()() as session:
         for idx, (start, end, include, dismissed, group, text) in enumerate(specs):
@@ -1656,6 +1657,7 @@ def _dedup_rows(doc_id, specs, dates=None, titles=None):
                     flag="-",
                     include=include,
                     dupe_dismissed=dismissed,
+                    dupe_primary=idx in kept,
                     dupe_group=group,
                     source_text=text,
                 )
@@ -1674,10 +1676,11 @@ def _rows_by_idx(doc_id):
         }
 
 
-def test_dedup_document_skips_excluded_rows_and_keeps_an_unchanged_dismissal(monkeypatch):
+def test_dedup_document_skips_excluded_rows_and_asks_a_dismissed_pair_again(monkeypatch):
     """Scope is the rows the reviewer CHECKED - an excluded copy is not read and not clustered - and a
-    dismissed cluster whose copies are unchanged comes back still dismissed, so a settled "not
-    duplicates" stays quiet.
+    re-check asks again about a pair the reviewer dismissed, even with the same copies: every group
+    a run finds is a new question (the senior reviewer, 2026-12-16). Until that date a dismissal
+    of the same copies was re-applied, so old answers sat among new pairs.
 
     Inverted on 2026-08-06. Dedup used to cover every row, on the reasoning that General and
     Depositions are unchecked by default and that is where re-scanned letters live. Depositions became
@@ -1711,10 +1714,10 @@ def test_dedup_document_skips_excluded_rows_and_keeps_an_unchanged_dismissal(mon
     # Its included twin therefore has nothing to pair with and is not a duplicate either.
     assert rows[0].dupe_group is None
     assert rows[0].dupe_dismissed is False
-    # The dismissed pair was re-examined and re-dismissed (same two page ranges).
+    # The dismissed pair was re-examined and comes back with no answer (same two page ranges).
     assert rows[2].dupe_group == rows[3].dupe_group is not None
-    assert rows[2].dupe_dismissed is True
-    assert rows[3].dupe_dismissed is True
+    assert rows[2].dupe_dismissed is False
+    assert rows[3].dupe_dismissed is False
     assert rows[4].dupe_group is None
     # Nothing survives a re-check now, so group ids restart from 1 rather than climbing forever.
     assert min(r.dupe_group for r in rows.values() if r.dupe_group) == 1
@@ -1740,6 +1743,123 @@ def test_dedup_document_resurfaces_a_dismissed_cluster_that_gained_a_copy(monkey
     rows = _rows_by_idx(doc_id)
     assert rows[0].dupe_group == rows[1].dupe_group == rows[2].dupe_group is not None
     assert [rows[i].dupe_dismissed for i in (0, 1, 2)] == [False, False, False]
+
+
+def _cluster(rows, idxs):
+    """The duplicates tab's reading of one group, as `_cluster_needs_review` sees it."""
+    from app.api.documents import _cluster_needs_review
+
+    return _cluster_needs_review([rows[i] for i in idxs])
+
+
+def test_a_recheck_shows_a_kept_copy_in_a_new_group_without_its_kept_mark(monkeypatch):
+    """DEMONSTRATES the senior reviewer's report (2026-12-16). A copy kept in an earlier check joins
+    a NEW group on a re-check; its old "kept" used to ride along, so the tab showed a pair nobody
+    had answered as half answered ("Kept" beside "Also keep"). Now the new group starts with no
+    answer.
+
+    The copy that earlier answer left out stays left out: the run reads only ticked rows and never
+    changes `include`, so a settled keep is not undone - only its mark on the tab goes."""
+    doc_id = _make_user_and_doc(page_count=3)
+    same = "alpha beta gamma delta epsilon zeta eta theta"
+    job_id = _dedup_rows(
+        doc_id,
+        [
+            (1, 1, True, False, 2, same),  # kept in an earlier check
+            (2, 2, False, False, 2, same),  # the copy that keep left out
+            (3, 3, True, False, None, same),  # a new copy, found by this check
+        ],
+        kept=(0,),
+    )
+    monkeypatch.setattr("app.services.dedup.confirm_cluster", lambda members, model=None: members)
+
+    dedup_document(job_id)
+
+    rows = _rows_by_idx(doc_id)
+    assert rows[0].dupe_group == rows[2].dupe_group is not None
+    assert rows[0].dupe_primary is False
+    assert rows[2].dupe_primary is False
+    assert _cluster(rows, (0, 2)) is True
+    # The copy left out earlier stays out and is no longer shown in any group.
+    assert rows[1].include is False
+    assert rows[1].dupe_group is None
+    assert rows[1].dupe_primary is False
+
+
+def test_a_recheck_asks_again_about_a_pair_whose_copies_were_both_kept(monkeypatch):
+    """DEMONSTRATES the second card of the report: two ticked copies that both carry an old
+    "kept" (each kept in an earlier group, or one kept and one "also kept") are grouped again.
+    With the marks carried, the tab called the pair "Resolved" before the reviewer had looked at
+    it (22 groups on the live box). Now it reads "Needs review"."""
+    doc_id = _make_user_and_doc(page_count=2)
+    same = "alpha beta gamma delta epsilon zeta eta theta"
+    job_id = _dedup_rows(
+        doc_id,
+        [(1, 1, True, False, 4, same), (2, 2, True, False, 9, same)],
+        kept=(0, 1),
+    )
+    monkeypatch.setattr("app.services.dedup.confirm_cluster", lambda members, model=None: members)
+
+    dedup_document(job_id)
+
+    rows = _rows_by_idx(doc_id)
+    assert rows[0].dupe_group == rows[1].dupe_group is not None
+    assert [rows[0].dupe_primary, rows[1].dupe_primary] == [False, False]
+    assert rows[0].include is True
+    assert rows[1].include is True
+    assert _cluster(rows, (0, 1)) is True
+
+
+def test_a_recheck_clears_a_kept_mark_on_a_row_that_joins_no_group(monkeypatch):
+    """A kept mark is cleared on every row of the record, not only on the rows grouped again: a mark
+    left on a row that joins no group this time would reappear on the next group it joins."""
+    doc_id = _make_user_and_doc(page_count=2)
+    job_id = _dedup_rows(
+        doc_id,
+        [
+            (1, 1, True, False, 3, "alpha beta gamma delta epsilon zeta eta theta"),
+            (2, 2, True, False, None, "completely different words nothing shared at all here"),
+        ],
+        kept=(0,),
+    )
+    monkeypatch.setattr("app.services.dedup.confirm_cluster", lambda members, model=None: members)
+
+    dedup_document(job_id)
+
+    rows = _rows_by_idx(doc_id)
+    assert rows[0].dupe_group is None
+    assert rows[0].dupe_primary is False
+    assert rows[0].include is True
+
+
+def test_a_failed_recheck_keeps_the_answers_already_given(monkeypatch):
+    """GUARD: the answers go only with a COMPLETED run. A run that dies keeps the last check's
+    groups and the reviewer's answers on them, so nothing already decided is lost to a failed
+    re-check."""
+    doc_id = _make_user_and_doc(page_count=4)
+    same = "alpha beta gamma delta epsilon zeta eta theta"
+    job_id = _dedup_rows(
+        doc_id,
+        [
+            (1, 1, True, False, 1, same),
+            (2, 2, False, False, 1, same),
+            (3, 3, True, True, 2, same),
+            (4, 4, True, True, 2, same),
+        ],
+        kept=(0,),
+    )
+
+    def boom(*a, **k):
+        raise RuntimeError("clustering blew up")
+
+    monkeypatch.setattr("app.services.dedup.cluster_rows", boom)
+
+    dedup_document(job_id)
+
+    rows = _rows_by_idx(doc_id)
+    assert [rows[i].dupe_group for i in range(4)] == [1, 1, 2, 2]
+    assert [rows[i].dupe_primary for i in range(4)] == [True, False, False, False]
+    assert [rows[i].dupe_dismissed for i in range(4)] == [False, False, True, True]
 
 
 def test_dedup_document_failure_leaves_the_previous_clusters_intact(monkeypatch):
