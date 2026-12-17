@@ -11,9 +11,9 @@ rule is for our model.
 
 THE RULE, deterministic, on the stored page text, after segmentation. A row is re-dated to the date
 its first page prints by the month's name when every one of these holds:
-- its date is MM/DD/YYYY, both numbers 12 or less and not equal (else no swap can be read);
-- its first page prints a date by the month's name whose day is the row's month and whose month is
-  the row's day, in the row's year;
+- its date is MM/DD/YYYY and its first page prints a date by the month's name whose day is the
+  row's month and whose month is the row's day, in the row's year (so the day is a month, and the
+  two differ - else the next condition stops it);
 - the row's own date is printed nowhere on its first page, in figures or by the month's name.
 Anything less certain keeps the date it has. No model call.
 """
@@ -85,8 +85,6 @@ def swapped_date(row: dict, page_text_fn: Callable[[int], str]) -> str | None:
     if match is None:
         return None
     month, day, year = (int(part) for part in match.groups())
-    if month > 12 or day > 12 or month == day:
-        return None
     text = page_text_fn(int(row["start"])) or ""
     named = _named_dates(text)
     if (day, month, year) not in named:
