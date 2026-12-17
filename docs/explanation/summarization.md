@@ -429,7 +429,19 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   the audit's). A credential that already closes its element is not respelled: reviewers keep
   `PT.` as written (a replay that respelled them moved 129 retyped titles further from the
   reviewer's and 42 closer), and a second credential after the first (`MD QME`, `OTD OTR/L`)
-  is left alone. Its `without_address()` step drops pieces of the
+  is left alone. Its `without_colons()` step makes a colon between elements the period and its
+  `with_credential_ended()` step makes the comma after an author's credential its period in a
+  line written all in commas (`<NAME>, ATTORNEY, <FIRM>: <TYPE>` reads `<NAME>, ATTORNEY.
+  <FIRM>. <TYPE>`); its `without_places()` step drops a city that stands on its own - as an
+  element, after a facility's dash, as an office (`SIMI VALLEY OFFICE`) or in front of the
+  document type (`ENCINO PRIMARY TREATING ...`) - from the list in `title_places.py`, and keeps
+  one inside a facility's name (`ENCINO ORTHOPEDIC INSTITUTE`). The senior reviewer's error log,
+  2026-12-17: "periods separate the author, the provider and the title, not commas or colons",
+  and "Never include city names in the title unless they are part of a full facility name". A
+  replay over every stored title changed 633; on the 244 a reviewer had retyped, the mean
+  similarity to the reviewer's own title rose 0.803 to 0.827. A line with one comma after the
+  credential (`<NAME>, M.D., <FACILITY>. <TYPE>`) keeps it: reviewers kept that shape more often
+  than not. Its `without_address()` step drops pieces of the
   title that are unmistakably an address (street, suite, city before a state or ZIP, `CA` after a
   city, a phone number) and keeps everything else byte for byte. Since 2026-12-09 it also takes a
   street with its city after it in the same piece (`4240 <STREET> AVENUE <CITY>`), a street a
