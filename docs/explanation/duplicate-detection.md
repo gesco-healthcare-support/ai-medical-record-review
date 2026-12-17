@@ -44,8 +44,7 @@ The worker entry point is `backend/app/worker/tasks.py` `dedup_document()`. The 
 
 ```mermaid
 flowchart TD
-    A["Rows with include = true"] --> B["Snapshot clusters the reviewer dismissed"]
-    B --> C["Read each row's text once<br/>(page-text store, saved as source_text)"]
+    A["Rows with include = true"] --> C["Read each row's text once<br/>(page-text store, saved as source_text)"]
     C --> D["cluster_rows: candidate clusters<br/>same date + category/title join,<br/>Jaccard pre-filter, date join,<br/>cross-date join on high similarity"]
     D --> E{"duplicate_gate passes?"}
     E -->|no| P{"a same-date part of it<br/>passes on its own?"}
@@ -56,14 +55,23 @@ flowchart TD
     F -->|no| H["confirm_groups: model picks the copies,<br/>asked again about the remainder"]
     H --> I["0, 1 or more confirmed groups"]
     I --> N["near_copies: near-identical pairs it left out<br/>(off by default)"]
-    G --> J["One transaction: clear old groups,<br/>number new groups, re-apply dismissals"]
+    G --> J["One transaction: clear old groups and every answer,<br/>number new groups"]
     N --> J
 ```
 
-### 1. Remember what the reviewer dismissed
+### 1. Nothing from the last check is carried over
 
-Before anything is rewritten, the job records each dismissed cluster as the exact set of page ranges
-of its members (`_dismissed_cluster_sets()`), so the answer can be re-applied later.
+Every group a run finds is a new question. When it writes its result (step 7) the job clears
+every earlier answer on the record, the kept copies and "Not duplicates", so each group comes
+back "Needs review". The senior reviewer asked for this on 2026-12-16: an old "kept" used to
+stay on its row and show on whatever new group that row joined, and a dismissal of the same copies
+was re-applied, so new pairs sat among old answers and he could not tell which ones he had
+already clicked. Measured on the live box: 504 re-checks came after an answer on the same record,
+after which 215 groups showed a "kept" nobody gave them (22 read "Resolved" unseen) and 495
+an old "Not duplicates".
+
+What the reviewer settled by leaving a row out stays settled: the run reads ticked rows only and
+never changes `include`, so the copies a "Keep this one" left out are not grouped again.
 
 ### 2. Read each row's text
 
@@ -265,13 +273,13 @@ again.
 
 At the end, in a single transaction, the job:
 
-1. Clears `dupe_group`, `dupe_dismissed` and `dupe_similarity` on every row of the document.
+1. Clears `dupe_group`, `dupe_primary`, `dupe_dismissed` and `dupe_similarity` on every row of
+   the document, ticked or not (step 1).
 2. Numbers the confirmed groups 1..n and writes each member's `dupe_group` and `dupe_similarity`.
-3. Sets `dupe_dismissed` on a group whose exact set of page ranges matches a cluster the reviewer
-   dismissed before. A cluster that gained or lost a copy is a new question and shows again.
+   Every group starts with no answer.
 
-`dupe_primary` (the reviewer's "keep this one" mark) is not cleared. Because nothing is rewritten
-until the end, a run that fails or is cancelled part-way leaves the previous clusters in place.
+Because nothing is rewritten until the end, a run that fails or is cancelled part-way leaves the
+previous clusters, and the answers given on them, in place.
 
 ## The thresholds are a recall dial
 
@@ -314,7 +322,7 @@ Each cluster is resolved with `POST /api/documents/{id}/duplicates/{group}/resol
 | `keep_one` with `primary_idx` ("Keep this one") | The chosen row gets `dupe_primary = true`; every member gets `dupe_dismissed = false`; `include` becomes true only for the chosen row, and only if any member was included before | One copy is summarized. An all-excluded cluster stays excluded, so keeping a copy never adds paperwork to the report. |
 | `keep_another` with `idx` ("Also keep", shown once a copy is kept) | That row also gets `dupe_primary = true` and `dupe_dismissed = false`; its `include` copies the kept copies' inclusion | For a group holding two different documents, such as a left and a right study on the same date whose titles do not say which side (titles that do are never grouped, step 3), where each needs one copy in the report. Refused with 400 when no copy is kept yet. |
 | `unkeep` with `idx` ("Undo" on an extra kept copy) | That row's `dupe_primary` and `include` become false | Reverses `keep_another`. Refused with 400 on the last kept copy; choosing a different single copy is `keep_one`. |
-| `dismiss` ("Not duplicates") | Every member gets `dupe_dismissed = true`, `dupe_primary = false`; `include` is untouched | The cluster is marked as not duplicates, and stays dismissed on a later run while its set of copies is unchanged. |
+| `dismiss` ("Not duplicates") | Every member gets `dupe_dismissed = true`, `dupe_primary = false`; `include` is untouched | The cluster is marked as not duplicates until the next check, which asks about every group again (step 1). |
 | `remove_member` with `idx` ("Not a duplicate" on one row) | That row leaves the group: `dupe_group`, `dupe_primary` and `dupe_dismissed` cleared, `include` reset to its category's `summarize_default` | For a mixed cluster. If fewer than two rows remain, the group dissolves and the remaining row is reset the same way. |
 
 ```mermaid
@@ -327,9 +335,10 @@ stateDiagram-v2
     NeedsReview --> [*]: remove_member, fewer than 2 left
     Resolved --> Dismissed: dismiss
     Dismissed --> Resolved: keep_one
-    Resolved --> [*]: re-run no longer confirms it
-    Dismissed --> Dismissed: re-run, same copies
-    Dismissed --> NeedsReview: re-run, copies changed
+    Resolved --> NeedsReview: re-run, 2+ copies still ticked
+    Resolved --> [*]: re-run, fewer than 2 copies ticked
+    Dismissed --> NeedsReview: re-run confirms it again
+    Dismissed --> [*]: re-run no longer confirms it
 ```
 
 The tab shows "Needs review", "Resolved" (fewer than two members still included, or every
@@ -344,7 +353,7 @@ Saving the rows in the editor recreates them (`_store_rows()` in `backend/app/ap
 so the dedup fields are carried across by exact page range:
 
 - A row whose `(start, end)` is unchanged keeps its `source_text`, group, primary mark, dismissal
-  and similarity.
+  and similarity, until the next check clears the answers (step 1).
 - A row whose range changed (merge, split, boundary move) starts fresh: no text, no group.
 - If a changed row belonged to a group, the surviving members of that group lose their dismissal,
   because the reviewer never judged the new set.

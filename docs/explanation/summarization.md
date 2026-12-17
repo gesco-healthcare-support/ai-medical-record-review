@@ -420,7 +420,16 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   front (`ACUPUNCTURE VISIT NOTE`), anything else follows a comma (`X-RAY OF THE CHEST, PA AND
   LATERAL`). A replay over every stored title changed 2,545 and left no spaced dash; of the 477 a
   reviewer had retyped, 255 came closer to the reviewer's own and 11 went further (a reviewer who
-  kept a site). Its `without_address()` step drops pieces of the
+  kept a site). Its `without_bars()` step makes a bar between elements the period, and its
+  `with_credential_closed()` step closes an author's credential that runs into the next element
+  (`<NAME>, LAC THERAPY NOTES` reads `<NAME>, L.AC. THERAPY NOTES`), in the spelling reviewers
+  type (M.D. 1,442 against MD 23 on the live box); PA-C, FNP-C and the like keep their spelling
+  and only get the period. Both came from the audit's corrected titles (the senior reviewer,
+  2026-12-16, on our model; on the live box 3 titles with a bar and 90 run-ons, 87 of them
+  the audit's). A credential that already closes its element is not respelled: reviewers keep
+  `PT.` as written (a replay that respelled them moved 129 retyped titles further from the
+  reviewer's and 42 closer), and a second credential after the first (`MD QME`, `OTD OTR/L`)
+  is left alone. Its `without_address()` step drops pieces of the
   title that are unmistakably an address (street, suite, city before a state or ZIP, `CA` after a
   city, a phone number) and keeps everything else byte for byte. Since 2026-12-09 it also takes a
   street with its city after it in the same piece (`4240 <STREET> AVENUE <CITY>`), a street a

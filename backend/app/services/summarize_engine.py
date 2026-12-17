@@ -3480,14 +3480,109 @@ def without_dashes(line: str) -> str:
     return lead + ". ".join(e for e in elements if e) + end + trail
 
 
+# NO BAR IN A TITLE, AND THE AUTHOR'S CREDENTIAL CLOSES ITS ELEMENT. TITLE_PROMPT asks for
+# "AUTHOR, CREDENTIALS. FACILITY. DOCUMENT TYPE." with the credentials written with periods. The
+# senior reviewer, 2026-12-16, on the self-hosted model: titles "messed up" with bars between the
+# elements ("<NAME>, LAC | <CLINIC> - <SITE> | TREATMENT PROGRESSION") or "missing periods"
+# ("<NAME>, LAC THERAPY NOTES", the credential running into the document type). Both were the
+# AUDIT's corrected titles; its prompt only asks it to keep "the capitalised header form it
+# already uses".
+# Measured on the live box (Gemini) the same day, over 26,186 summaries: 3 titles carried a bar and
+# 90 a credential with no period running into a facility or a type (87 of them the audit's). So:
+#   - a bar between elements becomes the period, the separator the format uses;
+#   - an author's credential that runs into the next element is closed with its period, in the
+#     spelling reviewers type (`_HOUSE_CREDENTIALS`: M.D. 1,442 against MD 23, D.C. 399 against
+#     19, L.AC. 196 against 33). Where reviewers had closed such a run-on themselves they wrote the
+#     dotted form 8 times and the plain one 3. A credential reviewers write without periods (PA-C,
+#     FNP-C, OTD ...) keeps its spelling and only gets the period.
+# A credential that already closes its element is NOT respelled: reviewers keep "PT." or "MD." as
+# the model wrote it (a replay that respelled them moved 129 retyped titles away from what the
+# reviewer typed and 42 closer). A second credential or degree after the first ("<NAME>, MD QME",
+# "OTD OTR/L") is left alone: it is not the next element.
+_HOUSE_CREDENTIALS = {
+    "MD": "M.D.",
+    "DO": "D.O.",
+    "DC": "D.C.",
+    "PT": "P.T.",
+    "PTA": "P.T.A.",
+    "DPT": "D.P.T.",
+    "LAC": "L.AC.",
+    "PA": "P.A.",
+    "NP": "N.P.",
+    "RN": "R.N.",
+    "LVN": "L.V.N.",
+    "DPM": "D.P.M.",
+    "OD": "O.D.",
+    "DDS": "D.D.S.",
+    "PSYD": "PSY.D.",
+}
+# Credentials reviewers write as they come - only closed with a period when they run on.
+_PLAIN_CREDENTIALS = frozenset(
+    {"PA-C", "FNP", "FNP-C", "FNP-BC", "OT", "OTR", "OTD", "DNP", "MPT", "RPT", "COTA", "APRN"}
+)
+_CREDENTIAL_TOKEN = re.compile(r"([A-Z][A-Z.\-]{0,9}[A-Z]|[A-Z])(\.?)")
+# Second credentials seen after a first one that the lists above do not hold.
+_SECOND_CREDENTIALS = frozenset({"PHD", "OTR/L"})
+
+
+def _is_another_credential(word: str) -> bool:
+    """Whether ``word`` (stripped of its end punctuation) is a credential or a degree of its own."""
+    bare = word.replace(".", "")
+    return (
+        word in _DEGREES
+        or bare in _DEGREES
+        or bare in _HOUSE_CREDENTIALS
+        or bare in _PLAIN_CREDENTIALS
+        or bare in _SECOND_CREDENTIALS
+    )
+
+
+def without_bars(line: str) -> str:
+    """A header line with each bar between its elements made the period - see the note above.
+    Returns ``line`` itself unless it has a bar."""
+    if "|" not in (line or ""):
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    stripped = line.strip()
+    end = "." if stripped.endswith(".") else ""
+    elements = [e for e in (part.strip(" .") for part in stripped.split("|")) if e]
+    return lead + ". ".join(elements) + end + trail
+
+
+def with_credential_closed(line: str) -> str:
+    """A header line whose author's credential runs into the next element, closed with its period
+    - see the note above. Returns ``line`` itself in every other case."""
+    name, sep, rest = (line or "").partition(", ")
+    token = _CREDENTIAL_TOKEN.match(rest) if sep else None
+    if token is None or token.group(2) or not _AUTHOR_NAME.fullmatch(name.strip()):
+        return line
+    if _PRACTICE_KIND.search(name.strip()) or _DISCIPLINE.search(name):
+        return line  # a facility before the comma, not a person
+    spelled = token.group(1)
+    key = spelled.replace(".", "")
+    after = rest[token.end() :]
+    if key not in _HOUSE_CREDENTIALS and key not in _PLAIN_CREDENTIALS:
+        return line
+    if not after.startswith(" ") or not after.strip():
+        return line  # closed by a comma, or the line ends: nothing runs on
+    following = after.split()[0].strip(".,")
+    if not following[:1].isalpha():
+        return line  # "<CITY>, PA 19104": a state and its ZIP code, not a credential
+    if _is_another_credential(following):
+        return line  # a second credential, not the next element
+    house = _HOUSE_CREDENTIALS.get(key, spelled)
+    return f"{name}, {house if house.endswith('.') else house + '.'}{after}"
+
+
 def tidy_title(title: str) -> str:
     """The deterministic clean-up every generated and every delivered title goes through: no
-    license number (`without_license_numbers`), no date (`without_dates`), no spaced dash
-    (`without_dashes`), no address (`without_address`), the author first-name-first, a health
-    system's name only, and one name for a PR-2 (`tidy_report_type`). Safe on a stored title: its
-    decoration is kept where it was."""
+    license number (`without_license_numbers`), no date (`without_dates`), no bar
+    (`without_bars`), no credential running into the next element (`with_credential_closed`),
+    no spaced dash (`without_dashes`), no address (`without_address`), the author
+    first-name-first, a health system's name only, and one name for a PR-2
+    (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
-    core = without_address(without_dashes(core))
+    core = without_address(without_dashes(with_credential_closed(without_bars(core))))
     return tidy_report_type(tidy_author_and_facility(head + core + tail))
 
 
