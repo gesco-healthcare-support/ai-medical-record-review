@@ -54,8 +54,18 @@ _AUTHOR = "JANE ROE, M.D. VALLEY ORTHOPEDICS"
         ),
         # no author: the type alone
         ("WORK STATUS REPORT", _PR2, _PR2),
+        # the piece's own author is not carried over
+        (f"{_AUTHOR}. WORK STATUS", "PR-2 Progress Report - Kim Lee, M.D.", f"{_AUTHOR}. {_PR2}"),
     ],
-    ids=["work status", "rfa", "dfr", "initial evaluation", "pr-4", "no author"],
+    ids=[
+        "work status",
+        "rfa",
+        "dfr",
+        "initial evaluation",
+        "pr-4",
+        "no author",
+        "piece author after",
+    ],
 )
 def test_a_form_type_becomes_the_reports(title, priority, expected):
     """DEMONSTRATES: the form's type is replaced; the author and facility stay."""
@@ -72,6 +82,7 @@ def test_a_form_type_becomes_the_reports(title, priority, expected):
         (f"{_AUTHOR}. WORK STATUS", None),  # no priority piece
         (f"{_AUTHOR}. WORK STATUS", ""),
         (_AUTHOR, _PR2),  # the author alone
+        (f"{_AUTHOR}. WORK STATUS", "Kim Lee, M.D., PR-2 Progress Report"),  # two authors
     ],
     ids=[
         "already a report",
@@ -81,6 +92,7 @@ def test_a_form_type_becomes_the_reports(title, priority, expected):
         "none",
         "empty",
         "author only",
+        "piece names an author",
     ],
 )
 def test_every_other_title_is_kept(title, priority):

@@ -3155,14 +3155,16 @@ def cover_volume(text: str | None) -> str | None:
 # (`PRIORITY_DOCUMENT`: a PR-2 or PR-4, a doctor's first report, an initial evaluation, report or
 # consultation, a permanent and stationary report), the type becomes that piece's own type - its
 # segmentation title, tidied like any title (`tidy_title`, so a PR-2 gets the form's printed name).
-# The rest of the title - author and facility - stays. `visit_merge.priority_piece_title` finds the
-# piece and `seed_title_pages` hands it down as ``priority_title``.
+# The rest of the title - author and facility - stays. A piece whose tidied type still names an
+# author ("NAME, M.D., PR-2 ...") is not used, so a title never carries two authors.
+# `visit_merge.priority_piece_title` finds the piece and `seed_title_pages` hands it down as
+# ``priority_title``.
 #
-# Measured read-only on the live box, 2026-12-17, over every stored summary: 94 category 1 and 2
-# titles would change. Of the 66 a reviewer had retyped, 51 now carry exactly the reviewer's
-# document type and 61 come closer to the reviewer's title (5 further); mean similarity 0.632 ->
-# 0.885. No reviewer kept the form's type. 88 more rows titled as a form hold no priority piece and
-# keep their title.
+# Measured read-only on the live box, 2026-12-17, over every stored summary: 93 category 1 and 2
+# titles would change. Of the 65 a reviewer had retyped, 50 now carry exactly the reviewer's
+# document type and 60 come closer to the reviewer's title (5 further); mean similarity 0.631 ->
+# 0.884. No reviewer kept the form's type. 88 more rows titled as a form hold no priority piece and
+# keep their title, and one whose piece's type names an author keeps it too.
 _LESSER_FORM = re.compile(
     r"WORK (?:ACTIVITY )?STATUS|REQUEST FOR AUTHORIZATION|\bRFA\b|PROOF OF SERVICE|BILLING"
     r"|PATIENT HISTORY|DEMOGRAPHIC|REGISTRATION|PRESCRIPTION|REFERRAL|X-?RAY|SUPERBILL"
@@ -3185,7 +3187,7 @@ def with_priority_type(title: str, priority_title) -> str:
     new_type = piece[-1] if piece else ""
     if not PRIORITY_DOCUMENT.search(new_type) or _LESSER_FORM.search(new_type):
         return title
-    if not names_a_document(new_type):
+    if ", " in new_type or not names_a_document(new_type):
         return title
     return tidy_title(". ".join([*elements[:-1], new_type]))
 

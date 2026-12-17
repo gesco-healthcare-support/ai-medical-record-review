@@ -381,13 +381,14 @@ report, an initial evaluation, report or consultation, or a permanent and statio
 (`visit_merge.priority_piece_title()`, seeded as `row["priority_title"]` with the title pages;
 `summarize_engine.with_priority_type()`, applied by `_row_title` to the generated title and the
 audit's corrected title). The piece's segmentation title is tidied like any title, so a PR-2 gets
-the form's printed name; the author and the facility stay. The senior reviewer's error log,
+the form's printed name; the author and the facility stay, and a piece whose type still names an
+author is not used. The senior reviewer's error log,
 2026-12-17: "it should prioritize certain titles when applicable, such as Primary Treating
 Physician's Progress Report, or just Progress Report. Or in the case of category 2, Doctor's First
 Report ... or Initial Evaluation." Measured read-only on the live box the same day over every stored
-summary: 94 titles would change; of the 66 a reviewer had retyped, 51 now carry exactly the
-reviewer's document type and 61 come closer to the reviewer's title (5 further; mean similarity
-0.632 to 0.885); no reviewer kept the form's type. A row titled as a form with no priority piece
+summary: 93 titles would change; of the 65 a reviewer had retyped, 50 now carry exactly the
+reviewer's document type and 60 come closer to the reviewer's title (5 further; mean similarity
+0.631 to 0.884); no reviewer kept the form's type. A row titled as a form with no priority piece
 keeps its title (88).
 
 The facility is read the same way, from the image as well as the OCR, because a logo or stylised
