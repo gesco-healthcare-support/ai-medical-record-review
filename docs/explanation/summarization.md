@@ -693,10 +693,16 @@ When a summarize run ends, every summary of the record also gets what the pages 
 `hard_to_read` when at least half its pages did not read as text (not read, almost no letters,
 or fewer than half the words look like words), and `pages_missing` when every page prints a
 "k of n" page label, the numbers skip or stop short, and the missing pages are on no page of the
-record. With the manual check they are the reasons of the Summaries tab's "Needs a look" flag
-(the senior reviewer, 2026-12-09). Measured on the live box: about 1% of ticked rows are hard to
-read and about 1% have pages missing; neither could be checked against what reviewers did, so
-both only ask for a look.
+record. A third reason reads the record's other summaries: `like_flagged` when a summary has no
+manual check but at least two thirds of its author's summaries in the same category (three or
+more; the author is the title's `NAME, CREDENTIAL` element) have one. The manual check is the
+segmentation model's reading of each row's pages, so one author's hand-written chart notes get it
+unevenly; the senior reviewer's error log of 2026-12-17 found such notes unmarked beside their
+author's marked ones. With the manual check they are the reasons of the Summaries tab's "Needs a
+look" flag (the senior reviewer, 2026-12-09). Measured on the live box: about 1% of ticked rows are
+hard to read and about 1% have pages missing; `like_flagged` adds the reason to 479 of 26,293
+stored summaries (213 of 1,056 records). None of the three could be checked against what reviewers
+did, so all only ask for a look.
 
 ## House style on the body
 

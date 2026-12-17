@@ -198,7 +198,8 @@ export type SummaryItem = {
    *  `work_status`, `identification` or `cut_short`; null without one. Absent: an older server. */
   manualCheckReason?: string | null;
   /** What the pages behind the entry say about it (backend `summary_checks`): `hard_to_read`,
-   *  `pages_missing`. Absent or empty: nothing, or not checked (an older server or record). */
+   *  `pages_missing`, `like_flagged`. Absent or empty: nothing, or not checked (an older server or
+   *  record). */
   pageChecks?: string[];
   excluded: boolean;
   edited: boolean;
