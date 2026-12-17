@@ -222,3 +222,21 @@ def test_a_deposition_keeps_its_testimony_pages(monkeypatch):
     se._row_images("/x.pdf", {"start": 418, "end": 440}, 422, 433)
     assert calls == [(422, 433, 15)]
     assert "9" in image_pages._DEPOSITION_CATEGORIES
+
+
+def test_the_image_check_reads_the_chosen_pages(monkeypatch):
+    """DEMONSTRATES: the audit's check of deleted numbers against the pages renders the chosen
+    pages, the body's own."""
+    calls = _renders(monkeypatch)
+    sent = []
+
+    class _Provider:
+        def generate_structured(self, **kwargs):
+            sent.append(kwargs["parts"])
+            raise RuntimeError("stub: the reply is not what this test is about")
+
+    monkeypatch.setattr(se, "get_provider", lambda: _Provider())
+    row = {"start": 1, "end": 30, "image_pages": [1, 22]}
+    assert se._numbers_on_the_page("m", "/x.pdf", row, {"42"}) == set()
+    assert calls == [(1, 1, 1), (22, 22, 1)]
+    assert sent[0][:2] == ["IMG1", "IMG22"]
