@@ -44,8 +44,8 @@ _AUTHOR = "JANE ROE, M.D. VALLEY ORTHOPEDICS"
         ),
         (
             f"{_AUTHOR}. PRESCRIPTION",
-            "Initial Orthopedic Evaluation",
-            f"{_AUTHOR}. INITIAL ORTHOPEDIC EVALUATION",
+            "Initial Evaluation",
+            f"{_AUTHOR}. INITIAL EVALUATION",
         ),
         (
             f"{_AUTHOR}. PATIENT HISTORY FORM",
