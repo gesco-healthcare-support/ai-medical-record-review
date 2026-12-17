@@ -562,7 +562,9 @@ The workbench combines them (`frontend/lib/review-rows.ts`):
 - **"Check category"** (`categoryToCheck()`, with the reason worked out on the server by
   `backend/app/services/row_checks.py` and sent as `category_check`): a category-1 row titled only
   "progress note", "follow-up" or "progress report"; a row in 1, 2, 4, 10, 11 or 13 placed by the
-  model rather than a title rule; a category-3 row whose pages print no impression or findings. It
+  model rather than a title rule; a category-3 row whose pages print no impression or findings; a
+  row outside General every page of which has been read and carries almost no text (blank pages,
+  a stamp only, a form nobody filled in - checked first). It
   is part of the rows step's "Needs a look" filter. Each reason is measured in `row_checks.py`.
 - **Guessed category** (`categoryWasGuessed()`): a row outside General whose `method` is anything
   but `rules` or `llm+embedding`. Shown on the Summaries tab only: on the rows step it gave way to

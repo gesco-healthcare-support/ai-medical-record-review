@@ -66,6 +66,16 @@ describe("RowsTable unidentified rows", () => {
     expect(chips[0]).toHaveAttribute("title", CATEGORY_CHECK_HINTS.no_findings);
   });
 
+  it("says on hover when a row's pages carry almost no text", () => {
+    // The senior reviewer's error log, 2026-12-17: blank pages and an unfilled form were filed as
+    // a report and summarized with no flag.
+    renderTable({ checkReasons: new Map([["b", "blank_pages"]]) });
+    const chips = screen.getAllByText("Check category");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveAttribute("title", CATEGORY_CHECK_HINTS.blank_pages);
+    expect(CATEGORY_CHECK_HINTS.blank_pages).toMatch(/almost no text/);
+  });
+
   it("chips nothing when no category needs a look", () => {
     renderTable({ checkReasons: new Map() });
     expect(screen.queryByText("Check category")).toBeNull();

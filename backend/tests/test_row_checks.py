@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.db import get_sessionmaker
 from app.models import PageText, ReviewRow
 from app.services.row_checks import (
+    BLANK_PAGES,
     MODEL_CATEGORY,
     NO_FINDINGS,
     VISIT_TITLE,
@@ -221,3 +222,45 @@ async def test_a_model_placed_row_carries_its_check_until_it_is_refiled(authed):
     ).status_code == 200
     got = (await client.get(f"/api/documents/{doc_id}")).json()["rows"]
     assert "category_check" not in got[0]
+
+
+# --- pages with almost no text (2026-12-17) -------------------------------------------------------
+
+
+def test_a_blank_row_outside_general_needs_a_look_first():
+    """DEMONSTRATES: the reason is checked first, ahead of a bare visit title or a model category."""
+    assert category_check("2", "Doctor's First Report", "rules", blank=True) == BLANK_PAGES
+    assert category_check("1", "Progress Note", "llm-disagree", blank=True) == BLANK_PAGES
+    assert category_check("100", "Blank Pages", "rules", blank=True) is None
+
+
+async def test_a_record_s_blank_rows_get_the_reason(authed):  # noqa: F811
+    """DEMONSTRATES: every page read and almost empty - a stamp only, an unfilled form's lines.
+    GUARDS: General, a page with text, a page not read yet, a page that failed to read."""
+    client, _ = authed
+    rows = [
+        {"start": 1, "end": 2, "category": "2", "title": "Doctor's First Report"},
+        {"start": 3, "end": 3, "category": "100", "title": "Blank Page"},
+        {"start": 4, "end": 5, "category": "2", "title": "Doctor's First Report"},
+        {"start": 6, "end": 7, "category": "1", "title": "PR-2 Progress Report"},
+        {"start": 8, "end": 8, "category": "1", "title": "PR-2 Progress Report"},
+    ]
+    doc_id = await _record(client, rows, pages=8)
+    stamp = "000181"
+    _store_pages(
+        doc_id,
+        {
+            1: stamp,
+            2: "Name: ____ Date: ____",
+            3: stamp,
+            4: stamp,
+            5: _REPORT_TEXT,
+            6: stamp,
+            8: "",
+        },
+        failed={8},
+    )
+
+    checks = _checks(doc_id, rows)
+
+    assert checks == {(1, 2): {"reason": BLANK_PAGES, "category": "2"}}

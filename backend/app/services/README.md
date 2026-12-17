@@ -27,6 +27,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | | `evaluation_pieces.py` | Finds the rows that continue a QME/AME evaluation cut at its records review, marks them as suggested merges (`SUGGEST_EVALUATION_PIECES`) and merges them into the evaluation in the reviewer's copy (`AUTO_MERGE_EVALUATION_PIECES`), both on by default. |
 | | `visit_merge.py` | One visit's same-date pieces: merged when the model confirms one provider (`MERGE_VISIT_PIECES`), merged with no model call for the reviewer's copy (`AUTO_MERGE_VISIT_PIECES`), or hinted (`VISIT_MERGE_HINTS`); all off by default. Also the pages a summary title is read from when a visit row opens or ends on an RFA or a work status (`seed_title_pages`). |
 | | `evaluator_letters.py` | Tells a letter to the evaluator (an advocacy or interrogatory letter) from the evaluator's report: such a row filed 12 or 13 near the front of the record is filed General and titled ADVOCACY LETTER. |
+| | `date_order.py` | Puts back a row's date whose day and month were read the wrong way round, against the date its first page prints by the month's name. |
 | | `admission_dates.py` | Dates a hospital paper with no date of service and no signed date by its admission date, not its discharge date (the senior reviewer's order). |
 | | `summary_doi.py` | Reads each row's date of injury; formats the DOI prefix for summaries. |
 | | `deposition_pages.py` | Finds a deposition transcript's own printed page numbers. |

@@ -427,16 +427,17 @@ def test_the_visit_merge_does_not_ask_about_a_pr4(prev, row):
     [
         # the RFA before the PR-2: no hint, it would open the row on the form
         ([_row(1, 1, "10", "REQUEST FOR AUTHORIZATION"), _row(2, 3)], [False, False]),
-        # a work status before the PR-4: the same
-        ([_row(1, 1, "100", "WORK STATUS REPORT"), _PR4_PAGE], [False, False]),
+        # an RFA before a PR-4: the same
+        ([_row(1, 1, "10", "REQUEST FOR AUTHORIZATION"), _PR4_PAGE], [False, False]),
         # a PR-2, its RFA page, the PR-2's next page: both boundaries, the row opens on the PR-2
         ([_PR2, _RFA, _row(4, 5)], [False, True, True]),
     ],
-    ids=["rfa+pr2", "work status+pr4", "pr2+rfa+pr2"],
+    ids=["rfa+pr2", "rfa+pr4", "pr2+rfa+pr2"],
 )
-def test_no_hint_opens_a_row_on_an_rfa_or_a_work_status(rows, expected):
-    """DEMONSTRATES 2026-11-24: a hint below a form is given only when the form is hinted into the
-    visit above it - applying the hints never makes a row that opens on the form."""
+def test_no_hint_opens_a_row_on_an_rfa(rows, expected):
+    """DEMONSTRATES 2026-11-24: a hint below an RFA is given only when the RFA is hinted into the
+    visit above it - applying the hints never makes a row that opens on the form. A work status is
+    the one exception, below."""
     out, _ = visit_merge.hint_visit_pieces([dict(r) for r in rows])
     assert [bool(r.get("suggest_merge")) for r in out] == expected
 
@@ -495,3 +496,49 @@ def test_merged_pieces_are_not_hinted_as_well(monkeypatch):
     rows = _segment_with_hints(monkeypatch, hints=True, merge=True)
     assert [(r["start"], r["end"]) for r in rows] == [(1, 3)]
     assert not rows[0].get("suggest_merge")
+
+
+# A WORK STATUS BEFORE ITS VISIT IS HINTED (2026-12-17). The senior reviewer's error log asked for a
+# merge flag on a work status slip and the first report after it, and on a work status report and the
+# progress report after it. On the live box reviewers joined such a work status into the same-date
+# PR-2 274 times of 321 and into a PR-4 22 of 40.
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [_row(1, 1, "1", "WORK STATUS REPORT"), _row(2, 4)],
+        [_row(1, 1, "100", "WORK STATUS"), _row(2, 4)],
+        [_row(1, 1, "1", "WORK ACTIVITY STATUS REPORT"), _PR4_PAGE],
+        [_row(1, 1, "1", "RETURN TO WORK"), _row(2, 4, "2", "DOCTOR'S FIRST REPORT")],
+    ],
+    ids=["ws1+pr2", "ws100+pr2", "activity status+pr4", "return to work+dfr"],
+)
+def test_a_work_status_before_its_visit_is_hinted(rows):
+    """DEMONSTRATES: the boundary below the work status is hinted - and only hinted."""
+    out, hinted = visit_merge.hint_visit_pieces([dict(r) for r in rows])
+    assert [bool(r.get("suggest_merge")) for r in out] == [False, True]
+    assert hinted == 1
+    assert visit_merge.candidate_indices([dict(r) for r in rows]) == []
+    merged, stats = visit_merge.auto_merge_visit_pieces([dict(r) for r in rows])
+    assert len(merged) == 2
+    assert stats["merged"] == 0
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # a therapy note after the work status
+        [_row(1, 1, "1", "WORK STATUS REPORT"), _THERAPY_2],
+        # another date
+        [_row(1, 1, "1", "WORK STATUS REPORT", date="02/03/2026"), _row(2, 4)],
+        # no date known
+        [_row(1, 1, "1", "WORK STATUS REPORT", date="-"), _row(2, 4, date="-")],
+        # a study after it
+        [_row(1, 1, "1", "WORK STATUS REPORT"), _row(2, 2, "3", "X-RAY OF THE KNEE")],
+    ],
+    ids=["ws+therapy", "other date", "no date", "ws+study"],
+)
+def test_a_work_status_before_anything_else_is_not_hinted(rows):
+    """GUARD: only a PR-2 or a PR-4 of the same known date."""
+    out, hinted = visit_merge.hint_visit_pieces([dict(r) for r in rows])
+    assert [bool(r.get("suggest_merge")) for r in out] == [False, False]
+    assert hinted == 0
