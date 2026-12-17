@@ -519,7 +519,8 @@ def test_a_work_status_before_its_visit_is_hinted(rows):
     assert hinted == 1
     assert visit_merge.candidate_indices([dict(r) for r in rows]) == []
     merged, stats = visit_merge.auto_merge_visit_pieces([dict(r) for r in rows])
-    assert len(merged) == 2 and stats["merged"] == 0
+    assert len(merged) == 2
+    assert stats["merged"] == 0
 
 
 @pytest.mark.parametrize(
