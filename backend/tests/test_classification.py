@@ -1009,10 +1009,12 @@ def test_a_more_specific_document_outranks_activity_status(title, expected):
 
 # "work ability" and "work capacity" are plausible siblings that appear on ZERO titles on the box,
 # so they stay out. Same reasoning as test_work_capacity_is_not_claimed_without_evidence, restated
-# here so widening the phrase later is a decision rather than drift from this change.
+# here so widening the phrase later is a decision rather than drift from this change. An employer's
+# WORKABILITY FORM is claimed since 2026-12-17 (100, the senior reviewer's error log - see
+# test_the_december_17_rules), so "Work Ability Form" left this list then.
 @pytest.mark.parametrize(
     "title",
-    ["Work Ability Form", "Work Capacity Evaluation", "Activity Log", "Status Report"],
+    ["Work Capacity Evaluation", "Activity Log", "Status Report"],
 )
 def test_no_rule_is_claimed_for_the_unobserved_siblings(title):
     assert classification.match_rules(title) is None
@@ -1722,8 +1724,10 @@ def test_a_referral_is_not_summarized(title):
 @pytest.mark.parametrize(
     ("title", "expected"),
     [
-        ("Acupuncture Referral", "5"),  # every document-type rule above still wins
-        ("Chiropractic Referral", "5"),
+        # A THERAPY referral is left out since 2026-12-17 by the therapy paperwork rule (the
+        # senior reviewer's error log), the same answer this rule gives.
+        ("Acupuncture Referral", "100"),
+        ("Chiropractic Referral", "100"),
         ("Referral for MRI Lumbar Spine", "3"),
         # An email is administrative however it is titled (#220). UNANCHORED, `\breferrals?\b`
         # claimed this one and turned an email into an authorization request, because a
@@ -3055,8 +3059,9 @@ def test_a_pt_progress_note_is_no_longer_left_to_the_pages_on_our_model():
         ("Protime PT Report", None),
         ("Prothrombin Time (PT) Report", None),
         ("PT INR Monitoring Visit", None),
-        # "PT" with no visit word: a doctor's referral, an authorization.
-        ("PT Referral", None),
+        # "PT" with no visit word: a doctor's referral (left out since 2026-12-17 by the therapy
+        # paperwork rule), an authorization.
+        ("PT Referral", "100"),
         ("PT Authorization", "100"),
         # "PTP" is the primary treating physician, not "PT".
         ("PTP Progress Report", "1"),
@@ -3410,7 +3415,8 @@ def test_the_reviewers_december_11_titles(title, before, after):
         ("Primary Treating Physician's Medical-Legal Follow-up Evaluation", "1"),
         ("Primary Treating Physician's Progress Report (PR-2)", "1"),
         ("Primary Treating Physician's Supplemental Medical-Legal Evaluation", None),
-        ("Initial Orthopedic Evaluation", None),
+        # A treating doctor's initial evaluation answers 2 since 2026-12-17 (its own rule).
+        ("Initial Orthopedic Evaluation", "2"),
         ("Primary Treating Physician's Initial Chiropractic Evaluation", "5"),
         ("Primary Treating Physician's Initial Evaluation Request for Authorization", "2"),
         ("QME Initial Evaluation Primary Treating Physician", "13"),
@@ -3600,4 +3606,93 @@ def test_a_functional_capacity_evaluation_is_a_study(title, before):
 )
 def test_the_fce_rule_leaves_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rule existed."""
+    assert classification.match_rules(title) == expected
+
+
+# THE SENIOR REVIEWER'S ERROR LOG, 2026-12-17. Every "before" is what the title answered before the
+# rule: None means the model decided it.
+@pytest.mark.parametrize(
+    "title, before, after",
+    [
+        # Legal forms sent with a referral packet: not summarized.
+        ("Request for Summary Rating Determination - QME Report", "13", "100"),
+        (
+            "Request for Summary Rating Determination of Qualified Medical Evaluator's Report",
+            "13",
+            "100",
+        ),
+        ("Summary Rating Determination", None, "100"),
+        ("Employee's Disability Questionnaire", None, "100"),
+        ("Disability Questionnaire", None, "100"),
+        # A supplemental report that spells the evaluator out.
+        ("Supplemental Orthopaedic Panel Qualified Medical Evaluation Report", None, "12"),
+        ("SUPPLEMENTAL ORTHOPAEDIC PANEL QUALIFIED MEDICAL EVALUATION REPORT", None, "12"),
+        ("Agreed Medical Evaluation Supplemental Report", None, "12"),
+        ("Supplemental to Panel Qualified Medical Evaluation", None, "12"),
+        ("Panel Qualified Medical Evaluator's Supplemental Report", "13", "12"),
+        # A therapy prescription, referral or order.
+        ("Physical Therapy Prescription", "5", "100"),
+        ("PHYSICAL THERAPY PRESCRIPTION", "5", "100"),
+        ("Physical Therapy Referral Form", "5", "100"),
+        ("Referral to Physical Therapy", "5", "100"),
+        ("Chiropractic Referral", "5", "100"),
+        ("Acupuncture Prescription", "5", "100"),
+        ("PT Order", None, "100"),
+        # A treating doctor's initial evaluation.
+        ("Specialist Transcription - Initial Orthopedic Surgeon Evaluation", None, "2"),
+        ("Initial Orthopaedic Surgeon Evaluation", None, "2"),
+        ("Initial Orthopedic Evaluation", None, "2"),
+        ("Initial Spine Surgeon Evaluation", None, "2"),
+        ("Initial Physician Examination", None, "2"),
+        ("Orthopedic Initial Evaluation and Request for Authorization", "10", "2"),
+        # An email's subject line, and an employer's workability form.
+        ("Fw: Patient Name (AME 12/18/2026)", "13", "100"),
+        ("WC7892 Fw: Patient Name (AME 12/18/2026)", "13", "100"),
+        ("FWD: QME appointment", "100", "100"),
+        ("RE: Patient Name - AME", "13", "100"),
+        ("Target Workability Form", None, "100"),
+        ("Work Ability Form", None, "100"),
+    ],
+)
+def test_the_december_17_rules(title, before, after):
+    """DEMONSTRATES: each title answers ``after``; it answered ``before``."""
+    assert classification.match_rules(title) == after
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # A letter, notice or request about a supplemental report is paperwork.
+        ("Letter to Request Panel Qualified Medical Evaluator Supplemental", "100"),
+        ("Request for Supplemental Report from the Qualified Medical Evaluator", "100"),
+        ("Notice of Supplemental Qualified Medical Evaluation", None),
+        # The token rule keeps its titles.
+        ("Supplemental QME Report", "12"),
+        ("Supplemental Report in Response to Your Request", None),
+        # A therapist's own note keeps 5, and an RFA for therapy is a request.
+        ("Physical Therapy Initial Evaluation", "5"),
+        ("Physical Therapy Daily Note", "5"),
+        ("Physical Therapy Progress Report - Referral from Dr. Roe", "5"),
+        ("Chiropractic Treatment Plan and Prescription", "5"),
+        ("Acupuncture Session Note", "5"),
+        ("RFA - Physical Therapy", "5"),
+        ("PT/INR Results", None),
+        # Not a first evaluation, an evaluator's, or a therapist's.
+        ("Orthopedic Re-Evaluation", None),
+        ("Initial Orthopedic Evaluation - QME", "13"),
+        ("Initial Physical Therapy Evaluation", "5"),
+        ("Initial Chiropractic Evaluation", "5"),
+        ("Initial Evaluation", None),
+        ("Initial Psychological Evaluation", "100"),
+        ("Primary Treating Physician's Initial Report", "2"),
+        # Not a subject line or a workability form.
+        ("Email - QME Report", "13"),
+        ("Fw: QME Report", "13"),
+        ("Return to Work Ability Statement", None),
+        ("Patient Questionnaire", None),
+        ("Pain Questionnaire", None),
+    ],
+)
+def test_the_december_17_rules_leave_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
