@@ -36,6 +36,7 @@ from app.services.rasterise import page_image_parts
 from app.services.reporting import parsed_date
 from app.services.title_formats import same_format
 from app.services.testimony import testimony_span
+from app.services.title_places import PLACES
 from app.services.summary_verify import (
     audit_prompt,
     readable_issues,
@@ -3404,6 +3405,9 @@ def _type_without_dash(document_type: str) -> str:
             out = out if piece.upper() in out.upper() else f"{piece} {out}"
         elif _is_discipline(out) and _names_document(piece):
             out = f"{out} {piece}"
+        elif out.strip().upper() == "PANEL":
+            # "PANEL - QUALIFIED MEDICAL EVALUATION" is one type: the panel's evaluation.
+            out = f"{out} {piece}"
         else:
             out = f"{out}, {piece}"
     return out
@@ -3574,6 +3578,149 @@ def with_credential_closed(line: str) -> str:
     return f"{name}, {house if house.endswith('.') else house + '.'}{after}"
 
 
+# A COLON BETWEEN ELEMENTS, A COMMA AFTER THE AUTHOR'S CREDENTIAL, AND A CITY ON ITS OWN. The senior
+# reviewer's error log, 2026-12-17: "Summary titles follow the format AUTHOR, CREDENTIAL. PROVIDER.
+# DOCUMENT TITLE. - periods separate the author, the provider and the title, not commas or colons",
+# and "Never include city names in the title unless they are part of a full facility name (e.g.,
+# 'Encino Orthopedic Institute'). 'Encino' on its own is a city, not a facility."
+#   - a colon between two elements becomes the period (`without_colons`);
+#   - a comma that closes the author's credential becomes its period when an element that is not a
+#     second credential follows (`with_credential_ended`): "<NAME>, ATTORNEY, <FIRM>" reads
+#     "<NAME>, ATTORNEY. <FIRM>";
+#   - a place (`title_places.PLACES`) that stands as an element of its own, follows a facility after
+#     a dash, names an office ("SIMI VALLEY OFFICE") or opens the document type ("ENCINO PRIMARY
+#     TREATING ...") goes (`without_places`). A place inside a facility's name stays.
+# Measured read-only on the live box (Gemini) the same day, over 26,246 stored titles: 633 change.
+# On the 244 a reviewer had retyped, the mean similarity to the reviewer's own title rose 0.803 ->
+# 0.827. A colon came closer 9 times; 1 reviewer kept it. A comma after the credential came closer
+# 59 times and went further 32 - and only in a line written all in commas: where the line has one
+# comma ("<NAME>, M.D., <FACILITY>. <TYPE>") reviewers kept it more often than not, so that shape is
+# left alone. A place came closer 66 times and went further 34 (reviewers who kept a city): the
+# reviewer's rule is "never", so it follows the rule.
+_ELEMENT_COLON = re.compile(r"(?<=[A-Za-z0-9)])\s{0,4}:\s{1,8}(?=[A-Za-z])")
+# A label before a colon that keeps it: a telephone or fax number, a date, a claim, the subject.
+_COLON_LABEL = re.compile(
+    r"\b(?:TEL|TELEPHONE|PHONE|PH|FAX|DOS|DOI|DOB|DATE|ATTN|RE|SUBJECT|CLAIM|ACCT|NO)\.?$", re.I
+)
+_ATTORNEY_CREDENTIALS = frozenset({"ATTORNEY", "ATTORNEY AT LAW", "ESQ", "ESQUIRE"})
+# Words a document type can open with, after a place that ran into it.
+_TYPE_START = re.compile(
+    r"(?:PRIMARY TREATING|TREATING PHYSICIAN|PROGRESS|PR-?\d|INITIAL|FOLLOW[- ]?UP|DOCTOR'?S"
+    r"|DAILY NOTE|OFFICE VISIT|RE-?EVALUATION|EVALUATION|REPORT|NOTE|VISIT|CHART NOTE|WORK STATUS"
+    r"|PERMANENT AND STATIONARY|SUPPLEMENTAL|COMPREHENSIVE|DISCHARGE SUMMARY|CONSULTATION"
+    r"|HISTORY AND PHYSICAL)\b",
+    re.I,
+)
+
+
+def without_colons(line: str) -> str:
+    """A header line with each colon between two elements made the period - see the note above.
+    Returns ``line`` itself unless it has one."""
+    if ":" not in (line or ""):
+        return line
+
+    def separator(match: re.Match) -> str:
+        # A label that opens the line ("RE:", "ATTN:", "DOS:") keeps its colon.
+        before = line[: match.start()].strip()
+        label = (len(before) <= 5 and " " not in before) or _COLON_LABEL.search(before)
+        return match.group(0) if label else ". "
+
+    return _ELEMENT_COLON.sub(separator, line)
+
+
+def _ends_its_element(credential: str, after: str) -> bool:
+    """Whether the comma between an author's ``credential`` and ``after`` stands for the period: the
+    line is written all in commas, the credential is one, and what follows is no ZIP code, second
+    credential or second author."""
+    key = credential.strip().replace(".", "").upper()
+    if key not in _HOUSE_CREDENTIALS and key not in _PLAIN_CREDENTIALS | _ATTORNEY_CREDENTIALS:
+        return False
+    element = after.split(". ")[0]
+    if ", " not in element and ":" not in element:
+        return False  # one comma only: reviewers keep "<NAME>, M.D., <FACILITY>. <TYPE>" as it is
+    following = after.split()[0].strip(".,")
+    if not following[:1].isalpha() or _is_another_credential(following.upper()):
+        return False  # a state and its ZIP code, or a second credential
+    next_name, _, next_rest = after.partition(", ")
+    next_credential = (next_rest.split() or [""])[0].strip(".,")
+    # A second author: "<NAME>, M.D., <NAME>, D.C. ..."
+    return not (
+        _AUTHOR_NAME.fullmatch(next_name.strip().upper())
+        and _is_another_credential(next_credential.upper())
+    )
+
+
+def with_credential_ended(line: str) -> str:
+    """A header line whose author's credential is followed by a comma and an element that is not a
+    second credential, with that comma made the credential's period - see the note above. Returns
+    ``line`` itself in every other case."""
+    name, sep, rest = (line or "").partition(", ")
+    if not sep or not _AUTHOR_NAME.fullmatch(name.strip().upper()):
+        return line
+    if _PRACTICE_KIND.search(name.strip()) or _DISCIPLINE.search(name):
+        return line  # a facility before the comma, not a person
+    credential, sep, after = rest.partition(", ")
+    if not sep or not after.strip() or not _ends_its_element(credential, after):
+        return line
+    closed = credential if credential.endswith(".") else credential + "."
+    return f"{name}, {closed} {after}"
+
+
+def _is_listed_place(piece: str) -> bool:
+    words = piece.strip(" .,-\u2013\u2014").upper()
+    if words.endswith(" OFFICE"):
+        words = words[: -len(" OFFICE")]
+    return words in PLACES
+
+
+def _without_place_suffix(element: str) -> str:
+    """A facility element with a place after its last spaced dash dropped."""
+    pieces = _dash_pieces(element)
+    if len(pieces) >= 2 and _is_listed_place(pieces[-1]) and not _is_listed_place(pieces[0]):
+        return " - ".join(pieces[:-1])
+    return element
+
+
+def _without_places_in(element: str) -> str:
+    """An element without the places among its comma pieces and after its last dash ("" when it is
+    nothing but a place)."""
+    pieces = [p for p in element.split(", ") if not _is_listed_place(p)]
+    return _without_place_suffix(", ".join(pieces)) if pieces else ""
+
+
+def _without_leading_place(element: str) -> str:
+    """A document type with a place that ran into its front dropped ("ENCINO PRIMARY ...")."""
+    words = element.split()
+    for size in (3, 2, 1):
+        if len(words) > size and " ".join(words[:size]).upper() in PLACES:
+            rest = " ".join(words[size:])
+            return rest if _TYPE_START.match(rest) else element
+    return element
+
+
+def without_places(line: str) -> str:
+    """A header line without a place standing on its own - see the note above. Returns ``line``
+    itself unless it has one."""
+    stripped = (line or "").strip()
+    if not stripped:
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    end = "." if stripped.endswith(".") else ""
+    elements = title_elements(stripped.rstrip(" ."))
+    if len(elements) < 2:
+        return line
+    first, rest = elements[0], elements[1:]
+    # An author element "NAME, CRED, <PLACE> OFFICE, ..." holds its pieces after commas.
+    if ", " in first:
+        pieces = first.split(", ")
+        kept = pieces[:2] + [p for p in pieces[2:] if not _is_listed_place(p)]
+        first = ", ".join([kept[0]] + [_without_place_suffix(p) for p in kept[1:]])
+    kept_rest = [k for k in (_without_places_in(e) for e in rest[:-1]) if k]
+    last = _without_leading_place(_without_places_in(rest[-1]) or rest[-1])
+    out = ". ".join([first, *kept_rest, last]) + end
+    return line if out == stripped else lead + out + trail
+
+
 def tidy_title(title: str) -> str:
     """The deterministic clean-up every generated and every delivered title goes through: no
     license number (`without_license_numbers`), no date (`without_dates`), no bar
@@ -3582,7 +3729,9 @@ def tidy_title(title: str) -> str:
     first-name-first, a health system's name only, and one name for a PR-2
     (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
-    core = without_address(without_dashes(with_credential_closed(without_bars(core))))
+    core = with_credential_ended(with_credential_closed(without_bars(core)))
+    core = without_places(without_colons(core))
+    core = without_address(without_dashes(core))
     return tidy_report_type(tidy_author_and_facility(head + core + tail))
 
 

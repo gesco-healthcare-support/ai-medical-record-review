@@ -158,6 +158,14 @@ front of the combined pages.
 - No bar between elements (`without_bars()`: it becomes the period) and no credential running into
   the next element (`with_credential_closed()`: `<NAME>, LAC THERAPY NOTES` reads `<NAME>, L.AC.
   THERAPY NOTES`). Applied in the same places as the date rule.
+- No colon between elements (`without_colons()`: it becomes the period; a label that opens the
+  line, `RE:`, keeps it), and in a line written all in commas the comma after the author's
+  credential becomes its period (`with_credential_ended()`: `<NAME>, ATTORNEY, <FIRM>: <TYPE>`
+  reads `<NAME>, ATTORNEY. <FIRM>. <TYPE>`). A line with one comma there keeps it.
+- No city on its own (`without_places()`, the list in `title_places.py`): a place that stands as
+  an element, follows a facility after a dash, names an office (`SIMI VALLEY OFFICE`) or opens the
+  document type (`ENCINO PRIMARY TREATING ...`) goes. A place inside a facility's name
+  (`ENCINO ORTHOPEDIC INSTITUTE`) stays. Applied in the same places as the date rule.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
   So does a `SURNAME CREDENTIAL, GIVEN` opening, copied from a hospital system that signs a note
