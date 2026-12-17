@@ -745,6 +745,40 @@ def _issues_to_store(issues: list) -> list:
     return issues
 
 
+# A REWRITE IN LOWER CASE. The senior reviewer's error log, 2026-12-17, on our model: a deposition's
+# whole summary "in lower case, including names, places and the start of each sentence ...
+# possibly from the AI check's correction". Measured read-only on the live box (Gemini) the same
+# day: the audit wrote 84 of 10,676 rewrites in lower case - its sentences starting in lower case,
+# or no capital at all - and only 2 of 18,196 drafts were; reviewers had shipped 15 of the 84 as
+# they came. A rewrite whose draft was cased normally and which lost its capitals ships the draft.
+_LABEL_SPAN = re.compile(r"\*\*[^*]*\*\*:?")
+_SENTENCE_END = re.compile(r"[.!?]\s+")
+
+
+def _sentence_starts(plain: str) -> list[str]:
+    """The letter each sentence of ``plain`` starts with: its first character, and the one after
+    each sentence end, where those are letters."""
+    starts = [plain[:1]] + [plain[m.end() : m.end() + 1] for m in _SENTENCE_END.finditer(plain)]
+    return [char for char in starts if char.isalpha()]
+
+
+def _lower_case(body: str) -> bool | None:
+    """Whether a body reads in lower case: at least four in five of its sentences start lower (a
+    body with no capital at all among them). None for a body too short to judge (under three
+    sentences or 200 letters). Its bold labels are not read: they are capitalised whatever the body
+    does, and do not count towards its length."""
+    plain = _LABEL_SPAN.sub(" ", body or "").strip()
+    starts = _sentence_starts(plain)
+    if len(starts) < 3 or sum(char.isalpha() for char in plain) < 200:
+        return None
+    return 5 * sum(char.islower() for char in starts) >= 4 * len(starts)
+
+
+def _lost_its_capitals(raw: str, fixed: str) -> bool:
+    """Whether the audit's rewrite reads in lower case where the draft did not."""
+    return _lower_case(fixed) is True and _lower_case(raw) is False
+
+
 def _drops_required_headings(raw: str, fixed: str, issue_types: set[str]) -> bool:
     """True when the audit removed a bold point heading for a reason that cannot justify removing one.
 
@@ -2956,9 +2990,14 @@ _DEPONENT_PAIR_HOW = re.compile(
 _NAMES_A_DEPOSITION = re.compile(r"\bDEPO(?:SITION)?\b", re.I)
 _VOLUME = re.compile(
     r"\bVOL(?:UME)?\b\.?\s*(?:NO\.?\s*|NUMBER\s+|#\s*)?"
-    r"(X|IX|VIII|VII|VI|V|IV|III|II|I|\d{1,2}|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN)\b",
+    r"(X|IX|VIII|VII|VI|V|IV|III|II|I|\d{1,2}|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN"
+    r"|(?-i:[ILT1|!]{2,3}))\b",
     re.I,
 )
+# A scan's misreading of II or III: the strokes of a roman numeral read as I, L, T, 1 or a bar
+# ("VOLUME TI", "VOLUME IL", "VOLUME ITI"). On the live box (2026-12-17) 7 of 66 deposition covers
+# that state a volume printed it so; two or three strokes is II or III. "11" is read as eleven.
+_VOLUME_STROKES = re.compile(r"[ILT1|!]{2,3}", re.I)
 _ROMAN_VOLUMES = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 _VOLUME_WORDS = ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN")
 _DEPONENT_ENDS = frozenset(
@@ -3005,6 +3044,8 @@ def _volume(title: str) -> str | None:
     if not match:
         return None
     number = match.group(1).upper()
+    if number not in _ROMAN_VOLUMES and not number.isdigit() and _VOLUME_STROKES.fullmatch(number):
+        return _ROMAN_VOLUMES[len(number) - 1]
     if number.isdigit():
         n = int(number)
     elif number in _VOLUME_WORDS:
@@ -3101,13 +3142,15 @@ def cover_volume(text: str | None) -> str | None:
     return _volume(source[:end])
 
 
-def _row_title(title: str, row, text) -> str:
+def _row_title(title: str, row) -> str:
     """`category_title` for the row's category, and a deposition's volume from its cover when it is
-    II or later (see the note above)."""
+    II or later (see the note above). The cover's volume is the row's ``cover_volume``, read where
+    the transcript's text was read (`_RowSource.volume`): the text the summary is written from is
+    cut to the testimony, and the cover is not part of it."""
     title = category_title(title, row.get("category"))
     if str(row.get("category")) not in _DEPOSITION_CATEGORIES:
         return title
-    volume = cover_volume(text)
+    volume = row.get("cover_volume")
     return deposition_title(title, volume=None if volume == "I" else volume)
 
 
@@ -4987,6 +5030,9 @@ class _RowSource:
     # was labelled with the number printed on it.
     page_offset: int | None = None
     condensed: bool = False
+    # The volume a deposition's cover states (`cover_volume`), read from the transcript's first two
+    # pages BEFORE its text is cut to the testimony - the cover is not testimony.
+    volume: str | None = None
     # The RECORD pages a deposition's summary is written from, when its text was cut to its
     # testimony (`testimony.testimony_span`): its page images are taken from them too. None for
     # every other row, and for a deposition whose span is not known in record pages.
@@ -5027,6 +5073,13 @@ def _row_source_text(pdf_path, row, deposition) -> _RowSource:
         )
         unreadable_pages = sorted(report["errored"])
     return _RowSource(text, unreadable_pages, unreadable_pages)
+
+
+def _with_cover_volume(row, source: _RowSource, deposition: bool):
+    """A deposition's row with the volume its cover states (`_RowSource.volume`), which travels with
+    it from here to the generated title and to the audit's corrected one (`_row_title`). A copy:
+    the caller's row is not written to. Any other row as it came."""
+    return {**row, "cover_volume": source.volume} if deposition else row
 
 
 def _row_pages(row) -> list:
@@ -5082,18 +5135,24 @@ def _deposition_source_text(pdf_path, row) -> _RowSource:
         cited = numbers.unreadable if numbers.unreadable is not None else unreadable_pages
         # Four transcript pages to a sheet: the testimony is cut in transcript pages, which are not
         # record pages, so the images and the notices stay the row's.
+        volume = cover_volume(text)
         span = testimony_span(text)
         text = span.text if span else text
-        return _RowSource(text, unreadable_pages, cited, condensed=numbers.condensed)
+        return _RowSource(text, unreadable_pages, cited, condensed=numbers.condensed, volume=volume)
     page_offset = transcript_page_offset(pdf_path, row["start"], row["end"])
     text, report = extract_pages_with_report(
         pdf_path, pages, mark_pages=True, page_label_offset=page_offset or 0
     )
     unreadable_pages = sorted(report["errored"])
+    volume = cover_volume(text)
     span = testimony_span(text)
     if span is None:
         return _RowSource(
-            text, unreadable_pages, notice_pages(unreadable_pages, page_offset), page_offset
+            text,
+            unreadable_pages,
+            notice_pages(unreadable_pages, page_offset),
+            page_offset,
+            volume=volume,
         )
     # A marker's number is the record page shifted by the offset; a page cut away before or after
     # the testimony (a cover, a certificate) is no longer part of the summary, nor is its notice.
@@ -5108,6 +5167,7 @@ def _deposition_source_text(pdf_path, row) -> _RowSource:
         page_offset,
         first_page=first,
         last_page=last,
+        volume=volume,
     )
 
 
@@ -5644,6 +5704,17 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
                 ",".join(sorted(issue_types)),
                 _rewrite_shape(summary, result["fixed_text"]),
             )
+        elif _lost_its_capitals(summary, result["fixed_text"]):
+            # The same remedy as its neighbours: the draft ships, the issues are stored, the rate
+            # is measurable from this line.
+            logger.warning(
+                "verify pass wrote the body in lower case on pages %s-%s (issues: %s; %s); "
+                "keeping raw body",
+                row["start"],
+                row["end"],
+                ",".join(sorted(issue_types)),
+                _rewrite_shape(summary, result["fixed_text"]),
+            )
         elif _drops_required_headings(summary, result["fixed_text"], issue_types):
             # Keep the RAW body by leaving verified_text None: effective_text() then falls back to
             # summaryText. The issues are still stored below, so the reviewer sees what was
@@ -5688,7 +5759,7 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
         # out of _usable_title returning `title`: an unusable rewrite then equals the current
         # title and no verified_title is stored, exactly as a rejected BODY rewrite keeps the raw
         # body.
-        fixed_title = _audited_title(result.get("fixed_title"), title, row, text)
+        fixed_title = _audited_title(result.get("fixed_title"), title, row)
         if fixed_title:
             verified_title = (
                 f"{manual_tag}{fixed_title}{diag_tag} (Pages {row['start']}-{row['end']})"
@@ -5696,11 +5767,11 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
     return verified_text, verified_title, verify_issues, verify_ran
 
 
-def _audited_title(corrected, title: str, row, text) -> str | None:
+def _audited_title(corrected, title: str, row) -> str | None:
     """The audit's corrected title as it would be stored, or None when it changes nothing or is
     refused (`audit_title_breaks`; the patient's name is judged where the record is known, on the
     Summaries tab and at export)."""
-    fixed = _row_title(_usable_title(corrected, title, source="audited"), row, text)
+    fixed = _row_title(_usable_title(corrected, title, source="audited"), row)
     if not fixed or fixed == title:
         return None
     refused = audit_title_breaks(title, fixed)
@@ -6148,6 +6219,7 @@ def summarize_row(
     deposition = str(row["category"]) == "9"
     source = _row_source_text(pdf_path, row, deposition)
     text, unreadable_pages = source.text, source.unreadable_pages
+    row = _with_cover_volume(row, source, deposition)
     system_msg += _source_block(source, deposition)
     # Pages of an excluded records-review block that belongs to THIS row. Seeded by the worker, which
     # is the only layer that can see the neighbouring rows - this module is deliberately DB-free, the
@@ -6211,7 +6283,7 @@ def summarize_row(
     # The title call has no response_schema, and Gemini does not enforce maxLength on strings even
     # when one is declared, so NOTHING upstream bounds this. Guard here, before it is decorated and
     # written to a varchar(512).
-    title = _row_title(_usable_title(title, row.get("title")), row, text)
+    title = _row_title(_usable_title(title, row.get("title")), row)
     bodies = _row_bodies(summary, row, deposition)
 
     # The row IS the source of truth for the injury date. It was read once, per sub-document and in
