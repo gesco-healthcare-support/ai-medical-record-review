@@ -466,7 +466,12 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   and a date go and `, M.D.` or `JR.` stay. A volume named anywhere in the title is written
   `, VOLUME <roman numeral>`; when the title names none, a II or later stated on the transcript's
   first two pages is added where the summary is written (`cover_volume()`, `_row_title()`), for the
-  generated and the audited title alike. A cover's `VOLUME I` is added only by the record-level
+  generated and the audited title alike. The cover is read from the whole transcript before its
+  text is cut to the testimony (`_RowSource.volume`): the cover is no testimony, and between
+  2026-12-16 and 2026-12-17 a cover's volume was read from the testimony and lost. A numeral the
+  scan misread as strokes (`VOLUME TI`, `VOLUME IL`, `VOLUME ITI`: 7 of 66 covers stating a
+  volume on the live box) is read as II or III; `11` is eleven, and none is written. A cover's
+  `VOLUME I` is added only by the record-level
   pass, where the record holds a later volume of the same deponent (`first_volumes()`, part of
   `consistent_titles()`): 21 of the 26 transcripts stamped `VOLUME I` on the live box were the only
   volume in their record. A title naming no deponent is left as it is. Measured on the live box
@@ -582,7 +587,9 @@ flowchart TD
     K -- yes --> R
     K -- no --> E{Drops required bold headings?}
     E -- yes --> R
-    E -- no --> F{Deposition and fewer paragraphs<br/>or page-range openers?}
+    E -- no --> L{Rewrite in lower case<br/>where the draft was not?}
+    L -- yes --> R
+    L -- no --> F{Deposition and fewer paragraphs<br/>or page-range openers?}
     F -- yes --> R
     F -- no --> G[verified_text = DOI prefix + house style of rewrite]
     R --> T[Store issues, correct title independently]
@@ -591,6 +598,13 @@ flowchart TD
 
 - `_restates_the_title()` rejects a rewrite whose content words are all already in the title. A
   subset test needs no threshold and cannot reject a real correction.
+- `_lost_its_capitals()` rejects a rewrite that reads in lower case (four in five of its
+  sentences start lower, or it has no capital at all; its bold labels are not read) where the
+  draft did not. The senior reviewer's error log, 2026-12-17, on our model: a deposition's
+  whole summary "in lower case, including names, places and the start of each sentence".
+  Measured on the live box (Gemini) the same day: the audit wrote 84 of 10,676 rewrites in
+  lower case, against 2 of 18,196 drafts, and reviewers had shipped 15 of the 84 as they came.
+  A body under three sentences or 200 letters is not judged.
 - `_became_another_visit()` applies only to one visit of a page split into several (see
   [A page of several visits](#a-page-of-several-visits)). It rejects a rewrite that is at least 0.9
   alike to ANOTHER visit's body (character similarity over the first 1,500 characters, the

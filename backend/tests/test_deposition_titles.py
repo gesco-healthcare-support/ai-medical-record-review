@@ -328,3 +328,94 @@ def test_the_other_titles_still_go_through_the_passes():
     kept = [out[0], out[2], out[3]]
     assert kept == rest
     assert rest[0] == "JANE A. ROE, M.D. SAMPLE ORTHOPEDICS. PROGRESS NOTE", "the passes ran"
+
+
+# --- the cover is read before the testimony cut (2026-12-17) -------------------------------------
+#
+# Since a deposition's summary is written from its testimony only (`testimony.testimony_span`), the
+# text it is written from no longer holds the cover. The volume is read from the whole transcript
+# first (`_RowSource.volume`); before this it was read from the testimony, so "VOLUME II" on the
+# cover was lost. The senior reviewer's error log, 2026-12-17, on our model: the second volume "was
+# titled the same as the first".
+_QA = "".join(f"{n} Q. Did you work there?\n{n + 1} A. Yes.\n" for n in range(1, 9, 2))
+
+
+def _testimony(cover, pages=7):
+    """A transcript's text with record page marks: the cover, then ``pages`` pages of testimony."""
+    return f"Page 1:\n{cover}\n" + "".join(f"Page {n}:\n{_QA}" for n in range(2, pages + 2))
+
+
+def test_a_condensed_transcript_s_cover_volume_survives_the_testimony_cut(monkeypatch):
+    """DEMONSTRATES: the cover states VOLUME II, the summary is written from the testimony, and the
+    title still carries the volume."""
+    marked = _testimony("SUPERIOR COURT\nVOLUME II, PAGES 76 - 112")
+    row = _deposition_row(monkeypatch, title="DEPOSITION OF JOHN DOE", cover="unused")
+    monkeypatch.setattr(
+        se,
+        "extract_condensed_transcript",
+        lambda path, pages: (
+            marked,
+            {"pages": [], "errored": [], "blank": []},
+            ocr.TranscriptNumbers(True, []),
+        ),
+    )
+    out = se.summarize_row("/x.pdf", row, prompt="P")
+    assert out["summaryTitle"] == "DEPOSITION OF JOHN DOE, VOLUME II (Pages 10-12)"
+
+
+def test_a_transcript_s_cover_volume_survives_the_testimony_cut(monkeypatch):
+    """DEMONSTRATES the same for a transcript of one page per sheet, whose page marks carry the
+    printed numbers, and for the audit's corrected title."""
+    marked = _testimony("SUPERIOR COURT\nVOLUME II, PAGES 76 - 112")
+    audit = {
+        "fixed_text": "",
+        "fixed_title": "DEPOSITION OF JOHN A. DOE",
+        "issues": [{"type": "title", "detail": "middle initial"}],
+        "ok": True,
+    }
+    row = _deposition_row(monkeypatch, title="DEPOSITION OF JOHN DOE", cover="unused", audit=audit)
+    monkeypatch.setattr(se, "has_condensed_sheets", lambda *a, **k: False)
+    monkeypatch.setattr(se, "transcript_page_offset", lambda *a, **k: 0)
+    monkeypatch.setattr(
+        se,
+        "extract_pages_with_report",
+        lambda path, pages, mark_pages=False, **_kw: (
+            marked,
+            {"pages": [], "errored": [], "blank": []},
+        ),
+    )
+    out = se.summarize_row("/x.pdf", row, prompt="P", verify=True)
+    assert out["summaryTitle"] == "DEPOSITION OF JOHN DOE, VOLUME II (Pages 10-12)"
+    assert out["verifiedTitle"] == "DEPOSITION OF JOHN A. DOE, VOLUME II (Pages 10-12)"
+
+
+def test_the_caller_s_row_is_not_written_to(monkeypatch):
+    """GUARD: the cover's volume travels on a copy of the row."""
+    row = _deposition_row(monkeypatch, title="DEPOSITION OF JOHN DOE", cover="VOLUME II")
+    se.summarize_row("/x.pdf", row, prompt="P")
+    assert "cover_volume" not in row
+
+
+@pytest.mark.parametrize(
+    ("cover", "volume"),
+    [
+        ("VOLUME TI, PAGES 76 - 112", "II"),
+        ("VOLUME IL", "II"),
+        ("VOLUME I1", "II"),
+        ("VOLUME ITI", "III"),
+        ("VOLUME II", "II"),
+    ],
+)
+def test_a_scan_s_misread_numeral_is_read_as_its_strokes(cover, volume):
+    """DEMONSTRATES: two or three strokes misread as I, L, T, 1 or a bar are II or III. On the live
+    box 7 of 66 covers stating a volume printed it so."""
+    assert se.cover_volume(_pages(cover, "APPEARANCES")) == volume
+
+
+@pytest.mark.parametrize(
+    "cover",
+    ["VOLUME 11", "Volume it is", "the volume It holds", "VOLUME", "VOLUMES"],
+)
+def test_a_number_and_a_word_are_not_read_as_strokes(cover):
+    """GUARD: "11" is eleven (no volume this high is read), and a lower-case word is prose."""
+    assert se.cover_volume(_pages(cover, "APPEARANCES")) is None
