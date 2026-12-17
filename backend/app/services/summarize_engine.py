@@ -752,7 +752,14 @@ def _issues_to_store(issues: list) -> list:
 # or no capital at all - and only 2 of 18,196 drafts were; reviewers had shipped 15 of the 84 as
 # they came. A rewrite whose draft was cased normally and which lost its capitals ships the draft.
 _LABEL_SPAN = re.compile(r"\*\*[^*]*\*\*:?")
-_SENTENCE_START = re.compile(r"(?:^|(?<=[.!?])\s+)([A-Za-z])")
+_SENTENCE_END = re.compile(r"[.!?]\s+")
+
+
+def _sentence_starts(plain: str) -> list[str]:
+    """The letter each sentence of ``plain`` starts with: its first character, and the one after
+    each sentence end, where those are letters."""
+    starts = [plain[:1]] + [plain[m.end() : m.end() + 1] for m in _SENTENCE_END.finditer(plain)]
+    return [char for char in starts if char.isalpha()]
 
 
 def _lower_case(body: str) -> bool | None:
@@ -761,7 +768,7 @@ def _lower_case(body: str) -> bool | None:
     sentences or 200 letters). Its bold labels are not read: they are capitalised whatever the body
     does, and do not count towards its length."""
     plain = _LABEL_SPAN.sub(" ", body or "").strip()
-    starts = _SENTENCE_START.findall(plain)
+    starts = _sentence_starts(plain)
     if len(starts) < 3 or sum(char.isalpha() for char in plain) < 200:
         return None
     return 5 * sum(char.islower() for char in starts) >= 4 * len(starts)
