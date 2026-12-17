@@ -19,9 +19,9 @@ So a row longer than the cap shows the model the pages its text cannot carry (`c
 
 all in page order. When there are more such pages than the cap allows, the pages that do not read as
 text come first, then the tables, each in page order. A page with no stored text is not judged. A
-row within the cap is unchanged (all its pages), and a deposition is left to its own rule: its images
-follow its testimony (`summarize_engine._image_pages`). The audit's looks at the pages read the same
-pages as the body (`summarize_engine._row_images`).
+row within the cap is unchanged (all its pages), and a deposition is left to its own rule: its
+images follow its testimony (`summarize_engine._image_pages`). The audit's looks at the pages read
+the same pages as the body (`summarize_engine._row_images`).
 """
 
 import re
