@@ -327,8 +327,8 @@ describe("ReviewPageClient step-flow actions", () => {
   });
 
   it("warns before a re-check discards per-copy curation", async () => {
-    // A re-check reclusters from scratch and only re-applies a dismissal to a cluster holding exactly
-    // the same copies, so copies the reviewer removed one at a time come back.
+    // A re-check reclusters from scratch and clears every earlier answer, so copies the reviewer
+    // removed one at a time come back and every group is asked about again.
     dupState.data = {
       clusters: [{ group: 1, dismissed: false, rows: [] }],
       job: null,
@@ -343,6 +343,26 @@ describe("ReviewPageClient step-flow actions", () => {
       expect.stringMatching(/asked about again/i),
     );
     await waitFor(() => expect(startDedupMock).toHaveBeenCalledTimes(1));
+    confirm.mockRestore();
+  });
+
+  it("says a re-check clears the Keep and Not duplicates answers", () => {
+    // The senior reviewer's ask (2026-12-16): after a re-check every group is new, so the warning
+    // has to say that the answers already given go - and that rows already left out stay out.
+    dupState.data = {
+      clusters: [{ group: 1, dismissed: false, rows: [] }],
+      job: null,
+      stale: false,
+    };
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    mockWf({});
+    render(<ReviewPageClient documentId="d1" />);
+    gotoDuplicates();
+    fireEvent.click(button(/Re-check duplicates/));
+    const message = confirm.mock.calls[0][0] as string;
+    expect(message).toMatch(/every group as new/i);
+    expect(message).toMatch(/Keep and Not duplicates answers are cleared/);
+    expect(message).toMatch(/already left out stay left out/i);
     confirm.mockRestore();
   });
 
