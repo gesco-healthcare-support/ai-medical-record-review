@@ -85,12 +85,13 @@ def test_a_colon_between_elements_becomes_the_period(line, expected):
         "VALLEY CLINIC, TEL: (555) 555-0100",
         "VALLEY CLINIC FAX: 555-0100",
         "VALLEY CLINIC, PHONE: CALL FIRST",
+        "VALLEY CLINIC ROOM: 12",
     ],
 )
 def test_a_label_a_time_and_a_line_without_a_colon_are_left_alone(line):
     """GUARD: a label that opens the line keeps its colon, so does a telephone or fax label (the
-    address clean-up reads it), a time has no space after it, and a line with no colon between
-    elements is returned as it came."""
+    address clean-up reads it) and a colon before a number, a time has no space after it, and a
+    line with no colon between elements is returned as it came."""
     assert se.without_colons(line) == line
 
 
