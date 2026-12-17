@@ -20,6 +20,15 @@ The answer is a reason, or None:
   carries (impression, findings, conclusion, interpretation, results, technique): often the ORDER
   for a study, filed as the study (the senior reviewer's "an order for an MRI gets flagged as a
   diagnostic, when it is only the order").
+- ``blank_pages``: a row outside General (100) every page of which has been read and carries almost
+  no text (under `_FEW_LETTERS` letters a page): blank pages, a page holding only its stamp, or a
+  form nobody filled in. The senior reviewer's error log, 2026-12-17, on our model: 18 pages
+  "blank apart from the Bates/page stamp" filed as a Doctor's First Report and summarized, and a
+  blank first-report form summarized "with no 'Needs a look' flag". A title rule placed both, so no
+  other reason listed them. Measured read-only on the live box the same day, finished records: of
+  the 33 such draft rows outside General, the reviewer unticked 22, joined 2 into a neighbour and
+  ticked 8 (a photograph or a hand-written page the reading could not read). Checked first: it says
+  more than the reasons below about such a row.
 
 MEASURED 2026-12-09 on the live box, read-only: 259 records uploaded since 2026-11-01 and delivered,
 18,071 rows of the machine's drafts against the reviewers' final rows.
@@ -51,7 +60,7 @@ another category (527 summaries; none re-filed to the category it named).
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import PageText
@@ -60,8 +69,12 @@ from app.services.classification import bare_follow_up, bare_progress_note, bare
 VISIT_TITLE = "visit_title"
 MODEL_CATEGORY = "model_category"
 NO_FINDINGS = "no_findings"
+BLANK_PAGES = "blank_pages"
 
 _TREATING_REPORT = "1"
+_GENERAL = "100"
+# A page with fewer letters than this carries almost no text (`blank_pages`).
+_FEW_LETTERS = 20
 _DIAGNOSTIC = "3"
 # The categories whose MODEL-placed rows the reviewers re-filed most (see the module).
 MODEL_CATEGORIES = frozenset({"1", "2", "4", "10", "11", "13"})
@@ -84,13 +97,16 @@ def has_findings(text) -> bool:
     return bool(_FINDINGS.search(text or ""))
 
 
-def category_check(category, title, method, page_text=None) -> str | None:
+def category_check(category, title, method, page_text=None, blank=False) -> str | None:
     """Why this row's category needs a look, or None.
 
     ``page_text`` is the row's stored page text, joined; None means not every page has been read,
     and then ``no_findings`` is never answered (an unread page is not a page without findings).
+    ``blank``: every page of the row has been read and carries almost no text.
     """
     category = str(category)
+    if blank and category != _GENERAL:
+        return BLANK_PAGES
     if category == _TREATING_REPORT and visit_title_only(title):
         return VISIT_TITLE
     if category in MODEL_CATEGORIES and method and method != _RULES:
@@ -126,16 +142,44 @@ def _diagnostic_texts(session: Session, document_id: str, rows) -> dict[tuple[in
     return texts
 
 
+def _blank_spans(session: Session, document_id: str, rows) -> set[tuple[int, int]]:
+    """The page ranges of the rows outside General every page of which has been read and carries
+    almost no text. One query: each read page's count of letters, worked out by the database."""
+    spans = [
+        (int(row["start"]), int(row["end"])) for row in rows if str(row["category"]) != _GENERAL
+    ]
+    if not spans:
+        return set()
+    letters = func.length(
+        func.regexp_replace(func.coalesce(PageText.text, ""), "[^A-Za-z]", "", "g")
+    )
+    few = {
+        page
+        for page, count in session.execute(
+            select(PageText.page, letters).where(
+                PageText.document_id == document_id, PageText.extract_ok.is_(True)
+            )
+        )
+        if count < _FEW_LETTERS
+    }
+    return {(start, end) for start, end in spans if all(p in few for p in range(start, end + 1))}
+
+
 def category_checks(session: Session, document_id: str, rows) -> dict[tuple[int, int], dict]:
     """``{"reason": ..., "category": ...}`` for every row whose category needs a look, by page
-    range. ``category`` is the one the reason was worked out for. One query, for the category-3
-    rows' pages only."""
+    range. ``category`` is the one the reason was worked out for. Two queries: the category-3 rows'
+    pages' text, and every read page's count of letters."""
     texts = _diagnostic_texts(session, document_id, rows)
+    blank = _blank_spans(session, document_id, rows)
     checks = {}
     for row in rows:
         span = (int(row["start"]), int(row["end"]))
         reason = category_check(
-            row["category"], row.get("title") or "", row.get("method"), texts.get(span)
+            row["category"],
+            row.get("title") or "",
+            row.get("method"),
+            texts.get(span),
+            blank=span in blank,
         )
         if reason:
             checks[span] = {"reason": reason, "category": str(row["category"])}

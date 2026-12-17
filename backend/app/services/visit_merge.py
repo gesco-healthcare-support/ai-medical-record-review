@@ -50,6 +50,16 @@ that visit's entry with the report leading (`summarize_engine.fold_record_entrie
 automatic merge and the hints keep the rule alike: a boundary after such a row is asked about,
 merged or hinted only when the row itself joins the visit before it.
 
+ONE EXCEPTION, FOR THE HINTS ONLY: a WORK STATUS right before a same-date PR-2 or PR-4 is hinted.
+The senior reviewer's error log, 2026-12-17, on two such pairs (a work status slip and the first
+report after it, a work status report and the progress report after it): "Raise a merge flag
+('Likely same doc - merge?') on [them] so the reviewer can choose to merge them". Measured read-only
+on the live box the same day, finished records, where the work status follows no visit of its date:
+reviewers joined it to the same-date category 1 visit after it 274 times of 321 and to a category 2
+one 22 of 40 - together 296 of 361 (82%). An RFA before its visit stays unhinted: joined 73 of 188.
+A hint only - the automatic merge and the model's merge keep the rule above, and the editor's merge
+gives the row the visit's category, title and date (`frontend/lib/review-rows.ts` `mergeRows`).
+
 THE AUTOMATIC MERGE (``AUTO_MERGE_VISIT_PIECES``, `auto_merge_visit_pieces`) merges the same
 candidates with NO model call. The senior reviewer, 2026-11-05, asked whether the suggested merges
 for one visit's pieces may be applied automatically: "I would say yes, it is fairly rare that they
@@ -148,18 +158,29 @@ def candidate_indices(rows):
     )
 
 
+# The visits a work status before them is hinted into (see the module): a PR-2 or a PR-4.
+_WORK_STATUS_OPENS = frozenset({"1", "2"})
+
+
+def _work_status_opens(prev, row) -> bool:
+    """Whether ``prev`` is a work status and ``row`` the PR-2 or PR-4 after it (the caller has
+    checked they are a candidate pair, so of one date)."""
+    return bool(_WORK_STATUS_TITLE.search(str(prev.get("title") or ""))) and (
+        str(row.get("category")) in _WORK_STATUS_OPENS
+    )
+
+
 def hint_candidate_indices(rows):
     """Indices ``i`` whose boundary with row ``i - 1`` gets a visit HINT: the merge's candidates,
-    plus a PR-4 piece's (see the module), ascending."""
-    return _runs_start_with_a_visit(
-        rows,
-        [
-            i
-            for i in range(1, len(rows))
-            if _is_candidate(rows[i - 1], rows[i], _HINT_VISIT_CATEGORIES, _HINT_MIXED_PAIRS)
-        ],
-        _HINT_VISIT_CATEGORIES,
-    )
+    plus a PR-4 piece's, plus a work status before its PR-2 or PR-4 (see the module), ascending."""
+    candidates = [
+        i
+        for i in range(1, len(rows))
+        if _is_candidate(rows[i - 1], rows[i], _HINT_VISIT_CATEGORIES, _HINT_MIXED_PAIRS)
+    ]
+    kept = set(_runs_start_with_a_visit(rows, candidates, _HINT_VISIT_CATEGORIES))
+    kept.update(i for i in candidates if _work_status_opens(rows[i - 1], rows[i]))
+    return sorted(kept)
 
 
 def hint_visit_pieces(rows):

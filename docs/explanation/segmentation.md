@@ -373,7 +373,13 @@ The engine logs `verify pass: {'suspects': n, 'suggested': k}` for every run.
   category 2 row next to a 1 or another 2 of the same date, or next to an RFA or a work status.
   A boundary below an RFA or a work status is hinted only when that row is itself hinted into the
   visit above it, so applying the hints never makes a row that opens on the form (see "A merged row
-  never opens on an RFA or a work status" below). Not 1 | 5 or 2 | 5, which reviewers join
+  never opens on an RFA or a work status" below) - with one exception: a work status right before
+  a PR-2 or a PR-4 of its date is hinted. The senior reviewer's error log, 2026-12-17, asked for a
+  merge flag on a work status slip and the first report after it, and on a work status report
+  and the progress report after it; on the live box, where such a work status follows no visit
+  of its date, reviewers joined it into the PR-2 274 times of 321 and into the PR-4 22 of 40. An
+  RFA before its visit stays unhinted (joined 73 times of 188). A hint only: the merges below
+  keep the rule. Not 1 | 5 or 2 | 5, which reviewers join
   9-26% of the time, and not two rows of category 8, 9, 10, 13, 14 or 15, where Gemini's drafts
   and ours disagree or the rate is low. Measured on the
   reviewers' finished records, the PR-4 pairs added 179 hints on Gemini's drafts (283 records),
@@ -611,6 +617,19 @@ did not fix it: on the production windows of those records, two runs of today's 
 admission date 37 and 36 times and the discharge date 35 and 38, and the reviewer's order 30 and
 44. Over every stored draft the rule moves 63 rows of 3,418 whose first page names both dates: 40
 General paperwork, 19 discharge summaries and 4 visits.
+
+## A date read with day and month swapped
+
+Right after the admission dates, `backend/app/services/date_order.py` `date_swapped_rows()`
+puts back a row's date whose day and month were read the wrong way round. The senior reviewer's
+error log, 2026-12-17, on our model: a page headed "Date of Visit: 03-Sep-2024" was dated
+03/09/2024 - "Dates written as DD-Mon-YYYY must be parsed with the month name." A row moves only
+when its date is MM/DD/YYYY with both numbers 12 or less and different, its first page prints a
+date by the month's name whose day is the row's month and whose month is the row's day in the
+same year, and the row's own date is printed nowhere on its first page, in figures or by name.
+No model call; both backends; the engine logs the count beside the admission dates'. On the
+live box Gemini's drafts carried such a swap on 2 of 1,238 rows whose first page prints a
+day-month-name date: the rule is for our model.
 
 ## Injury dates, read last
 

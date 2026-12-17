@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from app.config import get_settings
 from app.errors import OcrUnavailableError, PipelineTimeoutError
 from app.services.admission_dates import date_unsigned_hospital_papers
+from app.services.date_order import date_swapped_rows
 from app.services.evaluator_letters import (
     LETTER_CHARS,
     LETTER_PAGES,
@@ -817,9 +818,13 @@ def run_segmentation(pdf_path, total_pages, progress=None, page_text_fn=None):
     # A hospital paper with no date of service and no signed date takes its ADMISSION date, not its
     # discharge date - the senior reviewer's order (2026-12-09). Deterministic, on stored page
     # text; after the merges, which settle each row's pages, and before the injury dates.
+    # And a date whose day and month our model read the wrong way round, against the date the
+    # first page prints by the month's name (`date_order`, the senior reviewer's error log of
+    # 2026-12-17).
     if page_text_fn is not None:
         rows, dated = date_unsigned_hospital_papers(rows, page_text_fn)
-        logger.info("admission dates: %d", dated)
+        rows, swapped = date_swapped_rows(rows, page_text_fn)
+        logger.info("admission dates: %d; day and month put back: %d", dated, swapped)
 
     # Injury date, read per sub-document in ISOLATION. This runs LAST and that is load-bearing:
     # verify_and_merge can MERGE rows, and the read is defined by a page range, so reading before the

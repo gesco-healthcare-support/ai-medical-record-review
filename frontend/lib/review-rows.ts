@@ -294,6 +294,8 @@ export const CATEGORY_CHECK_HINTS: Record<CategoryCheckReason, string> = {
     "No title rule decided this category; the AI chose it, and reviewers often change it for these documents.",
   no_findings:
     "These pages print no impression or findings. It may be the order or request for a study, not the study itself.",
+  blank_pages:
+    "These pages carry almost no text: blank pages, a stamp only or a form nobody filled in. Check the category and whether to summarize it.",
 };
 
 /**

@@ -303,7 +303,7 @@ Each row can carry these chips:
 | --- | --- |
 | Could not summarize | The row's `start-end` is in the attention list of a summarize run that needed attention |
 | Could not identify | `couldNotIdentify()`: category `100` (General), not ruled paperwork, and `method` is not `llm+embedding`; a missing `method` counts as unknown |
-| Check category | `categoryToCheck()`: the server's `category_check` on the row (backend `row_checks.py`), shown while the row is still in the category it was worked out for. The hover says why: a treating report titled only "progress note", "follow-up" or "progress report"; a category reviewers often change that the model chose without a title rule; a study whose pages print no impression or findings (often the order for the study) |
+| Check category | `categoryToCheck()`: the server's `category_check` on the row (backend `row_checks.py`), shown while the row is still in the category it was worked out for. The hover says why: a treating report titled only "progress note", "follow-up" or "progress report"; a category reviewers often change that the model chose without a title rule; a study whose pages print no impression or findings (often the order for the study); a row outside General whose pages carry almost no text (blank pages, a stamp only, a form nobody filled in) |
 
 The last two are disjoint by construction (no category check is worked out for General).
 
