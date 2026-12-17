@@ -155,6 +155,9 @@ front of the combined pages.
   `CMC`), and a dash inside the document type is read as one type with nothing dropped
   (`PHYSICAL THERAPY DAILY NOTE`, `ACUPUNCTURE VISIT NOTE`, `X-RAY OF THE CHEST, PA AND LATERAL`).
   A hyphen inside a word (`X-RAY`, `PR-2`) stays. Applied in the same places as the date rule.
+- No bar between elements (`without_bars()`: it becomes the period) and no credential running into
+  the next element (`with_credential_closed()`: `<NAME>, LAC THERAPY NOTES` reads `<NAME>, L.AC.
+  THERAPY NOTES`). Applied in the same places as the date rule.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
   So does a `SURNAME CREDENTIAL, GIVEN` opening, copied from a hospital system that signs a note

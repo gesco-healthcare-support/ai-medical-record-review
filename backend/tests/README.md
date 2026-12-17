@@ -113,6 +113,7 @@ shared `conftest.py`.
 | `test_summary_verify.py` | The summary faithfulness check. |
 | `test_user_manager.py` | The password rule: length, a number, a symbol. |
 | `test_verify_pass.py` | Which boundaries the segmentation verify pass sends to the model. |
+| `test_title_bars.py` | A summary title has no bar (it becomes the period) and its author's credential never runs into the next element (closed in the spelling reviewers type; PA-C and the like only get the period); a credential already closed, a second credential, a state before its ZIP code or a facility before the comma are left alone, and the generation, Summaries tab and export surfaces, with a reviewer's own title kept as typed. |
 | `test_title_dashes.py` | A summary title has no spaced dash: one standing for the period becomes it, an author after it moves in front, a facility's site goes (a practice's own name, a department or a document stays), the document type loses nothing; a line without one is untouched, and the generation, Summaries tab and export surfaces, with a reviewer's own title kept as typed. |
 | `test_title_cleanup.py` | A summary title carries no date, no address and no license number: each rule, what it must leave alone, and the generation, audit, Summaries tab and export surfaces, with a reviewer's own title kept as typed. |
 | `test_title_from_the_report_page.py` | A visit row that ends on an RFA or a work status: the rule finding the report's last page, the title call reading it, and the summarize run handing it down. |
