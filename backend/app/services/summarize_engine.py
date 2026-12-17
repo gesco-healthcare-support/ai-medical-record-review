@@ -3499,7 +3499,6 @@ def without_dashes(line: str) -> str:
 # the model wrote it (a replay that respelled them moved 129 retyped titles away from what the
 # reviewer typed and 42 closer). A second credential or degree after the first ("<NAME>, MD QME",
 # "OTD OTR/L") is left alone: it is not the next element.
-_BAR = re.compile(r"\s*\|+\s*")
 _HOUSE_CREDENTIALS = {
     "MD": "M.D.",
     "DO": "D.O.",
@@ -3546,7 +3545,7 @@ def without_bars(line: str) -> str:
     lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
     stripped = line.strip()
     end = "." if stripped.endswith(".") else ""
-    elements = [e for e in (part.strip(" .") for part in _BAR.split(stripped)) if e]
+    elements = [e for e in (part.strip(" .") for part in stripped.split("|")) if e]
     return lead + ". ".join(elements) + end + trail
 
 
