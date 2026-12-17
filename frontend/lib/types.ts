@@ -163,8 +163,9 @@ export type Row = {
 export type CategoryCheck = {
   /** `visit_title`: a treating report (1) titled only "progress note", "follow-up" or "progress
    *  report". `model_category`: the model, not a title rule, put it in a category reviewers often
-   *  change. `no_findings`: a study (3) whose pages print no impression or findings. */
-  reason: "visit_title" | "model_category" | "no_findings";
+   *  change. `no_findings`: a study (3) whose pages print no impression or findings.
+   *  `blank_pages`: a row outside General whose pages carry almost no text. */
+  reason: "visit_title" | "model_category" | "no_findings" | "blank_pages";
   category: string;
 };
 
@@ -197,7 +198,8 @@ export type SummaryItem = {
    *  `work_status`, `identification` or `cut_short`; null without one. Absent: an older server. */
   manualCheckReason?: string | null;
   /** What the pages behind the entry say about it (backend `summary_checks`): `hard_to_read`,
-   *  `pages_missing`. Absent or empty: nothing, or not checked (an older server or record). */
+   *  `pages_missing`, `like_flagged`. Absent or empty: nothing, or not checked (an older server or
+   *  record). */
   pageChecks?: string[];
   excluded: boolean;
   edited: boolean;

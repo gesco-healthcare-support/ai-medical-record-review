@@ -312,6 +312,18 @@ _ADMIN_RULES: tuple[re.Pattern, ...] = tuple(
         # document beats wrapper, as everywhere in this list.
         _TRANSMITTAL,
         _LETTER_TO_OR_FROM,
+        # AN EMAIL'S SUBJECT LINE, and an employer's WORKABILITY FORM, 2026-12-17. The senior
+        # reviewer's error log, on two emails our model filed 13 ("... (AME 12/18/2026)" in the
+        # subject): "This is an email, not a QME/AME evaluation ... Emails go in Category 100".
+        # The email alternation above needs the title to open with "email", so a subject line
+        # ("Fw: ...", "RE: ...", "<claim number> Fw: ...") was decided by its words - here the
+        # evaluator token. And: "This is an employer workability form, not a medical report. The
+        # other copies of the same form in this record ... were correctly put in Category 100." A
+        # title that names a document ("Fw: QME Report") is a document's cover and stands down
+        # like every pattern here. On the live box the 5 subject-line rows and the 1 workability
+        # row were already 100 and unticked: these make the answer the same on both models.
+        r"^\s*(?:[a-z0-9#-]+\s+)?(?:fw|fwd|re)\s*:",
+        r"\bworkability\b|\bwork ability form\b",
     )
 )
 
@@ -530,6 +542,24 @@ _COMPLEX_EVALUATION = (
     + r"|\b(?:qme|ame|pqme)\b|qualified|agreed|complex\s+regional))"
     + r".*\bcomplex\b.*\bevaluations?\b"
 )
+# A treating doctor's INITIAL evaluation that names an orthopedic surgeon, a surgeon or a physician
+# but not the primary treating physician (see its entry in _RULES).
+_INITIAL_TREATING_EVALUATION = (
+    rf"^(?!.*(?:{_NOT_A_FIRST_EVALUATION}"
+    + r"|\b(?:qme|ame|pqme|ime)\b|qualified|agreed|independent|therap|chiropract|acupunct|psych))"
+    + r"(?=.*\binitial\b)(?=.*\b(?:orthop\w*|surgeons?|surgical|spine|physicians?)\b)"
+    + r".*\b(?:evaluations?|reports?|consultations?|examinations?)\b"
+)
+# A therapy PRESCRIPTION, REFERRAL OR ORDER, not a therapist's own note (see its entry in _RULES).
+_THERAPY_PAPERWORK = (
+    r"^(?!.*(?:\brfa\b|request for authorization|eval|note|progress|report|visit|treatment"
+    + r"|daily|soap|plan of care|discharge|initial|summary|session))"
+    + r"(?=.*(?:physical therapy|occupational therapy|chiropract|acupunct|\bpt\b|\bot\b))"
+    + r"(?=.*(?:prescri|referr|\borders?\b))"
+)
+# An evaluator's report written out in full ("Qualified Medical Evaluation", "Agreed Medical
+# Evaluator") - see the supplemental rule in _RULES.
+_SPELLED_EVALUATOR = r"(?:qualified|agreed)\s+medical\s+evaluat"
 
 # A prescription, or an order for a named study (the ORDERS AND PRESCRIPTIONS rule below).
 _ORDERS_SOURCE = (
@@ -695,7 +725,35 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # live box: one such row on a finished record, filed 7, re-filed 100 and unticked by the
         # reviewer.
         (_NOTICE_OF_APPLICATION, "100"),
+        # A REQUEST FOR A SUMMARY RATING DETERMINATION, and the EMPLOYEE'S DISABILITY QUESTIONNAIRE,
+        # 2026-12-17. The senior reviewer's error log: both are legal forms sent with a referral
+        # packet, "not a medical record, and does not need to be summarized"; "Mentioning 'QME
+        # Report' in a form or cover-sheet title does not make the page a Category 13 evaluation".
+        # The rating request names the evaluator's report, so the evaluator rule answered 13, and
+        # "report" and "questionnaire" are document nouns that stand every administrative rule down
+        # (_DOCUMENT_NOUN) - so these are document-type rules, above the evaluator rules.
+        #
+        # Measured read-only on the live box (2026-12-17), finished records: reviewers left 52 of
+        # the 56 rating-request rows and 69 of the 71 questionnaire rows they kept as their own
+        # unticked.
+        (r"\bsummary rating\b|\bdisability questionnaire\b", "100"),
         (r"supplement\w*.{0,40}\b(qme|ame|pqme)\b|\b(qme|ame|pqme)\b.{0,40}supplement", "12"),
+        # A SUPPLEMENTAL REPORT THAT SPELLS THE EVALUATOR OUT, 2026-12-17. The rule above needs the
+        # QME/AME/PQME token, so "Supplemental Orthopaedic Panel Qualified Medical Evaluation
+        # Report" matched no rule, and the model filed it 13. The senior reviewer's error log: "The
+        # title specifically says 'Supplemental' ... so it is a supplemental report, not an
+        # evaluation."
+        # A letter, notice or request about one is paperwork (`_EVALUATOR_PAPERWORK_WORDS`).
+        #
+        # Measured read-only on the live box (2026-12-17), every finished record's newest draft
+        # against the reviewer's final row at the same start: 50 distinct titles move to 12 (39
+        # from no rule, 11 from 13). Of the moved rows reviewers kept as their own, 67 were filed 12
+        # and 7 kept 13 (titles saying "Supplemental Report" all the same).
+        (
+            rf"^(?!.*\b(?:{_EVALUATOR_PAPERWORK_WORDS})\b)(?:.*supplement\w*.{{0,60}}"
+            + rf"{_SPELLED_EVALUATOR}|.*{_SPELLED_EVALUATOR}\w*.{{0,40}}supplement)",
+            "12",
+        ),
         (r"\b(qme|ame|pqme)\b|qualified medical evaluator|agreed medical evaluator", "13"),
         # Category 15 added 2026-08-21, answered by Adam. PLACEMENT IS THE DESIGN: after the
         # evaluator rules (a QME report discussing a utilization review is still the evaluation) and
@@ -755,6 +813,19 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # BEFORE rule 1's own pattern for no reason that matters - the observed titles match neither
         # "progress report" nor "office visit", so this rule is what answers them either way.
         (_RETURN_TO_WORK_VOUCHER, "1"),
+        # A THERAPY PRESCRIPTION, REFERRAL OR ORDER, 2026-12-17 - not a therapist's own note. The
+        # therapy rule below answered 5 on the discipline's name, ticked for summary. The senior
+        # reviewer's error log, on "Physical Therapy Prescription" (a therapy clinic's referral
+        # form): "Prescriptions are not needed in the MRR and can be excluded ... identification
+        # should exclude prescriptions as a rule" - as he answered for prescriptions on 2026-11-05
+        # and for referrals on 2026-09-13. A title that also names an evaluation, a note, a report,
+        # a visit, a treatment, a session or a plan of care is the therapist's document and keeps 5;
+        # an RFA for therapy is a request for authorization.
+        #
+        # Measured read-only on the live box (2026-12-17), finished records: 41 distinct titles move
+        # from 5. Of the 60 rows reviewers kept as their own, they had ticked 33 and left 27
+        # unticked - so this follows the instruction, not the habit, which was split.
+        (_THERAPY_PAPERWORK, DEFAULT_ID),
         # `shock[- ]?wave (therapy|treatment)` and `functional improvement` added 2026-08-20, both
         # answered by the eData reviewers who write these reports by hand - the first document-type
         # question we have asked them and had answered, rather than decided in-house.
@@ -856,6 +927,18 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # 13. A re-evaluation, a follow-up, an evaluator's report and complex regional pain
         # syndrome are not claimed.
         (_COMPLEX_EVALUATION, "2"),
+        # A TREATING DOCTOR'S INITIAL EVALUATION, 2026-12-17, the PTP not named. The senior
+        # reviewer's error log, on "Specialist Transcription - Initial Orthopedic Surgeon
+        # Evaluation" filed 13: "This is a treating orthopedic surgeon's initial report, not a
+        # QME/AME evaluation ... Initial reports go in Category 2", as he answered on 2026-12-14.
+        # The title must name an orthopedic surgeon, a surgeon or a physician: a bare "Initial
+        # Evaluation" is a therapist's as often as a doctor's (reviewers filed such rows 2, 5 and
+        # 13). Not a re-evaluation, a follow-up, an evaluator's report or a therapist's.
+        #
+        # Measured read-only on the live box (2026-12-17), finished records: 77 distinct titles
+        # move to 2 (67 from no rule, 10 from 10). Of the moved rows reviewers kept as their own,
+        # 75 were filed 2, 9 kept 13, 2 kept 5, 1 kept 1 and 1 kept 10.
+        (_INITIAL_TREATING_EVALUATION, "2"),
         (
             r"\bpr-?4\b|permanent and stationary|\bp ?& ?s\b|maximum medical improvement"
             r"|\bmmi\b|doctor'?s first report|\bdfr\b|initial.{0,20}consultation",

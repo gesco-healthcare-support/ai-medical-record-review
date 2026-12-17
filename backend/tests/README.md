@@ -39,6 +39,7 @@ shared `conftest.py`.
 | `test_date_vs_human_entries.py` | The eval comparison of dates against human-written reports. |
 | `test_condensed_transcript.py` | A deposition printed four pages to a sheet: grid detection, quarter numbering, markers and notices. |
 | `test_db.py` | The session factory's flags, which the thread pools depend on. |
+| `test_date_order.py` | A row's date with day and month swapped is put back from the first page's month-name date: every shape it reads, every case that keeps its date, the wiring. |
 | `test_admission_dates.py` | A hospital paper with no date of service and no signed date takes its admission date: when a row moves, every case that keeps its date, the wiring. |
 | `test_evaluator_letters.py` | A letter to the evaluator filed 12 or 13 near the front of a record is filed General and titled ADVOCACY LETTER: the three signals, what stays (the evaluator's own report, later rows, other categories), the eight pages read, an unreadable page, both models. |
 | `test_date_entries.py` | "One entry per date": which neighbouring rows merge, what stays apart, labs unticked. |
@@ -113,10 +114,13 @@ shared `conftest.py`.
 | `test_summary_verify.py` | The summary faithfulness check. |
 | `test_user_manager.py` | The password rule: length, a number, a symbol. |
 | `test_verify_pass.py` | Which boundaries the segmentation verify pass sends to the model. |
+| `test_audit_lower_case.py` | The audit's rewrite never ships in lower case where the draft was cased normally (`_lost_its_capitals`); the senior reviewer's error log of 2026-12-17. |
+| `test_title_colons_places.py` | A summary title has no colon between its elements, the comma closing an all-comma author line becomes its period, and a city never stands on its own (one inside a facility's name stays); the senior reviewer's error log of 2026-12-17. |
 | `test_title_bars.py` | A summary title has no bar (it becomes the period) and its author's credential never runs into the next element (closed in the spelling reviewers type; PA-C and the like only get the period); a credential already closed, a second credential, a state before its ZIP code or a facility before the comma are left alone, and the generation, Summaries tab and export surfaces, with a reviewer's own title kept as typed. |
 | `test_title_dashes.py` | A summary title has no spaced dash: one standing for the period becomes it, an author after it moves in front, a facility's site goes (a practice's own name, a department or a document stays), the document type loses nothing; a line without one is untouched, and the generation, Summaries tab and export surfaces, with a reviewer's own title kept as typed. |
 | `test_title_cleanup.py` | A summary title carries no date, no address and no license number: each rule, what it must leave alone, and the generation, audit, Summaries tab and export surfaces, with a reviewer's own title kept as typed. |
 | `test_title_from_the_report_page.py` | A visit row that ends on an RFA or a work status: the rule finding the report's last page, the title call reading it, and the summarize run handing it down. |
+| `test_title_priority_type.py` | A category 1 or 2 title naming a form the row holds takes its report's document type: the rule, the row's priority piece, the audit's title, the seeding and the summarize run handing it down. |
 | `test_title_from_the_visit_page.py` | A visit row that opens on an RFA or a work status: the rule finding the visit's page, the title call reading it, and the summarize run, Re-draft and bundle summaries handing it down. |
 | `test_visit_merge.py` | One visit's same-date, same-provider draft rows merged before review: the candidates, the call, the merge, the setting. |
 | `test_visit_split.py` | A page of several dated visits: the visit marks, the split, one summary per visit stored, resumed, re-drafted and exported. |

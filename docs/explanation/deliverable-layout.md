@@ -158,6 +158,14 @@ front of the combined pages.
 - No bar between elements (`without_bars()`: it becomes the period) and no credential running into
   the next element (`with_credential_closed()`: `<NAME>, LAC THERAPY NOTES` reads `<NAME>, L.AC.
   THERAPY NOTES`). Applied in the same places as the date rule.
+- No colon between elements (`without_colons()`: it becomes the period; a label that opens the
+  line, `RE:`, keeps it), and in a line written all in commas the comma after the author's
+  credential becomes its period (`with_credential_ended()`: `<NAME>, ATTORNEY, <FIRM>: <TYPE>`
+  reads `<NAME>, ATTORNEY. <FIRM>. <TYPE>`). A line with one comma there keeps it.
+- No city on its own (`without_places()`, the list in `title_places.py`): a place that stands as
+  an element, follows a facility after a dash, names an office (`SIMI VALLEY OFFICE`) or opens the
+  document type (`ENCINO PRIMARY TREATING ...`) goes. A place inside a facility's name
+  (`ENCINO ORTHOPEDIC INSTITUTE`) stays. Applied in the same places as the date rule.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
   So does a `SURNAME CREDENTIAL, GIVEN` opening, copied from a hospital system that signs a note
@@ -202,8 +210,9 @@ front of the combined pages.
   her licence number, the reporting agency and a date go; a credential or suffix of the deponent
   stays. A title that names no deponent is left as it is. A volume is written `, VOLUME II`: the
   one the title names, else a II or later stated on the transcript's first two pages
-  (`cover_volume()`, read when the summary is written, so a deposition summarized earlier gets it on
-  a re-draft). `VOLUME I` is added only where the record holds a later volume of the same deponent
+  (`cover_volume()`, read from the whole transcript when the summary is written, before its text
+  is cut to the testimony, so a deposition summarized earlier gets it on a re-draft). `VOLUME I`
+  is added only where the record holds a later volume of the same deponent
   (`first_volumes()`): most transcripts stamped `VOLUME I` are the only one. The rest applies at
   once, on the Summaries tab and in the export. The record-level name passes below leave deposition
   titles alone.

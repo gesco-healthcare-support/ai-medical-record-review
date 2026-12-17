@@ -57,6 +57,15 @@ describe("summaryLookReasons", () => {
     expect(summaryLookReasons(item({ pageChecks: [] }))).toEqual([]);
   });
 
+  it("names a note whose author's other notes are mostly marked", () => {
+    // The senior reviewer's error log, 2026-12-17: unmarked hand-written chart notes beside their
+    // author's marked ones.
+    expect(summaryLookReasons(item({ pageChecks: ["like_flagged"] }))).toEqual(["like_flagged"]);
+    expect(
+      summaryLookReasons(item({ manualCheck: true, pageChecks: ["hard_to_read", "like_flagged"] })),
+    ).toEqual(["manual_check", "hard_to_read", "like_flagged"]);
+  });
+
   it("leaves out a page reason it has no words for", () => {
     expect(summaryLookReasons(item({ pageChecks: ["something_new", "hard_to_read"] }))).toEqual([
       "hard_to_read",

@@ -36,6 +36,7 @@ from app.services.rasterise import page_image_parts
 from app.services.reporting import parsed_date
 from app.services.title_formats import same_format
 from app.services.testimony import testimony_span
+from app.services.title_places import PLACES
 from app.services.summary_verify import (
     audit_prompt,
     readable_issues,
@@ -742,6 +743,40 @@ def _issues_to_store(issues: list) -> list:
     if get_settings().backend_for("summarize") == "vllm":
         return readable_issues(issues)
     return issues
+
+
+# A REWRITE IN LOWER CASE. The senior reviewer's error log, 2026-12-17, on our model: a deposition's
+# whole summary "in lower case, including names, places and the start of each sentence ...
+# possibly from the AI check's correction". Measured read-only on the live box (Gemini) the same
+# day: the audit wrote 84 of 10,676 rewrites in lower case - its sentences starting in lower case,
+# or no capital at all - and only 2 of 18,196 drafts were; reviewers had shipped 15 of the 84 as
+# they came. A rewrite whose draft was cased normally and which lost its capitals ships the draft.
+_LABEL_SPAN = re.compile(r"\*\*[^*]*\*\*:?")
+_SENTENCE_END = re.compile(r"[.!?]\s+")
+
+
+def _sentence_starts(plain: str) -> list[str]:
+    """The letter each sentence of ``plain`` starts with: its first character, and the one after
+    each sentence end, where those are letters."""
+    starts = [plain[:1]] + [plain[m.end() : m.end() + 1] for m in _SENTENCE_END.finditer(plain)]
+    return [char for char in starts if char.isalpha()]
+
+
+def _lower_case(body: str) -> bool | None:
+    """Whether a body reads in lower case: at least four in five of its sentences start lower (a
+    body with no capital at all among them). None for a body too short to judge (under three
+    sentences or 200 letters). Its bold labels are not read: they are capitalised whatever the body
+    does, and do not count towards its length."""
+    plain = _LABEL_SPAN.sub(" ", body or "").strip()
+    starts = _sentence_starts(plain)
+    if len(starts) < 3 or sum(char.isalpha() for char in plain) < 200:
+        return None
+    return 5 * sum(char.islower() for char in starts) >= 4 * len(starts)
+
+
+def _lost_its_capitals(raw: str, fixed: str) -> bool:
+    """Whether the audit's rewrite reads in lower case where the draft did not."""
+    return _lower_case(fixed) is True and _lower_case(raw) is False
 
 
 def _drops_required_headings(raw: str, fixed: str, issue_types: set[str]) -> bool:
@@ -2955,9 +2990,14 @@ _DEPONENT_PAIR_HOW = re.compile(
 _NAMES_A_DEPOSITION = re.compile(r"\bDEPO(?:SITION)?\b", re.I)
 _VOLUME = re.compile(
     r"\bVOL(?:UME)?\b\.?\s*(?:NO\.?\s*|NUMBER\s+|#\s*)?"
-    r"(X|IX|VIII|VII|VI|V|IV|III|II|I|\d{1,2}|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN)\b",
+    r"(X|IX|VIII|VII|VI|V|IV|III|II|I|\d{1,2}|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN"
+    r"|(?-i:[ILT1|!]{2,3}))\b",
     re.I,
 )
+# A scan's misreading of II or III: the strokes of a roman numeral read as I, L, T, 1 or a bar
+# ("VOLUME TI", "VOLUME IL", "VOLUME ITI"). On the live box (2026-12-17) 7 of 66 deposition covers
+# that state a volume printed it so; two or three strokes is II or III. "11" is read as eleven.
+_VOLUME_STROKES = re.compile(r"[ILT1|!]{2,3}", re.I)
 _ROMAN_VOLUMES = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 _VOLUME_WORDS = ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN")
 _DEPONENT_ENDS = frozenset(
@@ -3004,6 +3044,8 @@ def _volume(title: str) -> str | None:
     if not match:
         return None
     number = match.group(1).upper()
+    if number not in _ROMAN_VOLUMES and not number.isdigit() and _VOLUME_STROKES.fullmatch(number):
+        return _ROMAN_VOLUMES[len(number) - 1]
     if number.isdigit():
         n = int(number)
     elif number in _VOLUME_WORDS:
@@ -3100,13 +3142,68 @@ def cover_volume(text: str | None) -> str | None:
     return _volume(source[:end])
 
 
-def _row_title(title: str, row, text) -> str:
+# THE REPORT'S DOCUMENT TYPE, NOT A FORM'S. The senior reviewer's error log, 2026-12-17: a row
+# holding a primary treating physician's progress report and its work status was titled as the
+# work status - "it should prioritize certain titles when applicable, such as Primary Treating
+# Physician's Progress Report, or just Progress Report. Or in the case of category 2, Doctor's
+# First Report ... or Initial Evaluation." #812 sends the report's own pages to the title call, but
+# the row's text still holds the form's, and the model can still name it.
+#
+# So when a category 1 or 2 title's document type names a lesser form (`_LESSER_FORM`: a work
+# status, an RFA, a proof of service, billing, a history or registration form, a prescription, a
+# referral, an x-ray) while one of the row's draft pieces is a priority document
+# (`PRIORITY_DOCUMENT`: a PR-2 or PR-4, a doctor's first report, an initial evaluation, report or
+# consultation, a permanent and stationary report), the type becomes that piece's own type - its
+# segmentation title, tidied like any title (`tidy_title`, so a PR-2 gets the form's printed name).
+# The rest of the title - author and facility - stays. A piece whose tidied type still names an
+# author ("NAME, M.D., PR-2 ...") is not used, so a title never carries two authors.
+# `visit_merge.priority_piece_title` finds the piece and `seed_title_pages` hands it down as
+# ``priority_title``.
+#
+# Measured read-only on the live box, 2026-12-17, over every stored summary: 93 category 1 and 2
+# titles would change. Of the 65 a reviewer had retyped, 50 now carry exactly the reviewer's
+# document type and 60 come closer to the reviewer's title (5 further); mean similarity 0.631 ->
+# 0.884. No reviewer kept the form's type. 88 more rows titled as a form hold no priority piece and
+# keep their title, and one whose piece's type names an author keeps it too.
+_LESSER_FORM = re.compile(
+    r"WORK (?:ACTIVITY )?STATUS|REQUEST FOR AUTHORIZATION|\bRFA\b|PROOF OF SERVICE|BILLING"
+    r"|PATIENT HISTORY|DEMOGRAPHIC|REGISTRATION|PRESCRIPTION|REFERRAL|X-?RAY|SUPERBILL"
+)
+PRIORITY_DOCUMENT = re.compile(
+    r"DOCTOR'?S FIRST REPORT|\bDFR\b|PRIMARY TREATING|\bPR-?[24]\b|PROGRESS REPORT"
+    r"|INITIAL (?:EVALUATION|REPORT|CONSULTATION)|PERMANENT AND STATIONARY",
+    re.IGNORECASE,
+)
+_PRIORITY_CATEGORIES = frozenset({"1", "2"})
+
+
+def with_priority_type(title: str, priority_title) -> str:
+    """``title`` with the document type of ``priority_title`` (a draft piece's title) when its own
+    type names a lesser form - see the note above. Anything else is returned as it is."""
+    elements = title_elements(title)
+    if not elements or not _LESSER_FORM.search(elements[-1].upper()):
+        return title
+    piece = title_elements(tidy_title(str(priority_title or "").strip().upper()))
+    new_type = piece[-1] if piece else ""
+    if not PRIORITY_DOCUMENT.search(new_type) or _LESSER_FORM.search(new_type):
+        return title
+    if ", " in new_type or not names_a_document(new_type):
+        return title
+    return tidy_title(". ".join([*elements[:-1], new_type]))
+
+
+def _row_title(title: str, row) -> str:
     """`category_title` for the row's category, and a deposition's volume from its cover when it is
-    II or later (see the note above)."""
+    II or later (see the note above). The cover's volume is the row's ``cover_volume``, read where
+    the transcript's text was read (`_RowSource.volume`): the text the summary is written from is
+    cut to the testimony, and the cover is not part of it. A category 1 or 2 title named after a
+    form takes the type of the report the row holds (``priority_title``, `with_priority_type`)."""
+    if str(row.get("category")) in _PRIORITY_CATEGORIES:
+        title = with_priority_type(title, row.get("priority_title"))
     title = category_title(title, row.get("category"))
     if str(row.get("category")) not in _DEPOSITION_CATEGORIES:
         return title
-    volume = cover_volume(text)
+    volume = row.get("cover_volume")
     return deposition_title(title, volume=None if volume == "I" else volume)
 
 
@@ -3404,6 +3501,9 @@ def _type_without_dash(document_type: str) -> str:
             out = out if piece.upper() in out.upper() else f"{piece} {out}"
         elif _is_discipline(out) and _names_document(piece):
             out = f"{out} {piece}"
+        elif out.strip().upper() == "PANEL":
+            # "PANEL - QUALIFIED MEDICAL EVALUATION" is one type: the panel's evaluation.
+            out = f"{out} {piece}"
         else:
             out = f"{out}, {piece}"
     return out
@@ -3574,6 +3674,149 @@ def with_credential_closed(line: str) -> str:
     return f"{name}, {house if house.endswith('.') else house + '.'}{after}"
 
 
+# A COLON BETWEEN ELEMENTS, A COMMA AFTER THE AUTHOR'S CREDENTIAL, AND A CITY ON ITS OWN. The senior
+# reviewer's error log, 2026-12-17: "Summary titles follow the format AUTHOR, CREDENTIAL. PROVIDER.
+# DOCUMENT TITLE. - periods separate the author, the provider and the title, not commas or colons",
+# and "Never include city names in the title unless they are part of a full facility name (e.g.,
+# 'Encino Orthopedic Institute'). 'Encino' on its own is a city, not a facility."
+#   - a colon between two elements becomes the period (`without_colons`);
+#   - a comma that closes the author's credential becomes its period when an element that is not a
+#     second credential follows (`with_credential_ended`): "<NAME>, ATTORNEY, <FIRM>" reads
+#     "<NAME>, ATTORNEY. <FIRM>";
+#   - a place (`title_places.PLACES`) that stands as an element of its own, follows a facility after
+#     a dash, names an office ("SIMI VALLEY OFFICE") or opens the document type ("ENCINO PRIMARY
+#     TREATING ...") goes (`without_places`). A place inside a facility's name stays.
+# Measured read-only on the live box (Gemini) the same day, over 26,246 stored titles: 633 change.
+# On the 244 a reviewer had retyped, the mean similarity to the reviewer's own title rose 0.803 ->
+# 0.827. A colon came closer 9 times; 1 reviewer kept it. A comma after the credential came closer
+# 59 times and went further 32 - and only in a line written all in commas: where the line has one
+# comma ("<NAME>, M.D., <FACILITY>. <TYPE>") reviewers kept it more often than not, so that shape is
+# left alone. A place came closer 66 times and went further 34 (reviewers who kept a city): the
+# reviewer's rule is "never", so it follows the rule.
+_ELEMENT_COLON = re.compile(r"(?<=[A-Za-z0-9)])\s{0,4}:\s{1,8}(?=[A-Za-z])")
+# A label before a colon that keeps it: a telephone or fax number, a date, a claim, the subject.
+_COLON_LABEL = re.compile(
+    r"\b(?:TEL|TELEPHONE|PHONE|PH|FAX|DOS|DOI|DOB|DATE|ATTN|RE|SUBJECT|CLAIM|ACCT|NO)\.?$", re.I
+)
+_ATTORNEY_CREDENTIALS = frozenset({"ATTORNEY", "ATTORNEY AT LAW", "ESQ", "ESQUIRE"})
+# Words a document type can open with, after a place that ran into it.
+_TYPE_START = re.compile(
+    r"(?:PRIMARY TREATING|TREATING PHYSICIAN|PROGRESS|PR-?\d|INITIAL|FOLLOW[- ]?UP|DOCTOR'?S"
+    r"|DAILY NOTE|OFFICE VISIT|RE-?EVALUATION|EVALUATION|REPORT|NOTE|VISIT|CHART NOTE|WORK STATUS"
+    r"|PERMANENT AND STATIONARY|SUPPLEMENTAL|COMPREHENSIVE|DISCHARGE SUMMARY|CONSULTATION"
+    r"|HISTORY AND PHYSICAL)\b",
+    re.I,
+)
+
+
+def without_colons(line: str) -> str:
+    """A header line with each colon between two elements made the period - see the note above.
+    Returns ``line`` itself unless it has one."""
+    if ":" not in (line or ""):
+        return line
+
+    def separator(match: re.Match) -> str:
+        # A label that opens the line ("RE:", "ATTN:", "DOS:") keeps its colon.
+        before = line[: match.start()].strip()
+        label = (len(before) <= 5 and " " not in before) or _COLON_LABEL.search(before)
+        return match.group(0) if label else ". "
+
+    return _ELEMENT_COLON.sub(separator, line)
+
+
+def _ends_its_element(credential: str, after: str) -> bool:
+    """Whether the comma between an author's ``credential`` and ``after`` stands for the period: the
+    line is written all in commas, the credential is one, and what follows is no ZIP code, second
+    credential or second author."""
+    key = credential.strip().replace(".", "").upper()
+    if key not in _HOUSE_CREDENTIALS and key not in _PLAIN_CREDENTIALS | _ATTORNEY_CREDENTIALS:
+        return False
+    element = after.split(". ")[0]
+    if ", " not in element and ":" not in element:
+        return False  # one comma only: reviewers keep "<NAME>, M.D., <FACILITY>. <TYPE>" as it is
+    following = after.split()[0].strip(".,")
+    if not following[:1].isalpha() or _is_another_credential(following.upper()):
+        return False  # a state and its ZIP code, or a second credential
+    next_name, _, next_rest = after.partition(", ")
+    next_credential = (next_rest.split() or [""])[0].strip(".,")
+    # A second author: "<NAME>, M.D., <NAME>, D.C. ..."
+    return not (
+        _AUTHOR_NAME.fullmatch(next_name.strip().upper())
+        and _is_another_credential(next_credential.upper())
+    )
+
+
+def with_credential_ended(line: str) -> str:
+    """A header line whose author's credential is followed by a comma and an element that is not a
+    second credential, with that comma made the credential's period - see the note above. Returns
+    ``line`` itself in every other case."""
+    name, sep, rest = (line or "").partition(", ")
+    if not sep or not _AUTHOR_NAME.fullmatch(name.strip().upper()):
+        return line
+    if _PRACTICE_KIND.search(name.strip()) or _DISCIPLINE.search(name):
+        return line  # a facility before the comma, not a person
+    credential, sep, after = rest.partition(", ")
+    if not sep or not after.strip() or not _ends_its_element(credential, after):
+        return line
+    closed = credential if credential.endswith(".") else credential + "."
+    return f"{name}, {closed} {after}"
+
+
+def _is_listed_place(piece: str) -> bool:
+    words = piece.strip(" .,-\u2013\u2014").upper()
+    if words.endswith(" OFFICE"):
+        words = words[: -len(" OFFICE")]
+    return words in PLACES
+
+
+def _without_place_suffix(element: str) -> str:
+    """A facility element with a place after its last spaced dash dropped."""
+    pieces = _dash_pieces(element)
+    if len(pieces) >= 2 and _is_listed_place(pieces[-1]) and not _is_listed_place(pieces[0]):
+        return " - ".join(pieces[:-1])
+    return element
+
+
+def _without_places_in(element: str) -> str:
+    """An element without the places among its comma pieces and after its last dash ("" when it is
+    nothing but a place)."""
+    pieces = [p for p in element.split(", ") if not _is_listed_place(p)]
+    return _without_place_suffix(", ".join(pieces)) if pieces else ""
+
+
+def _without_leading_place(element: str) -> str:
+    """A document type with a place that ran into its front dropped ("ENCINO PRIMARY ...")."""
+    words = element.split()
+    for size in (3, 2, 1):
+        if len(words) > size and " ".join(words[:size]).upper() in PLACES:
+            rest = " ".join(words[size:])
+            return rest if _TYPE_START.match(rest) else element
+    return element
+
+
+def without_places(line: str) -> str:
+    """A header line without a place standing on its own - see the note above. Returns ``line``
+    itself unless it has one."""
+    stripped = (line or "").strip()
+    if not stripped:
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    end = "." if stripped.endswith(".") else ""
+    elements = title_elements(stripped.rstrip(" ."))
+    if len(elements) < 2:
+        return line
+    first, rest = elements[0], elements[1:]
+    # An author element "NAME, CRED, <PLACE> OFFICE, ..." holds its pieces after commas.
+    if ", " in first:
+        pieces = first.split(", ")
+        kept = pieces[:2] + [p for p in pieces[2:] if not _is_listed_place(p)]
+        first = ", ".join([kept[0]] + [_without_place_suffix(p) for p in kept[1:]])
+    kept_rest = [k for k in (_without_places_in(e) for e in rest[:-1]) if k]
+    last = _without_leading_place(_without_places_in(rest[-1]) or rest[-1])
+    out = ". ".join([first, *kept_rest, last]) + end
+    return line if out == stripped else lead + out + trail
+
+
 def tidy_title(title: str) -> str:
     """The deterministic clean-up every generated and every delivered title goes through: no
     license number (`without_license_numbers`), no date (`without_dates`), no bar
@@ -3582,7 +3825,9 @@ def tidy_title(title: str) -> str:
     first-name-first, a health system's name only, and one name for a PR-2
     (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
-    core = without_address(without_dashes(with_credential_closed(without_bars(core))))
+    core = with_credential_ended(with_credential_closed(without_bars(core)))
+    core = without_places(without_colons(core))
+    core = without_address(without_dashes(core))
     return tidy_report_type(tidy_author_and_facility(head + core + tail))
 
 
@@ -4838,6 +5083,9 @@ class _RowSource:
     # was labelled with the number printed on it.
     page_offset: int | None = None
     condensed: bool = False
+    # The volume a deposition's cover states (`cover_volume`), read from the transcript's first two
+    # pages BEFORE its text is cut to the testimony - the cover is not testimony.
+    volume: str | None = None
     # The RECORD pages a deposition's summary is written from, when its text was cut to its
     # testimony (`testimony.testimony_span`): its page images are taken from them too. None for
     # every other row, and for a deposition whose span is not known in record pages.
@@ -4878,6 +5126,13 @@ def _row_source_text(pdf_path, row, deposition) -> _RowSource:
         )
         unreadable_pages = sorted(report["errored"])
     return _RowSource(text, unreadable_pages, unreadable_pages)
+
+
+def _with_cover_volume(row, source: _RowSource, deposition: bool):
+    """A deposition's row with the volume its cover states (`_RowSource.volume`), which travels with
+    it from here to the generated title and to the audit's corrected one (`_row_title`). A copy:
+    the caller's row is not written to. Any other row as it came."""
+    return {**row, "cover_volume": source.volume} if deposition else row
 
 
 def _row_pages(row) -> list:
@@ -4933,18 +5188,24 @@ def _deposition_source_text(pdf_path, row) -> _RowSource:
         cited = numbers.unreadable if numbers.unreadable is not None else unreadable_pages
         # Four transcript pages to a sheet: the testimony is cut in transcript pages, which are not
         # record pages, so the images and the notices stay the row's.
+        volume = cover_volume(text)
         span = testimony_span(text)
         text = span.text if span else text
-        return _RowSource(text, unreadable_pages, cited, condensed=numbers.condensed)
+        return _RowSource(text, unreadable_pages, cited, condensed=numbers.condensed, volume=volume)
     page_offset = transcript_page_offset(pdf_path, row["start"], row["end"])
     text, report = extract_pages_with_report(
         pdf_path, pages, mark_pages=True, page_label_offset=page_offset or 0
     )
     unreadable_pages = sorted(report["errored"])
+    volume = cover_volume(text)
     span = testimony_span(text)
     if span is None:
         return _RowSource(
-            text, unreadable_pages, notice_pages(unreadable_pages, page_offset), page_offset
+            text,
+            unreadable_pages,
+            notice_pages(unreadable_pages, page_offset),
+            page_offset,
+            volume=volume,
         )
     # A marker's number is the record page shifted by the offset; a page cut away before or after
     # the testimony (a cover, a certificate) is no longer part of the summary, nor is its notice.
@@ -4959,6 +5220,7 @@ def _deposition_source_text(pdf_path, row) -> _RowSource:
         page_offset,
         first_page=first,
         last_page=last,
+        volume=volume,
     )
 
 
@@ -5495,6 +5757,17 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
                 ",".join(sorted(issue_types)),
                 _rewrite_shape(summary, result["fixed_text"]),
             )
+        elif _lost_its_capitals(summary, result["fixed_text"]):
+            # The same remedy as its neighbours: the draft ships, the issues are stored, the rate
+            # is measurable from this line.
+            logger.warning(
+                "verify pass wrote the body in lower case on pages %s-%s (issues: %s; %s); "
+                "keeping raw body",
+                row["start"],
+                row["end"],
+                ",".join(sorted(issue_types)),
+                _rewrite_shape(summary, result["fixed_text"]),
+            )
         elif _drops_required_headings(summary, result["fixed_text"], issue_types):
             # Keep the RAW body by leaving verified_text None: effective_text() then falls back to
             # summaryText. The issues are still stored below, so the reviewer sees what was
@@ -5539,7 +5812,7 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
         # out of _usable_title returning `title`: an unusable rewrite then equals the current
         # title and no verified_title is stored, exactly as a rejected BODY rewrite keeps the raw
         # body.
-        fixed_title = _audited_title(result.get("fixed_title"), title, row, text)
+        fixed_title = _audited_title(result.get("fixed_title"), title, row)
         if fixed_title:
             verified_title = (
                 f"{manual_tag}{fixed_title}{diag_tag} (Pages {row['start']}-{row['end']})"
@@ -5547,11 +5820,11 @@ def _verified_outputs(audit_model, row, text, summary, title, doi_lead, pdf_path
     return verified_text, verified_title, verify_issues, verify_ran
 
 
-def _audited_title(corrected, title: str, row, text) -> str | None:
+def _audited_title(corrected, title: str, row) -> str | None:
     """The audit's corrected title as it would be stored, or None when it changes nothing or is
     refused (`audit_title_breaks`; the patient's name is judged where the record is known, on the
     Summaries tab and at export)."""
-    fixed = _row_title(_usable_title(corrected, title, source="audited"), row, text)
+    fixed = _row_title(_usable_title(corrected, title, source="audited"), row)
     if not fixed or fixed == title:
         return None
     refused = audit_title_breaks(title, fixed)
@@ -5999,6 +6272,7 @@ def summarize_row(
     deposition = str(row["category"]) == "9"
     source = _row_source_text(pdf_path, row, deposition)
     text, unreadable_pages = source.text, source.unreadable_pages
+    row = _with_cover_volume(row, source, deposition)
     system_msg += _source_block(source, deposition)
     # Pages of an excluded records-review block that belongs to THIS row. Seeded by the worker, which
     # is the only layer that can see the neighbouring rows - this module is deliberately DB-free, the
@@ -6062,7 +6336,7 @@ def summarize_row(
     # The title call has no response_schema, and Gemini does not enforce maxLength on strings even
     # when one is declared, so NOTHING upstream bounds this. Guard here, before it is decorated and
     # written to a varchar(512).
-    title = _row_title(_usable_title(title, row.get("title")), row, text)
+    title = _row_title(_usable_title(title, row.get("title")), row)
     bodies = _row_bodies(summary, row, deposition)
 
     # The row IS the source of truth for the injury date. It was read once, per sub-document and in

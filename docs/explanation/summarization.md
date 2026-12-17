@@ -373,6 +373,24 @@ more, on 14 (Gemini is not repeatable: asked twice the same way, 50 of 92 titles
 identical), and on 6 from the report's last page; it agreed in kind with the 24 titles reviewers had
 retyped on 14 against 8. Of 40 that already named the report, 39 still did either way.
 
+The pages do not settle it: the row's text still holds the form's. So a category 1 or 2 title whose
+document type still names a lesser form - a work status, an RFA, a proof of service, billing, a
+history or registration form, a prescription, a referral, an x-ray - takes the document type of the
+row's priority piece when it has one: the first draft piece that is a PR-2 or PR-4, a doctor's first
+report, an initial evaluation, report or consultation, or a permanent and stationary report
+(`visit_merge.priority_piece_title()`, seeded as `row["priority_title"]` with the title pages;
+`summarize_engine.with_priority_type()`, applied by `_row_title` to the generated title and the
+audit's corrected title). The piece's segmentation title is tidied like any title, so a PR-2 gets
+the form's printed name; the author and the facility stay, and a piece whose type still names an
+author is not used. The senior reviewer's error log,
+2026-12-17: "it should prioritize certain titles when applicable, such as Primary Treating
+Physician's Progress Report, or just Progress Report. Or in the case of category 2, Doctor's First
+Report ... or Initial Evaluation." Measured read-only on the live box the same day over every stored
+summary: 93 titles would change; of the 65 a reviewer had retyped, 50 now carry exactly the
+reviewer's document type and 60 come closer to the reviewer's title (5 further; mean similarity
+0.631 to 0.884); no reviewer kept the form's type. A row titled as a form with no priority piece
+keeps its title (88).
+
 The facility is read the same way, from the image as well as the OCR, because a logo or stylised
 letterhead is where OCR garbles most; a facility that cannot be read in full as real words is left
 out rather than written as a fragment. Reviewer feedback on 2026-10-06 showed a title carrying
@@ -429,7 +447,19 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   the audit's). A credential that already closes its element is not respelled: reviewers keep
   `PT.` as written (a replay that respelled them moved 129 retyped titles further from the
   reviewer's and 42 closer), and a second credential after the first (`MD QME`, `OTD OTR/L`)
-  is left alone. Its `without_address()` step drops pieces of the
+  is left alone. Its `without_colons()` step makes a colon between elements the period and its
+  `with_credential_ended()` step makes the comma after an author's credential its period in a
+  line written all in commas (`<NAME>, ATTORNEY, <FIRM>: <TYPE>` reads `<NAME>, ATTORNEY.
+  <FIRM>. <TYPE>`); its `without_places()` step drops a city that stands on its own - as an
+  element, after a facility's dash, as an office (`SIMI VALLEY OFFICE`) or in front of the
+  document type (`ENCINO PRIMARY TREATING ...`) - from the list in `title_places.py`, and keeps
+  one inside a facility's name (`ENCINO ORTHOPEDIC INSTITUTE`). The senior reviewer's error log,
+  2026-12-17: "periods separate the author, the provider and the title, not commas or colons",
+  and "Never include city names in the title unless they are part of a full facility name". A
+  replay over every stored title changed 633; on the 244 a reviewer had retyped, the mean
+  similarity to the reviewer's own title rose 0.803 to 0.827. A line with one comma after the
+  credential (`<NAME>, M.D., <FACILITY>. <TYPE>`) keeps it: reviewers kept that shape more often
+  than not. Its `without_address()` step drops pieces of the
   title that are unmistakably an address (street, suite, city before a state or ZIP, `CA` after a
   city, a phone number) and keeps everything else byte for byte. Since 2026-12-09 it also takes a
   street with its city after it in the same piece (`4240 <STREET> AVENUE <CITY>`), a street a
@@ -466,7 +496,12 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   and a date go and `, M.D.` or `JR.` stay. A volume named anywhere in the title is written
   `, VOLUME <roman numeral>`; when the title names none, a II or later stated on the transcript's
   first two pages is added where the summary is written (`cover_volume()`, `_row_title()`), for the
-  generated and the audited title alike. A cover's `VOLUME I` is added only by the record-level
+  generated and the audited title alike. The cover is read from the whole transcript before its
+  text is cut to the testimony (`_RowSource.volume`): the cover is no testimony, and between
+  2026-12-16 and 2026-12-17 a cover's volume was read from the testimony and lost. A numeral the
+  scan misread as strokes (`VOLUME TI`, `VOLUME IL`, `VOLUME ITI`: 7 of 66 covers stating a
+  volume on the live box) is read as II or III; `11` is eleven, and none is written. A cover's
+  `VOLUME I` is added only by the record-level
   pass, where the record holds a later volume of the same deponent (`first_volumes()`, part of
   `consistent_titles()`): 21 of the 26 transcripts stamped `VOLUME I` on the live box were the only
   volume in their record. A title naming no deponent is left as it is. Measured on the live box
@@ -582,7 +617,9 @@ flowchart TD
     K -- yes --> R
     K -- no --> E{Drops required bold headings?}
     E -- yes --> R
-    E -- no --> F{Deposition and fewer paragraphs<br/>or page-range openers?}
+    E -- no --> L{Rewrite in lower case<br/>where the draft was not?}
+    L -- yes --> R
+    L -- no --> F{Deposition and fewer paragraphs<br/>or page-range openers?}
     F -- yes --> R
     F -- no --> G[verified_text = DOI prefix + house style of rewrite]
     R --> T[Store issues, correct title independently]
@@ -591,6 +628,13 @@ flowchart TD
 
 - `_restates_the_title()` rejects a rewrite whose content words are all already in the title. A
   subset test needs no threshold and cannot reject a real correction.
+- `_lost_its_capitals()` rejects a rewrite that reads in lower case (four in five of its
+  sentences start lower; its bold labels are not read) where the
+  draft did not. The senior reviewer's error log, 2026-12-17, on our model: a deposition's
+  whole summary "in lower case, including names, places and the start of each sentence".
+  Measured on the live box (Gemini) the same day: the audit wrote 84 of 10,676 rewrites in
+  lower case, against 2 of 18,196 drafts, and reviewers had shipped 15 of the 84 as they came.
+  A body under three sentences or 200 letters is not judged.
 - `_became_another_visit()` applies only to one visit of a page split into several (see
   [A page of several visits](#a-page-of-several-visits)). It rejects a rewrite that is at least 0.9
   alike to ANOTHER visit's body (character similarity over the first 1,500 characters, the
@@ -667,10 +711,16 @@ When a summarize run ends, every summary of the record also gets what the pages 
 `hard_to_read` when at least half its pages did not read as text (not read, almost no letters,
 or fewer than half the words look like words), and `pages_missing` when every page prints a
 "k of n" page label, the numbers skip or stop short, and the missing pages are on no page of the
-record. With the manual check they are the reasons of the Summaries tab's "Needs a look" flag
-(the senior reviewer, 2026-12-09). Measured on the live box: about 1% of ticked rows are hard to
-read and about 1% have pages missing; neither could be checked against what reviewers did, so
-both only ask for a look.
+record. A third reason reads the record's other summaries: `like_flagged` when a summary has no
+manual check but at least two thirds of its author's summaries in the same category (three or
+more; the author is the title's `NAME, CREDENTIAL` element) have one. The manual check is the
+segmentation model's reading of each row's pages, so one author's hand-written chart notes get it
+unevenly; the senior reviewer's error log of 2026-12-17 found such notes unmarked beside their
+author's marked ones. With the manual check they are the reasons of the Summaries tab's "Needs a
+look" flag (the senior reviewer, 2026-12-09). Measured on the live box: about 1% of ticked rows are
+hard to read and about 1% have pages missing; `like_flagged` adds the reason to 479 of 26,293
+stored summaries (213 of 1,056 records). None of the three could be checked against what reviewers
+did, so all only ask for a look.
 
 ## House style on the body
 

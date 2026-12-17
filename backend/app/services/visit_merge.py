@@ -50,6 +50,16 @@ that visit's entry with the report leading (`summarize_engine.fold_record_entrie
 automatic merge and the hints keep the rule alike: a boundary after such a row is asked about,
 merged or hinted only when the row itself joins the visit before it.
 
+ONE EXCEPTION, FOR THE HINTS ONLY: a WORK STATUS right before a same-date PR-2 or PR-4 is hinted.
+The senior reviewer's error log, 2026-12-17, on two such pairs (a work status slip and the first
+report after it, a work status report and the progress report after it): "Raise a merge flag
+('Likely same doc - merge?') on [them] so the reviewer can choose to merge them". Measured read-only
+on the live box the same day, finished records, where the work status follows no visit of its date:
+reviewers joined it to the same-date category 1 visit after it 274 times of 321 and to a category 2
+one 22 of 40 - together 296 of 361 (82%). An RFA before its visit stays unhinted: joined 73 of 188.
+A hint only - the automatic merge and the model's merge keep the rule above, and the editor's merge
+gives the row the visit's category, title and date (`frontend/lib/review-rows.ts` `mergeRows`).
+
 THE AUTOMATIC MERGE (``AUTO_MERGE_VISIT_PIECES``, `auto_merge_visit_pieces`) merges the same
 candidates with NO model call. The senior reviewer, 2026-11-05, asked whether the suggested merges
 for one visit's pieces may be applied automatically: "I would say yes, it is fairly rare that they
@@ -77,7 +87,7 @@ from app.services.pools import PoolTimeout, drain_pool
 from app.services.rasterise import page_image_parts
 
 # The export fold's own patterns, so the pass and the fold read one rule.
-from app.services.summarize_engine import _RFA_TITLE, _WORK_STATUS_TITLE
+from app.services.summarize_engine import _RFA_TITLE, _WORK_STATUS_TITLE, PRIORITY_DOCUMENT
 from app.worker.failures import JobCancelled
 
 logger = logging.getLogger(__name__)
@@ -148,18 +158,29 @@ def candidate_indices(rows):
     )
 
 
+# The visits a work status before them is hinted into (see the module): a PR-2 or a PR-4.
+_WORK_STATUS_OPENS = frozenset({"1", "2"})
+
+
+def _work_status_opens(prev, row) -> bool:
+    """Whether ``prev`` is a work status and ``row`` the PR-2 or PR-4 after it (the caller has
+    checked they are a candidate pair, so of one date)."""
+    return bool(_WORK_STATUS_TITLE.search(str(prev.get("title") or ""))) and (
+        str(row.get("category")) in _WORK_STATUS_OPENS
+    )
+
+
 def hint_candidate_indices(rows):
     """Indices ``i`` whose boundary with row ``i - 1`` gets a visit HINT: the merge's candidates,
-    plus a PR-4 piece's (see the module), ascending."""
-    return _runs_start_with_a_visit(
-        rows,
-        [
-            i
-            for i in range(1, len(rows))
-            if _is_candidate(rows[i - 1], rows[i], _HINT_VISIT_CATEGORIES, _HINT_MIXED_PAIRS)
-        ],
-        _HINT_VISIT_CATEGORIES,
-    )
+    plus a PR-4 piece's, plus a work status before its PR-2 or PR-4 (see the module), ascending."""
+    candidates = [
+        i
+        for i in range(1, len(rows))
+        if _is_candidate(rows[i - 1], rows[i], _HINT_VISIT_CATEGORIES, _HINT_MIXED_PAIRS)
+    ]
+    kept = set(_runs_start_with_a_visit(rows, candidates, _HINT_VISIT_CATEGORIES))
+    kept.update(i for i in candidates if _work_status_opens(rows[i - 1], rows[i]))
+    return sorted(kept)
 
 
 def hint_visit_pieces(rows):
@@ -469,10 +490,30 @@ def report_page_before_forms(row, pieces) -> int | None:
     return int(forms[-1]["start"]) - 1
 
 
+_PRIORITY_ROW_CATEGORIES = frozenset({"1", "2"})
+
+
+def priority_piece_title(row, pieces) -> str | None:
+    """The title of the first draft piece (``pieces``) inside a category 1 or 2 row of two or more
+    pieces that is a priority document - a PR-2 or PR-4, a doctor's first report, an initial
+    evaluation, a permanent and stationary report (`summarize_engine.PRIORITY_DOCUMENT`) - else
+    ``None``. `summarize_engine.with_priority_type` puts its document type in a title that names a
+    lesser form; see the note there (the senior reviewer's error log, 2026-12-17)."""
+    if str(row.get("category")) not in _PRIORITY_ROW_CATEGORIES:
+        return None
+    start, end = int(row["start"]), int(row["end"])
+    inside = [piece for piece in pieces if start <= int(piece["start"]) <= end]
+    if len(inside) < 2:
+        return None
+    titles = (str(piece.get("title") or "") for piece in inside)
+    return next((title for title in titles if PRIORITY_DOCUMENT.search(title)), None)
+
+
 def seed_title_pages(session, document_id, rows) -> None:
-    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), and
-    each row that ends on one its ``title_last_page`` (`report_page_before_forms`), as row data
-    for `summarize_engine`, which is database-free. Rows that do neither are left alone."""
+    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), each
+    row that ends on one its ``title_last_page`` (`report_page_before_forms`), and each visit row
+    holding a priority document its ``priority_title`` (`priority_piece_title`), as row data for
+    `summarize_engine`, which is database-free. Rows that do none of these are left alone."""
     pieces = newest_draft_pieces(session, document_id)
     if not pieces:
         return
@@ -483,3 +524,6 @@ def seed_title_pages(session, document_id, rows) -> None:
         last = report_page_before_forms(row, pieces)
         if last is not None:
             row["title_last_page"] = last
+        priority = priority_piece_title(row, pieces)
+        if priority is not None:
+            row["priority_title"] = priority

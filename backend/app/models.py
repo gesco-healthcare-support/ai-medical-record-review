@@ -734,7 +734,9 @@ class Summary(Base):
     reviewed_before: Mapped[datetime | None] = mapped_column(DateTime)
     # What the pages behind this entry say about it (services/summary_checks.py): a list of
     # "hard_to_read" (at least half its pages did not read as text) and "pages_missing" (its own
-    # page numbering skips or stops short, the missing pages nowhere in the record). Empty: none.
+    # page numbering skips or stops short, the missing pages nowhere in the record) and
+    # "like_flagged" (no manual check, its author's summaries in its category mostly have one).
+    # Empty: none.
     # NULL: not checked (a record summarized before 2026-12-09). Set when a summarize run ends;
     # the Summaries tab's "Needs a look" flag names them beside the manual check.
     page_checks: Mapped[Any | None] = mapped_column(JSON)
