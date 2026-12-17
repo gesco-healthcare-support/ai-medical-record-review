@@ -334,7 +334,7 @@ def test_the_authors_typed_reports_do_not_outvote_the_chart_notes():
         _notes(True, True, True, True),
         _notes(True, True, category="5") + _notes(False, category="1", first=5),
         _notes(True, True) + _notes(False, author=_OTHER, first=5),
-        _notes(True, True) + [_summary(9, "CHART NOTE", "5", False)],
+        [_summary(n, "CHART NOTE", "5", n < 3) for n in (1, 2, 3)],
     ],
     ids=[
         "two in the group",

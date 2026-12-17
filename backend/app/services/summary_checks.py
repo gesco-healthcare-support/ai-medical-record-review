@@ -60,9 +60,8 @@ from app.services.evaluation_pieces import page_labels
 HARD_TO_READ = "hard_to_read"
 PAGES_MISSING = "pages_missing"
 LIKE_FLAGGED = "like_flagged"
-# An author's group in one category: at least this many summaries, and at least this share of them
-# manual-checked.
-_AUTHOR_GROUP = 3
+# An author's group in one category: at least this share of its summaries manual-checked. Two
+# thirds with one summary unmarked takes three summaries, so a pair is never a group.
 _FLAGGED_SHARE = 2 / 3
 
 # A page with fewer letters than this read as almost nothing.
@@ -171,7 +170,7 @@ def like_flagged(summaries: list[Summary]) -> set[int]:
     found = set()
     for group in groups.values():
         flagged = sum(1 for s in group if s.manual_check)
-        if len(group) >= _AUTHOR_GROUP and flagged >= _FLAGGED_SHARE * len(group):
+        if flagged >= _FLAGGED_SHARE * len(group):
             found.update(s.id for s in group if not s.manual_check)
     return found
 
