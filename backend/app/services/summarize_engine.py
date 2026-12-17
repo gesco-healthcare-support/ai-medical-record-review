@@ -3142,11 +3142,62 @@ def cover_volume(text: str | None) -> str | None:
     return _volume(source[:end])
 
 
+# THE REPORT'S DOCUMENT TYPE, NOT A FORM'S. The senior reviewer's error log, 2026-12-17: a row
+# holding a primary treating physician's progress report and its work status was titled as the
+# work status - "it should prioritize certain titles when applicable, such as Primary Treating
+# Physician's Progress Report, or just Progress Report. Or in the case of category 2, Doctor's
+# First Report ... or Initial Evaluation." #812 sends the report's own pages to the title call, but
+# the row's text still holds the form's, and the model can still name it.
+#
+# So when a category 1 or 2 title's document type names a lesser form (`_LESSER_FORM`: a work
+# status, an RFA, a proof of service, billing, a history or registration form, a prescription, a
+# referral, an x-ray) while one of the row's draft pieces is a priority document
+# (`PRIORITY_DOCUMENT`: a PR-2 or PR-4, a doctor's first report, an initial evaluation, report or
+# consultation, a permanent and stationary report), the type becomes that piece's own type - its
+# segmentation title, tidied like any title (`tidy_title`, so a PR-2 gets the form's printed name).
+# The rest of the title - author and facility - stays. `visit_merge.priority_piece_title` finds the
+# piece and `seed_title_pages` hands it down as ``priority_title``.
+#
+# Measured read-only on the live box, 2026-12-17, over every stored summary: 94 category 1 and 2
+# titles would change. Of the 66 a reviewer had retyped, 51 now carry exactly the reviewer's
+# document type and 61 come closer to the reviewer's title (5 further); mean similarity 0.632 ->
+# 0.885. No reviewer kept the form's type. 88 more rows titled as a form hold no priority piece and
+# keep their title.
+_LESSER_FORM = re.compile(
+    r"WORK (?:ACTIVITY )?STATUS|REQUEST FOR AUTHORIZATION|\bRFA\b|PROOF OF SERVICE|BILLING"
+    r"|PATIENT HISTORY|DEMOGRAPHIC|REGISTRATION|PRESCRIPTION|REFERRAL|X-?RAY|SUPERBILL"
+)
+PRIORITY_DOCUMENT = re.compile(
+    r"DOCTOR'?S FIRST REPORT|\bDFR\b|PRIMARY TREATING|\bPR-?[24]\b|PROGRESS REPORT"
+    r"|INITIAL (?:EVALUATION|REPORT|CONSULTATION)|PERMANENT AND STATIONARY",
+    re.IGNORECASE,
+)
+_PRIORITY_CATEGORIES = frozenset({"1", "2"})
+
+
+def with_priority_type(title: str, priority_title) -> str:
+    """``title`` with the document type of ``priority_title`` (a draft piece's title) when its own
+    type names a lesser form - see the note above. Anything else is returned as it is."""
+    elements = title_elements(title)
+    if not elements or not _LESSER_FORM.search(elements[-1].upper()):
+        return title
+    piece = title_elements(tidy_title(str(priority_title or "").strip().upper()))
+    new_type = piece[-1] if piece else ""
+    if not PRIORITY_DOCUMENT.search(new_type) or _LESSER_FORM.search(new_type):
+        return title
+    if not names_a_document(new_type):
+        return title
+    return tidy_title(". ".join([*elements[:-1], new_type]))
+
+
 def _row_title(title: str, row) -> str:
     """`category_title` for the row's category, and a deposition's volume from its cover when it is
     II or later (see the note above). The cover's volume is the row's ``cover_volume``, read where
     the transcript's text was read (`_RowSource.volume`): the text the summary is written from is
-    cut to the testimony, and the cover is not part of it."""
+    cut to the testimony, and the cover is not part of it. A category 1 or 2 title named after a
+    form takes the type of the report the row holds (``priority_title``, `with_priority_type`)."""
+    if str(row.get("category")) in _PRIORITY_CATEGORIES:
+        title = with_priority_type(title, row.get("priority_title"))
     title = category_title(title, row.get("category"))
     if str(row.get("category")) not in _DEPOSITION_CATEGORIES:
         return title
