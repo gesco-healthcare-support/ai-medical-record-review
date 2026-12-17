@@ -755,16 +755,14 @@ _SENTENCE_START = re.compile(r"(?:^|(?<=[.!?])\s+)([A-Za-z])")
 
 
 def _lower_case(body: str) -> bool | None:
-    """Whether a body reads in lower case: at least four in five of its sentences start lower, or it
-    has no capital at all. None for a body too short to judge (under three sentences or 200
-    letters). Its bold labels are not read: they are capitalised whatever the body does."""
+    """Whether a body reads in lower case: at least four in five of its sentences start lower (a
+    body with no capital at all among them). None for a body too short to judge (under three
+    sentences or 200 letters). Its bold labels are not read: they are capitalised whatever the body
+    does, and do not count towards its length."""
     plain = _LABEL_SPAN.sub(" ", body or "").strip()
     starts = _SENTENCE_START.findall(plain)
-    letters = [char for char in plain if char.isalpha()]
-    if len(starts) < 3 or len(letters) < 200:
+    if len(starts) < 3 or sum(char.isalpha() for char in plain) < 200:
         return None
-    if not any(char.isupper() for char in letters):
-        return True
     return 5 * sum(char.islower() for char in starts) >= 4 * len(starts)
 
 

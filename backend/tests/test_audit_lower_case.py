@@ -60,9 +60,27 @@ def test_one_lower_case_sentence_in_a_cased_body_is_normal():
 
 def test_the_bold_labels_are_not_read():
     """GUARD: the labels are capitalised whatever the body does, so a lower-case body under capital
-    labels is still lower case."""
+    labels is still lower case, and they do not make a short body long enough to judge."""
     assert se._lower_case(_LOWER) is True
     assert "**Plan**" in _LOWER
+    short = (
+        "**"
+        + "Long Heading Words " * 12
+        + "**: "
+        + "the knee hurts. it is better. pain is low. sleep is poor."
+    )
+    assert se._lower_case(short) is None
+
+
+def test_three_lower_sentences_in_five_are_not_lower_case():
+    """GUARD: four in five sentences must start lower; three in five is a cased body with a few
+    sentences opening on a unit or an abbreviation."""
+    body = (
+        "The patient reports knee pain after the fall at work last month. mg doses were reduced "
+        "this week. She walks with a cane at home and at work. x-rays were reviewed today. ml "
+        "amounts of fluid were drawn from the joint without difficulty. Return in two weeks."
+    )
+    assert se._lower_case(body) is False
 
 
 @pytest.mark.parametrize(

@@ -599,7 +599,7 @@ flowchart TD
 - `_restates_the_title()` rejects a rewrite whose content words are all already in the title. A
   subset test needs no threshold and cannot reject a real correction.
 - `_lost_its_capitals()` rejects a rewrite that reads in lower case (four in five of its
-  sentences start lower, or it has no capital at all; its bold labels are not read) where the
+  sentences start lower; its bold labels are not read) where the
   draft did not. The senior reviewer's error log, 2026-12-17, on our model: a deposition's
   whole summary "in lower case, including names, places and the start of each sentence".
   Measured on the live box (Gemini) the same day: the audit wrote 84 of 10,676 rewrites in
