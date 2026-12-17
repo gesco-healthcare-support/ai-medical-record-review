@@ -81,6 +81,7 @@ from app.services.date_entries import merge_by_date
 from app.services.extraction import extract_header, prefill_letter_fields
 from app.services.files import safe_name
 from app.services.gemini import PROMPT_VERSION
+from app.services.image_pages import seed_image_pages
 from app.services.house_style import one_paragraph, title_case_labels
 from app.services.jobs import (
     ACTIVE_STATES,
@@ -3527,6 +3528,8 @@ def resummarize(
     # A visit row that opens on an RFA or a work status is titled from the visit's page, as in a
     # summarize run (`visit_merge.seed_title_pages`).
     seed_title_pages(session, document.id, [row])
+    # A row longer than the image cap is shown the pages its text cannot carry, as in a run.
+    seed_image_pages(session, document.id, [row])
 
     # Same resolver as the summarize route, and this path needs it MORE: it calls summarize_row
     # directly, so there is no Job carrying a model resolved at creation time.
@@ -4468,6 +4471,7 @@ def bundle_summarize(
     model = payload.model or get_settings().model_for("body")
     # Titled from the visit's page where a row opens on an RFA or a work status, as in a run.
     seed_title_pages(session, document.id, matched)
+    seed_image_pages(session, document.id, matched)
     try:
         entries = bundles.bundle_summary_entries(
             document.stored_path,

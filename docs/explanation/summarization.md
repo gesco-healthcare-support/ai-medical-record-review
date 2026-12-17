@@ -224,6 +224,30 @@ They go into the system message, not the user content, so the user payload order
 then OCR text, then the instruction (`_MULTIMODAL_INSTRUCTION`), which is sent last per Google's
 context-first guidance.
 
+## Which pages are sent as images
+
+The body gets the row's OCR text, every page of it, and at most `SUMMARY_IMAGE_MAX_PAGES` (15) page
+images. A row within that cap sends all its pages. A longer row sends the pages its text cannot
+carry (`backend/app/services/image_pages.py`, seeded as `row["image_pages"]` by
+`seed_image_pages()` in the summarize run, a Re-draft and a bundle's summaries):
+
+- its first page (heading, author, date);
+- every page that does not read as text (`summary_checks.page_hard_to_read`) or whose read failed;
+- every table page: at least 15% of its words hold a digit, over at least 40 words;
+- then the earliest pages left, up to the cap; all in page order. With more such pages than the
+  cap, the unreadable pages come first, then the tables.
+
+The audit's looks at the pages (the second look of `SUMMARY_AUDIT_PAGE_RECHECK`, the image check)
+read the same pages (`_row_images`). A deposition is left out: its images follow its testimony.
+
+Until 2026-12-17 a long row sent its first fifteen pages. The senior reviewer's error log of that
+day: a 25-page physical demands analysis was summarized with the wrong lifting, carrying and
+pushing figures for one job task, whose table sat on pages 17 and 18 of the row. OCR keeps a
+table's figures but not which row and column each belongs to. On the live box (read-only) 692
+summarized rows were longer than the cap, depositions aside; the rule sends other pages than the
+first fifteen for 445 of them, most often one to four table pages in place of narrative pages,
+whose text the body still reads.
+
 ## Source text: stored OCR and unreadable pages
 
 - **Seeding.** Before the pool starts, `tasks.py` `_seed_row_text()` gives every row its

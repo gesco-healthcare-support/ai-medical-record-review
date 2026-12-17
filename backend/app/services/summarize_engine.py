@@ -539,8 +539,8 @@ def _image_confirmer(audit_model, pdf_path, row):
 def _numbers_on_the_page(audit_model, pdf_path, row, numbers) -> set[str]:
     """Which of ``numbers`` the audit model sees written on the row's page images.
 
-    The images are the body's own (`page_image_parts`, the first `summary_image_max_pages` pages), so
-    the check sees exactly what the summary was written from. Each number is asked beside a made-up
+    The images are the body's own (`_row_images`), so the check sees exactly what the summary was
+    written from. Each number is asked beside a made-up
     near miss of it (`_near_miss`), all in one list, true/false per value; a reply that says a near
     miss is written confirms nothing. Any failure - no PDF, a render error, a reply that is not the
     expected JSON - confirms nothing too, which leaves today's text-only rule in charge: the check can
@@ -555,9 +555,7 @@ def _numbers_on_the_page(audit_model, pdf_path, row, numbers) -> set[str]:
         return set()
     listing = _mixed(asked | controls)
     try:
-        parts = page_image_parts(
-            pdf_path, row["start"], row["end"], get_settings().summary_image_max_pages
-        )
+        parts = _row_images(pdf_path, row)
         response = get_provider().generate_structured(
             model=audit_model,
             system=_ON_THE_PAGE_SYSTEM,
@@ -636,14 +634,23 @@ def _cuts_most_of_it(result: dict, summary: str) -> bool:
     return _plain_length(result.get("fixed_text")) < _BIG_CUT * _plain_length(summary)
 
 
+def _row_images(pdf_path, row, start=None, end=None) -> list:
+    """A row's page images, for the body and the audit alike: the pages chosen for a row longer than
+    `summary_image_max_pages` (``row["image_pages"]``, `image_pages.chosen_pages`), else the first
+    that many from ``start`` to ``end`` (the row's own pages unless given)."""
+    cap = get_settings().summary_image_max_pages
+    first, last = int(start or row["start"]), int(end or row["end"])
+    chosen = [p for p in row.get("image_pages") or [] if first <= int(p) <= last][:cap]
+    if not chosen:
+        return page_image_parts(pdf_path, first, last, cap)
+    return [part for page in chosen for part in page_image_parts(pdf_path, page, page, 1)]
+
+
 def _audit_images(pdf_path, row) -> list | None:
-    """The row's page images for the audit - the body's own (`page_image_parts`, the first
-    `summary_image_max_pages` pages) - or None when they cannot be rendered, which is logged. A
-    reviewer's Stop (`JobCancelled`) propagates."""
+    """The row's page images for the audit - the body's own (`_row_images`) - or None when they
+    cannot be rendered, which is logged. A reviewer's Stop (`JobCancelled`) propagates."""
     try:
-        return page_image_parts(
-            pdf_path, row["start"], row["end"], get_settings().summary_image_max_pages
-        )
+        return _row_images(pdf_path, row)
     except JobCancelled:
         raise
     except Exception:  # noqa: BLE001 - without the pages the text-only audit stands
@@ -692,7 +699,7 @@ def _audit_against_the_pages(result: dict, audit, pdf_path, row, summary: str) -
     page images (`summary_verify.PAGE_IMAGES_NOTE`).
 
     ``audit`` is the first call with its arguments bound; it is called again with ``images=``. The
-    images are the body's own (`page_image_parts`, the first `summary_image_max_pages` pages). The
+    images are the body's own (`_row_images`). The
     second answer replaces the first and goes through every guard the first would have. Any failure
     - no PDF, a render error, a second audit that does not complete - leaves the first answer, which
     is what ships today. A reviewer's Stop (`JobCancelled`) propagates.
@@ -6302,12 +6309,11 @@ def summarize_row(
             # Order matters (G-03): page images, then the OCR text, then the instruction LAST. The
             # instruction used to sit between the images and the text, i.e. in the middle of the
             # payload, against Google's context-first / instruction-last guidance.
-            # The 15-page cap is passed EXPLICITLY now rather than read inside the rasteriser.
-            # Segmentation shares that helper and runs to 100 pages, so a baked-in cap would have
-            # silently truncated one of the two callers.
-            body_contents = page_image_parts(
-                pdf_path, *_image_pages(source, row), settings.summary_image_max_pages
-            ) + [
+            # The 15-page cap is passed EXPLICITLY (`_row_images`) rather than read inside the
+            # rasteriser. Segmentation shares that helper and runs to 100 pages, so a baked-in cap
+            # would have silently truncated one of the two callers. A row longer than the cap is
+            # shown the pages its text cannot carry (`image_pages`), not just its first fifteen.
+            body_contents = _row_images(pdf_path, row, *_image_pages(source, row)) + [
                 TextPart(_OCR_TEXT_HEADER + text),
                 # The form's check boxes, read on their own when SUMMARY_FORM_MARKS is on: context,
                 # so before the instruction, which stays last.

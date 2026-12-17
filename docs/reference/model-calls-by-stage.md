@@ -62,7 +62,7 @@ is created
 | Model | Job's `model`; config source `Settings.model_for("body")` = `SUMMARY_BODY_MODEL`. Gemini default: `SUMMARY_MODEL`, which defaults to `gemini-3.5-flash`. vLLM default: `VLLM_MODEL`. OpenAI: must be set |
 | Thinking | Gemini `SUMMARY_THINKING_BUDGET`; vLLM on only if `summarize` is in `VLLM_THINKING_STAGES` |
 | System | The category's summary prompt plus per-row blocks (`summarize_engine._build_system_message()`) |
-| Parts | With `SUMMARY_MULTIMODAL` true: up to `SUMMARY_IMAGE_MAX_PAGES` page images (JPEG), then `OCR TEXT:` plus the row's OCR text, then a closing instruction. If rasterising fails, or `SUMMARY_MULTIMODAL` is false: the OCR text only |
+| Parts | With `SUMMARY_MULTIMODAL` true: up to `SUMMARY_IMAGE_MAX_PAGES` page images (JPEG; a longer row sends its first page, its unreadable pages and its table pages first - `image_pages.py`), then `OCR TEXT:` plus the row's OCR text, then a closing instruction. If rasterising fails, or `SUMMARY_MULTIMODAL` is false: the OCR text only |
 | Temperature | `SUMMARY_TEMPERATURE` |
 | Max output tokens | `SUMMARY_MAX_OUTPUT_TOKENS` |
 | Truncated reply | `_retry_if_truncated()` re-asks once at `SUMMARY_MAX_OUTPUT_TOKENS x SUMMARY_TRUNCATION_RETRY_MULTIPLIER` (skipped when the multiplier is 1 or less). A finished retry replaces the body; between two truncated replies the longer is kept; an empty or failed retry keeps the first body |

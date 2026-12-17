@@ -1698,6 +1698,7 @@ def _summarize_work(session, job, report) -> None:
         summarize_row,
         visit_outputs,
     )
+    from app.services.image_pages import seed_image_pages
     from app.services.visit_merge import seed_title_pages
 
     settings = get_settings()
@@ -1716,6 +1717,7 @@ def _summarize_work(session, job, report) -> None:
     _seed_row_text(session, job.document_id, rows)
     _seed_embedded_review_pages(session, job.document_id, rows)
     seed_title_pages(session, job.document_id, rows)
+    seed_image_pages(session, job.document_id, rows)
 
     existing = _reconcile_summaries(session, job.document_id, wanted)
     session.commit()

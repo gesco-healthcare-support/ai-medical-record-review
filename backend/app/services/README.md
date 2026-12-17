@@ -48,6 +48,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | | `title_places.py` | The place names a document title must not carry on their own (Southern California's cities and the Los Angeles neighborhoods printed as a city), read by the title clean-up's `without_places`. |
 | | `title_formats.py` | Which of a record's documents share one format - the labels printed at the top of their first page - so their therapy-note titles get one document type and one facility. |
 | | `summary_checks.py` | What the pages behind each summary say about it - a scan hard to read, pages that seem missing - stored when a summarize run ends, for the Summaries tab's "Needs a look" flag. |
+| | `image_pages.py` | Which pages of a row longer than `SUMMARY_IMAGE_MAX_PAGES` the summary is shown as images: the first, the unreadable and the table pages (`seed_image_pages`). |
 | Exports | `reporting.py` | The Word review letter and memo (python-docx). |
 | | `linked_pdf.py` | The letter followed by the source record, with links to each entry's pages. |
 | | `bundles.py` | Category-filtered bundle PDF with a cover page, and the bundle summary. |
