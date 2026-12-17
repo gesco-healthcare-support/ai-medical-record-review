@@ -44,15 +44,15 @@ _COVER = "JOB TASK ANALYSIS housekeeping task three of five, prepared 03/04/2026
     ("text", "expected"),
     [
         (_TABLE, True),
-        (" ".join(["word"] * 42 + ["7"] * 8), True),  # 8 of 50 is 0.16
-        (" ".join(["word"] * 43 + ["7"] * 7), False),  # 7 of 50 is 0.14
+        (" ".join(["word"] * 85 + ["7"] * 15), True),  # exactly 15 of 100
+        (" ".join(["word"] * 86 + ["7"] * 14), False),  # 14 of 100
         (" ".join(["7"] * 39), False),  # all figures, but too short to be a table
         (_COVER, False),
         (_PROSE, False),
         ("", False),
         (None, False),
     ],
-    ids=["table", "just over", "just under", "too short", "cover", "prose", "empty", "none"],
+    ids=["table", "exactly 15%", "14%", "too short", "cover", "prose", "empty", "none"],
 )
 def test_a_table_is_a_page_of_figures(text, expected):
     assert is_table(text) is expected

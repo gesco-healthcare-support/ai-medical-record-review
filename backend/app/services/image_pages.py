@@ -13,7 +13,7 @@ So a row longer than the cap shows the model the pages its text cannot carry (`c
 - its first page, always (the heading, the author, the date);
 - every page that does not read as text (`summary_checks.page_hard_to_read`), and every page whose
   read failed;
-- every TABLE page: at least `_FIGURE_SHARE` of its words hold a digit, over at least
+- every TABLE page: at least `_FIGURE_PERCENT` percent of its words hold a digit, over at least
   `_TABLE_WORDS` words (a twenty-word cover page with a date on it is not a table);
 - then the earliest pages left, until the cap is reached;
 
@@ -33,10 +33,10 @@ from app.models import PageText
 from app.services.summarize_engine import _DEPOSITION_CATEGORIES
 from app.services.summary_checks import page_hard_to_read
 
-# A table: at least this share of a page's words hold a digit, over at least this many words. The
+# A table: at least this percent of a page's words hold a digit, over at least this many words. The
 # reported analysis's table pages run 0.16-0.22 over 150-200 words; its narrative and notes pages
 # 0.02-0.09, its covers 0.10-0.13 over 23-29 words.
-_FIGURE_SHARE = 0.15
+_FIGURE_PERCENT = 15
 _TABLE_WORDS = 40
 _WORD = re.compile(r"\S+")
 _DIGIT = re.compile(r"\d")
@@ -47,7 +47,7 @@ def is_table(text: str | None) -> bool:
     words = _WORD.findall(text or "")
     if len(words) < _TABLE_WORDS:
         return False
-    return sum(bool(_DIGIT.search(word)) for word in words) >= _FIGURE_SHARE * len(words)
+    return 100 * sum(bool(_DIGIT.search(word)) for word in words) >= _FIGURE_PERCENT * len(words)
 
 
 def chosen_pages(start: int, end: int, texts: dict[int, str | None], cap: int) -> list[int] | None:
