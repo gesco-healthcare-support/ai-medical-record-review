@@ -16,7 +16,8 @@ export type SummaryLookReason =
   | "cut_short"
   | "manual_check"
   | "hard_to_read"
-  | "pages_missing";
+  | "pages_missing"
+  | "like_flagged";
 
 /** The hover text of the "Needs a look" chip, one line per reason. The first four say exactly why
  *  the manual check is set (a reviewer, 2026-12-11: "sometimes it is flagged but reviewers are not
@@ -32,9 +33,12 @@ export const SUMMARY_LOOK_TEXT: Record<SummaryLookReason, string> = {
   hard_to_read: "Much of the scan did not read as text, so check the summary against the pages.",
   pages_missing:
     "The page numbers printed on it skip or stop short, and the missing pages are not in the record.",
+  like_flagged:
+    "Most of this author's other documents of this kind in the record are marked for a manual " +
+    "check (often handwriting), so check this one too.",
 };
 
-const PAGE_REASONS = new Set<string>(["hard_to_read", "pages_missing"]);
+const PAGE_REASONS = new Set<string>(["hard_to_read", "pages_missing", "like_flagged"]);
 const MANUAL_REASONS = new Set<string>([
   "evaluator_report",
   "work_status",

@@ -23,8 +23,29 @@ and 57 stop short with the missing pages on no page of the record. Neither reaso
 against what reviewers did (no row was filed "Illegible document" in that time and the summaries
 say "illegible" six times), which is why both only ask for a look and change nothing else.
 
+A third reason reads the record's other summaries, not the pages:
+
+- ``like_flagged``: the summary has no manual check, but at least two thirds of the record's
+  summaries by the same author in the same category (three or more; the author is the title's
+  ``NAME, CREDENTIAL`` element) do. The
+  senior reviewer's error log, 2026-12-17: hand-written chart notes, a doctor's note and medical
+  certificates of one chiropractor "summarized without the 'Needs a look' flag ... Most of the other
+  [chart notes of that author] in this record are flagged; these were missed, so a reviewer relying
+  on the flag would skip them. Suggestion: flag every handwritten chart note automatically." The
+  manual check is the segmentation model's reading of the pages (hand-filled, a form), page by page,
+  so one author's notes get it unevenly; the OCR read those pages as text (300 to 1,300 letters,
+  mostly words), so ``hard_to_read`` could not see them. The category is part of the group because
+  one author's typed reports and hand-written chart notes are different documents: grouped by
+  author alone the reported chart notes were outvoted by their author's typed reports and none was
+  marked. Measured on the live box the same day over every stored summary (26,293 in 1,056
+  records): 310 author-and-category groups hold an unmarked summary, adding the reason to 479 in
+  213 records (category 1 317, 5 122, 10 18, the rest 22), including the reported chart notes. It
+  cannot be checked against what reviewers did (they do not set the manual check), so it only asks
+  for a look.
+
 Worked out once per summarize run for every summary of the record (`mark_page_checks`), because
-the second reason needs every page of the record; the Summaries tab reads the stored answer.
+the second reason needs every page of the record and the third every summary; the Summaries tab
+reads the stored answer.
 """
 
 import re
@@ -33,11 +54,16 @@ from collections import Counter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Document, PageText
+from app.models import Document, PageText, Summary
 from app.services.evaluation_pieces import page_labels
 
 HARD_TO_READ = "hard_to_read"
 PAGES_MISSING = "pages_missing"
+LIKE_FLAGGED = "like_flagged"
+# An author's group in one category: at least this many summaries, and at least this share of them
+# manual-checked.
+_AUTHOR_GROUP = 3
+_FLAGGED_SHARE = 2 / 3
 
 # A page with fewer letters than this read as almost nothing.
 _FEW_LETTERS = 60
@@ -122,13 +148,44 @@ def page_checks(session: Session, document: Document) -> dict[tuple[int, int], l
     return checks
 
 
+def _author(summary: Summary) -> str | None:
+    """The ``NAME, CREDENTIAL`` element of a summary's title as shown, normalised, or None."""
+    # Imported here: `ocr` imports this module, and `summarize_engine` imports `ocr`.
+    from app.services.summarize_engine import split_decoration, tidy_title, title_elements
+
+    title = summary.edited_title or summary.verified_title or summary.title
+    elements = title_elements(tidy_title(split_decoration(title or "")[1]))
+    if not elements or ", " not in elements[0]:
+        return None
+    return re.sub(r"[^A-Z0-9, ]", "", elements[0].upper())
+
+
+def like_flagged(summaries: list[Summary]) -> set[int]:
+    """The ``id`` of every summary with no manual check whose author's other summaries in its
+    category mostly carry one - see the module."""
+    groups: dict[tuple[str, str], list[Summary]] = {}
+    for summary in summaries:
+        author = _author(summary)
+        if author:
+            groups.setdefault((author, summary.row_category), []).append(summary)
+    found = set()
+    for group in groups.values():
+        flagged = sum(1 for s in group if s.manual_check)
+        if len(group) >= _AUTHOR_GROUP and flagged >= _FLAGGED_SHARE * len(group):
+            found.update(s.id for s in group if not s.manual_check)
+    return found
+
+
 def mark_page_checks(session: Session, document: Document) -> int:
     """Store each summary's reasons (`Summary.page_checks`); returns how many have any. The caller
     commits."""
     checks = page_checks(session, document)
+    alike = like_flagged(list(document.summaries))
     flagged = 0
     for summary in document.summaries:
-        reasons = checks.get((summary.row_start, summary.row_end), [])
+        reasons = list(checks.get((summary.row_start, summary.row_end), []))
+        if summary.id in alike:
+            reasons.append(LIKE_FLAGGED)
         summary.page_checks = reasons
         flagged += bool(reasons)
     return flagged

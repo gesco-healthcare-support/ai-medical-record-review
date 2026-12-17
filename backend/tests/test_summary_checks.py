@@ -2,11 +2,14 @@
 Summaries tab's generic "Needs a look" flag.
 
 DEMONSTRATES: a row whose pages mostly did not read as text is hard to read; a row whose own page
-numbering skips or stops short, the missing pages nowhere in the record, has pages missing; both are
-stored on every summary of the record when a summarize run ends, and the listing sends them.
+numbering skips or stops short, the missing pages nowhere in the record, has pages missing; a
+summary with no manual check whose author's other summaries in its category mostly carry one is
+like the flagged ones; all are stored on every summary of the record when a summarize run ends, and
+the listing sends them.
 GUARDS: a row that reads well, a numbering that is complete, starts after page 1, has an unlabelled
-page, a huge total, or whose missing pages are elsewhere in the record; a failure never costs the
-run.
+page, a huge total, or whose missing pages are elsewhere in the record; an author's group that is
+too small, mostly unmarked, in another category, another author's, or a title naming no author; a
+failure never costs the run.
 """
 
 import uuid
@@ -19,8 +22,10 @@ from app.models import Document, Job, PageText, Summary, User
 from app.services import summary_checks
 from app.services.summary_checks import (
     HARD_TO_READ,
+    LIKE_FLAGGED,
     PAGES_MISSING,
     hard_to_read,
+    like_flagged,
     mark_page_checks,
     page_hard_to_read,
     pages_missing,
@@ -288,3 +293,89 @@ def test_the_listing_sends_what_the_pages_say(stored, sent):
         page_checks=stored,
     )
     assert summary.listing()["pageChecks"] == sent
+
+
+# --- like_flagged: an unmarked summary among its author's marked ones -------------------------
+
+_CHIRO = "ANNA WALKER, D.C."
+_OTHER = "OWEN PARK, M.D."
+
+
+def _summary(number: int, title: str, category: str, flagged: bool) -> Summary:
+    return Summary(id=number, title=title, row_category=category, manual_check=flagged)
+
+
+def _notes(*marks: bool, author: str = _CHIRO, category: str = "5", first: int = 1) -> list:
+    return [
+        _summary(first + i, f"{author} CHART NOTE", category, flagged)
+        for i, flagged in enumerate(marks)
+    ]
+
+
+def test_an_unmarked_note_among_its_authors_marked_notes_is_like_them():
+    """DEMONSTRATES the reported case: two of three hand-written chart notes marked, one not."""
+    assert like_flagged(_notes(True, True, False)) == {3}
+
+
+def test_the_authors_typed_reports_do_not_outvote_the_chart_notes():
+    """DEMONSTRATES why the category is part of the group: by author alone 3 of 7 are marked."""
+    reports = [
+        _summary(10 + i, f"{_CHIRO} PRIMARY TREATING PHYSICIAN'S PROGRESS REPORT", "1", False)
+        for i in range(4)
+    ]
+    assert like_flagged(reports + _notes(True, True, True, False)) == {4}
+
+
+@pytest.mark.parametrize(
+    "summaries",
+    [
+        _notes(True, False),
+        _notes(True, True, False, False),
+        _notes(True, True, True, True),
+        _notes(True, True, category="5") + _notes(False, category="1", first=5),
+        _notes(True, True) + _notes(False, author=_OTHER, first=5),
+        _notes(True, True) + [_summary(9, "CHART NOTE", "5", False)],
+    ],
+    ids=[
+        "two in the group",
+        "half marked",
+        "all marked",
+        "another category",
+        "another author",
+        "no author named",
+    ],
+)
+def test_no_summary_is_like_the_flagged_ones(summaries):
+    """GUARDS: a group too small, mostly unmarked or fully marked, and what is not in the group."""
+    assert like_flagged(summaries) == set()
+
+
+def test_two_thirds_is_enough_and_a_marked_note_is_never_added():
+    """GUARDS the share at its edge, and that only the unmarked get the reason."""
+    found = like_flagged(_notes(True, True, True, True, False, False))
+    assert found == {5, 6}
+
+
+def test_the_title_as_shown_names_the_author():
+    """GUARDS: a reviewer's title is the one read."""
+    notes = _notes(True, True)
+    retitled = _summary(3, "CHART NOTE", "5", False)
+    retitled.edited_title = f"{_CHIRO} CHART NOTE"
+    assert like_flagged([*notes, retitled]) == {3}
+
+
+def test_the_reason_is_stored_beside_what_the_pages_say():
+    """DEMONSTRATES `mark_page_checks` storing it after the page reasons."""
+    with get_sessionmaker()() as session:
+        doc_id = _record(session, {1: _PROSE, 2: _PROSE, 3: _GARBLED}, [(1, 1), (2, 2), (3, 3)])
+        summaries = session.scalars(
+            select(Summary).where(Summary.document_id == doc_id).order_by(Summary.idx)
+        ).all()
+        for summary, flagged in zip(summaries, (True, True, False), strict=True):
+            summary.title = f"{_CHIRO} CHART NOTE"
+            summary.manual_check = flagged
+        flagged = mark_page_checks(session, session.get(Document, doc_id))
+        session.commit()
+
+        assert flagged == 1
+        assert _checks(session, doc_id) == [[], [], [HARD_TO_READ, LIKE_FLAGGED]]
