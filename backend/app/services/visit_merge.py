@@ -87,7 +87,7 @@ from app.services.pools import PoolTimeout, drain_pool
 from app.services.rasterise import page_image_parts
 
 # The export fold's own patterns, so the pass and the fold read one rule.
-from app.services.summarize_engine import _RFA_TITLE, _WORK_STATUS_TITLE
+from app.services.summarize_engine import _RFA_TITLE, _WORK_STATUS_TITLE, PRIORITY_DOCUMENT
 from app.worker.failures import JobCancelled
 
 logger = logging.getLogger(__name__)
@@ -490,10 +490,30 @@ def report_page_before_forms(row, pieces) -> int | None:
     return int(forms[-1]["start"]) - 1
 
 
+_PRIORITY_ROW_CATEGORIES = frozenset({"1", "2"})
+
+
+def priority_piece_title(row, pieces) -> str | None:
+    """The title of the first draft piece (``pieces``) inside a category 1 or 2 row of two or more
+    pieces that is a priority document - a PR-2 or PR-4, a doctor's first report, an initial
+    evaluation, a permanent and stationary report (`summarize_engine.PRIORITY_DOCUMENT`) - else
+    ``None``. `summarize_engine.with_priority_type` puts its document type in a title that names a
+    lesser form; see the note there (the senior reviewer's error log, 2026-12-17)."""
+    if str(row.get("category")) not in _PRIORITY_ROW_CATEGORIES:
+        return None
+    start, end = int(row["start"]), int(row["end"])
+    inside = [piece for piece in pieces if start <= int(piece["start"]) <= end]
+    if len(inside) < 2:
+        return None
+    titles = (str(piece.get("title") or "") for piece in inside)
+    return next((title for title in titles if PRIORITY_DOCUMENT.search(title)), None)
+
+
 def seed_title_pages(session, document_id, rows) -> None:
-    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), and
-    each row that ends on one its ``title_last_page`` (`report_page_before_forms`), as row data
-    for `summarize_engine`, which is database-free. Rows that do neither are left alone."""
+    """Give each row that opens on a form piece its ``title_page`` (`visit_page_after_a_form`), each
+    row that ends on one its ``title_last_page`` (`report_page_before_forms`), and each visit row
+    holding a priority document its ``priority_title`` (`priority_piece_title`), as row data for
+    `summarize_engine`, which is database-free. Rows that do none of these are left alone."""
     pieces = newest_draft_pieces(session, document_id)
     if not pieces:
         return
@@ -504,3 +524,6 @@ def seed_title_pages(session, document_id, rows) -> None:
         last = report_page_before_forms(row, pieces)
         if last is not None:
             row["title_last_page"] = last
+        priority = priority_piece_title(row, pieces)
+        if priority is not None:
+            row["priority_title"] = priority

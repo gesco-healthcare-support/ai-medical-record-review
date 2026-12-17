@@ -373,6 +373,24 @@ more, on 14 (Gemini is not repeatable: asked twice the same way, 50 of 92 titles
 identical), and on 6 from the report's last page; it agreed in kind with the 24 titles reviewers had
 retyped on 14 against 8. Of 40 that already named the report, 39 still did either way.
 
+The pages do not settle it: the row's text still holds the form's. So a category 1 or 2 title whose
+document type still names a lesser form - a work status, an RFA, a proof of service, billing, a
+history or registration form, a prescription, a referral, an x-ray - takes the document type of the
+row's priority piece when it has one: the first draft piece that is a PR-2 or PR-4, a doctor's first
+report, an initial evaluation, report or consultation, or a permanent and stationary report
+(`visit_merge.priority_piece_title()`, seeded as `row["priority_title"]` with the title pages;
+`summarize_engine.with_priority_type()`, applied by `_row_title` to the generated title and the
+audit's corrected title). The piece's segmentation title is tidied like any title, so a PR-2 gets
+the form's printed name; the author and the facility stay, and a piece whose type still names an
+author is not used. The senior reviewer's error log,
+2026-12-17: "it should prioritize certain titles when applicable, such as Primary Treating
+Physician's Progress Report, or just Progress Report. Or in the case of category 2, Doctor's First
+Report ... or Initial Evaluation." Measured read-only on the live box the same day over every stored
+summary: 93 titles would change; of the 65 a reviewer had retyped, 50 now carry exactly the
+reviewer's document type and 60 come closer to the reviewer's title (5 further; mean similarity
+0.631 to 0.884); no reviewer kept the form's type. A row titled as a form with no priority piece
+keeps its title (88).
+
 The facility is read the same way, from the image as well as the OCR, because a logo or stylised
 letterhead is where OCR garbles most; a facility that cannot be read in full as real words is left
 out rather than written as a fragment. Reviewer feedback on 2026-10-06 showed a title carrying
