@@ -521,6 +521,70 @@ def _by_category(part, override) -> list[dict]:
     return [candidate for candidate in candidates if candidate]
 
 
+# A COPY BEHIND OTHER PAGES. The senior reviewer's error log, 2026-12-17: one progress report was
+# in a record twice - alone on three pages, and again inside a five-page row whose first pages are
+# other paperwork. Both rows share a date and a category, so the gate sent them to the confirm call,
+# but the call reads each member's first `_EXCERPT_CHARS` characters: the longer row's were the other
+# paperwork, the model compared two different texts and answered "distinct", and the report was
+# summarized twice. Measured on that pair: their excerpts read 0.144 alike from each start
+# (`_min_difflib`), and 0.933 from where the copy begins inside the longer row.
+#
+# So a member that holds another member's OPENING further in is shown from there (`_copy_start`,
+# `_excerpts`): the other member's first `_HEAD_WORDS` words, as three-word shingles, are looked
+# for in this member's words, and the window that holds the most of them - at least
+# `_ALIGN_SHARE` of them - places the excerpt, from its first matching word. Shingles rather than
+# characters because two scans of one page differ in OCR: the reported pair's longest common run of
+# characters was 36. A member whose own opening another member shares is never moved, so a report
+# and its re-scan are compared from their starts as before. The model still decides; only what it
+# reads changes, and the excerpt says it starts part-way into its document.
+_TOKEN = re.compile(r"[A-Za-z0-9]{2,}")
+_HEAD_WORDS = 60
+_SHINGLE = 3
+_ALIGN_SHARE = 0.5
+# Fewer distinct shingles than this in an opening is too little to place anything by.
+_MIN_SHINGLES = 10
+
+
+def _shingles(words: list[str]) -> list[tuple[str, ...]]:
+    return [tuple(words[k : k + _SHINGLE]) for k in range(len(words) - _SHINGLE + 1)]
+
+
+def _copy_start(text: str, other: str) -> int | None:
+    """The character where ``other``'s opening is found in ``text`` - 0 when ``text`` opens with it
+    too - or None when it is not found. See the note above."""
+    opening = [m.group().lower() for m in itertools.islice(_TOKEN.finditer(other), _HEAD_WORDS)]
+    wanted = set(_shingles(opening))
+    if len(wanted) < _MIN_SHINGLES:
+        return None
+    found = list(_TOKEN.finditer(text))
+    hits = [shingle in wanted for shingle in _shingles([m.group().lower() for m in found])]
+    window = len(opening) - _SHINGLE + 1
+    best, best_at = 0, 0
+    count = sum(hits[:window])
+    for k in range(len(hits)):
+        if k:
+            count += (hits[k + window - 1] if k + window - 1 < len(hits) else 0) - hits[k - 1]
+        if count > best:
+            best, best_at = count, k
+    if best < _ALIGN_SHARE * len(wanted):
+        return None
+    first = next(k for k in range(best_at, len(hits)) if hits[k])
+    return found[first].start()
+
+
+def _excerpts(members) -> list[tuple[str, bool]]:
+    """Each member's excerpt for the confirm call, and whether it starts part-way into the member
+    (see the note above)."""
+    texts = [m.get("text") or "" for m in members]
+    out = []
+    for i, text in enumerate(texts):
+        starts = [_copy_start(text, other) for j, other in enumerate(texts) if j != i]
+        found = [start for start in starts if start is not None]
+        start = 0 if 0 in found else min(found, default=0)
+        out.append((text[start : start + _EXCERPT_CHARS], start > 0))
+    return out
+
+
 def confirm_cluster(members, model=None):
     """Which of a candidate cluster's ``members`` (dicts with title/date/text) are copies of the SAME
     document. Returns the confirmed sublist (>= 2) or [].
@@ -534,10 +598,10 @@ def confirm_cluster(members, model=None):
     # dedup shares with categorization. A caller-supplied model still wins, as before.
     model = model or get_settings().model_for_stage("dedup")
     blocks = []
-    for i, m in enumerate(members, 1):
-        excerpt = (m.get("text") or "")[:_EXCERPT_CHARS]
+    for i, (m, (excerpt, part_way)) in enumerate(zip(members, _excerpts(members), strict=True), 1):
+        where = " | excerpt starts part-way into this document" if part_way else ""
         blocks.append(
-            f"[{i}] title: {m.get('title') or '-'} | date: {m.get('date') or '-'}\n{excerpt}"
+            f"[{i}] title: {m.get('title') or '-'} | date: {m.get('date') or '-'}{where}\n{excerpt}"
         )
     try:
         # BOTH halves resolve through `dedup`. A bare `get_provider()` resolves the TRANSPORT

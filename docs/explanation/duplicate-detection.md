@@ -230,6 +230,17 @@ Gemini, or `vllm_model` when the stage is routed to vLLM (see
   remain or the model confirms nothing, and cannot run more than `len(members) // 2` times.
 - A group carved out of a larger candidate gets its own similarity recomputed
   (`group_similarity()`), so the stored score describes only its members.
+- **A copy behind other pages is read from where it starts** (`_excerpts()`, `_copy_start()`).
+  When a member holds another member's opening further in, its excerpt starts there, and its block
+  header adds `| excerpt starts part-way into this document`. The opening is the other member's
+  first 60 words, looked for as three-word shingles (two scans of one page differ in OCR); the
+  window holding at least half of them places the excerpt at its first matching word. A member
+  whose own opening another member shares is never moved, so a report and its re-scan are compared
+  from their starts as before. The senior reviewer's error log, 2026-12-17: one progress report was
+  in a record twice, alone and again inside a row whose first pages were other paperwork; both
+  reached this call, the model compared the report with the paperwork and answered "distinct", and
+  the report was summarized twice. The two excerpts read 0.144 alike from their starts and 0.933
+  from where the copy begins.
 
 The job logs when one candidate splits into several groups, and warns when the model discards a
 whole candidate.
