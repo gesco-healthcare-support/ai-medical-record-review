@@ -524,9 +524,9 @@ def _by_category(part, override) -> list[dict]:
 # A COPY BEHIND OTHER PAGES. The senior reviewer's error log, 2026-12-17: one progress report was
 # in a record twice - alone on three pages, and again inside a five-page row whose first pages are
 # other paperwork. Both rows share a date and a category, so the gate sent them to the confirm call,
-# but the call reads each member's first `_EXCERPT_CHARS` characters: the longer row's were the other
-# paperwork, the model compared two different texts and answered "distinct", and the report was
-# summarized twice. Measured on that pair: their excerpts read 0.144 alike from each start
+# but the call reads each member's first `_EXCERPT_CHARS` characters: the longer row's were the
+# other paperwork, the model compared two different texts and answered "distinct", and the report
+# was summarized twice. Measured on that pair: their excerpts read 0.144 alike from each start
 # (`_min_difflib`), and 0.933 from where the copy begins inside the longer row.
 #
 # So a member that holds another member's OPENING further in is shown from there (`_copy_start`,
