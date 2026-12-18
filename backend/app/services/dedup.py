@@ -547,10 +547,10 @@ def _by_category(part, override) -> list[dict]:
 # answered the same every time): asking ONCE with the moved excerpts changed 10 verdicts. It found
 # 8 groups the deployed call missed - the reported pair, another report copy reviewers had shipped
 # twice (0.97 alike once aligned), three groups of General paperwork - but lost 2, one of them a
-# real copy a reviewer had removed (a 14-page discharge copy inside a 30-page hospital record, both
-# opening on the hospital's header: alike from their starts, so the call saw them as copies). Showing
-# each such member from its start AND from further in did not keep it either, and moved verdicts
-# on visit series both ways. Asked as before first, nothing found today is lost: on the same 73
+# real copy a reviewer had removed (a 14-page discharge copy inside a 30-page hospital record,
+# both opening on the hospital's header: alike from their starts, so the call saw them as copies).
+# Showing each such member from its start AND from further in did not keep it either, and moved
+# verdicts on visit series both ways. Asked as before first, nothing found today is lost: on the same 73
 # candidates all 52 deployed groups were kept and 8 were added - the reported pair, the 0.97 copy,
 # the three General groups, one an earlier run had found, and two pairs reviewers had kept.
 _TOKEN = re.compile(r"[A-Za-z0-9]{2,}")
