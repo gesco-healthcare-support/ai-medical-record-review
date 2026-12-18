@@ -1570,12 +1570,14 @@ def _visit_series_with_a_faxed_copy(doc_id):
     )
 
 
-def test_dedup_document_finds_a_copy_inside_a_rejected_visit_series(monkeypatch, caplog):
-    """WHEN two copies of one visit's note sit inside a candidate chained across a visit series,
-    THE SYSTEM SHALL still put the copies to the confirm call and group them.
+def test_dedup_document_finds_a_copy_inside_a_visit_series(monkeypatch, caplog):
+    """WHEN two copies of one visit's note sit in a series of visits, THE SYSTEM SHALL put the
+    copies to the confirm call and group them.
 
-    The reviewer's report end to end: before this the whole chain was rejected without a model call,
-    and the copies were never shown."""
+    The reviewer's report end to end: the whole chain used to be rejected without a model call and
+    the copies were never shown. The chain itself cannot form any more - two known dates that
+    differ never pair (2026-12-18) - so the copies now reach the model as a candidate of their own
+    rather than as a recovered part."""
     doc_id = _make_user_and_doc(page_count=8)
     job_id = _visit_series_with_a_faxed_copy(doc_id)
     asked = []
@@ -1593,7 +1595,6 @@ def test_dedup_document_finds_a_copy_inside_a_rejected_visit_series(monkeypatch,
     assert rows[0].dupe_group is None
     assert rows[1].dupe_group is None
     assert asked == [2]  # one call, and only the two copies reached the model
-    assert "same-date part of that 4-member candidate" in caplog.text
 
 
 def test_dedup_document_still_lets_the_model_refuse_a_recovered_copy(monkeypatch):
@@ -1950,10 +1951,10 @@ def _refusing_spy(asked):
     return refuse_everything
 
 
-def test_a_different_date_candidate_is_asked_however_similar(monkeypatch):
-    """WHEN a candidate's members carry two different known dates, THE SYSTEM SHALL put it to the
-    confirm call even above dupe_model_override. Same refusing spy as the test above: here the model
-    IS asked, refuses, and the rows stay ungrouped - a visit form filled in again on another day."""
+def test_two_different_known_dates_are_never_put_to_the_model(monkeypatch):
+    """WHEN two rows carry different known dates, THE SYSTEM SHALL NOT offer them as duplicates,
+    however alike their text - the senior reviewer, 2026-12-17. Byte-identical rows here, so
+    nothing but the dates keeps them apart."""
     doc_id = _make_user_and_doc(page_count=2)
     same = "alpha beta gamma delta epsilon zeta eta theta"
     job_id = _dedup_rows(
@@ -1966,20 +1967,21 @@ def test_a_different_date_candidate_is_asked_however_similar(monkeypatch):
 
     dedup_document(job_id)
 
-    assert len(asked) == 1, "different dates: the model must be asked"
+    assert asked == [], "different dates: no candidate, so no call"
     rows = _rows_by_idx(doc_id)
     assert rows[0].dupe_group is None
     assert rows[1].dupe_group is None
 
 
-def test_a_different_date_candidate_the_model_confirms_is_still_grouped(monkeypatch):
-    # Guard: asking is not refusing. A re-scan stamped with a second date is still found.
+def test_a_copy_the_pipeline_could_not_date_is_still_grouped(monkeypatch):
+    # Guard: an unknown date is not a second date, so content still settles it and a re-scan the
+    # pipeline could not date is found.
     doc_id = _make_user_and_doc(page_count=2)
     same = "alpha beta gamma delta epsilon zeta eta theta"
     job_id = _dedup_rows(
         doc_id,
         [(1, 1, True, False, None, same), (2, 2, True, False, None, same)],
-        dates=["05/08/2022", "05/09/2022"],
+        dates=["05/08/2022", "-"],
     )
     monkeypatch.setattr("app.services.dedup.confirm_cluster", lambda members, model=None: members)
 

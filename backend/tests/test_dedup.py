@@ -292,7 +292,7 @@ def test_a_chain_of_strong_edges_reports_itself_as_content_joined():
     a, b, c = _chain_texts()
     items = [
         {"idx": 0, "text": a, "date": "01/02/2022"},
-        {"idx": 1, "text": b, "date": "03/04/2022"},
+        {"idx": 1, "text": b, "date": "-"},
         {"idx": 2, "text": c, "date": "05/06/2022"},
     ]
     clusters = dedup.cluster_rows(items, jaccard_threshold=0.4, cross_date_override=0.80)
@@ -319,14 +319,15 @@ def test_a_same_date_union_is_not_content_joined():
 def _spanning_triangle():
     """Two rows on one date plus a third on another, all three near-identical.
 
-    The cross-date edges 0-2 and 1-2 both clear the override and already connect the cluster, so
-    the same-date 0-1 edge joins nobody who was not joined on content already.
+    The content edges 0-2 and 1-2 both clear the override and already connect the cluster, so the
+    same-date 0-1 edge joins nobody who was not joined on content already. The third row carries no
+    date, which since 2026-12-18 is the only way a content edge joins two rows at all.
     """
     body = "physical therapy three times weekly for the lumbar spine. " * 30
     return [
         {"idx": 0, "date": "05/08/2022", "text": body + " alpha"},
         {"idx": 1, "date": "05/08/2022", "text": body + " beta"},
-        {"idx": 2, "date": "06/09/2022", "text": body + " gamma"},
+        {"idx": 2, "date": "-", "text": body + " gamma"},
     ]
 
 
@@ -475,14 +476,25 @@ def test_clustering_keeps_same_content_on_different_dates_apart():
     assert dedup.cluster_rows(items) == []
 
 
-def test_clustering_still_finds_a_near_identical_pair_across_dates():
-    """WHEN two sub-documents are essentially identical but carry different dates, THE SYSTEM SHALL
-    still cluster them. This is the reviewer-confirmed 0.998 pair; without this pass the date is an
-    absolute veto and that pair is lost with no trace."""
+def test_two_known_dates_that_differ_never_pair():
+    """WHEN two sub-documents carry different known dates, THE SYSTEM SHALL NOT pair them, however
+    alike their text. The senior reviewer, 2026-12-17: "never pair documents whose dates of service
+    differ" - a templated daily note shares most of its words with the next visit's."""
     body = "OPERATIVE REPORT. PROCEDURE: L4-L5 MICRODISCECTOMY. FINDINGS AS DICTATED. " * 6
     items = [
         {"id": 1, "date": "05/08/2022", "title": "Op Report", "category": "5", "text": body + "A"},
         {"id": 2, "date": "05/09/2022", "title": "Op Report", "category": "5", "text": body + "A"},
+    ]
+    assert dedup.cluster_rows(items) == []
+
+
+def test_a_row_the_pipeline_could_not_date_still_pairs_on_content():
+    """WHEN one of the two carries no date, THE SYSTEM SHALL decide on content alone, as it always
+    did - what a record built by the aggregate path, where every row carries "-", needs."""
+    body = "OPERATIVE REPORT. PROCEDURE: L4-L5 MICRODISCECTOMY. FINDINGS AS DICTATED. " * 6
+    items = [
+        {"id": 1, "date": "05/08/2022", "title": "Op Report", "category": "5", "text": body + "A"},
+        {"id": 2, "date": "-", "title": "Op Report", "category": "5", "text": body + "A"},
     ]
     clusters = dedup.cluster_rows(items)
     assert len(clusters) == 1
@@ -957,19 +969,16 @@ def _idx(members):
     return sorted(m["idx"] for m in members)
 
 
-def test_the_premise_the_series_chains_and_the_gate_rejects_the_chain():
-    """GUARD on the fixture: it must be the reported shape, or the tests below prove nothing."""
-    items = _series_with_a_faxed_copy()
-    [cluster] = dedup.cluster_rows(items)
-    assert _idx(cluster["members"]) == [0, 1, 2, 3]
-    assert cluster["content_joined"] is False
+def test_the_series_no_longer_chains_across_its_visits():
+    """DEMONSTRATES: the reported chain cannot form any more. Three visits of one series carry
+    three known dates, so no content edge joins them (2026-12-18), and the two copies of the third
+    visit are a candidate on their own - which is what the parts mechanism below had to recover."""
+    [cluster] = dedup.cluster_rows(_series_with_a_faxed_copy())
+    assert _idx(cluster["members"]) == [2, 3]
     gate = dedup.duplicate_gate(
         cluster["members"], cluster["similarity"], content_joined=cluster["content_joined"]
     )
-    assert gate is False
-    # while the copies, on their own, are exactly what the gate's first rule admits
-    copies = items[2:]
-    assert dedup.duplicate_gate(copies, dedup._min_difflib([m["text"] for m in copies])) is True
+    assert gate is True
 
 
 def test_a_copy_inside_a_rejected_visit_series_is_still_a_candidate():
@@ -1000,24 +1009,33 @@ def test_a_cluster_the_gate_admits_is_returned_unchanged():
     assert dedup.admitted_candidates(cluster)[0] is cluster
 
 
+def _two_visits_bridged_by_an_undated_copy():
+    """Two visits of one series, each with a second document of its own date, and an undated copy
+    of the first visit. The undated row is near-identical to both visits, so content edges join it
+    to each: the one way a cluster still spans two dates."""
+    items = [
+        _visit(0, "08/13/2025", 11),
+        _visit(1, "08/13/2025", 11, fax=True, title="Billing Statement", category="100"),
+        _visit(2, "08/27/2025", 11),
+        _visit(3, "08/27/2025", 11, fax=True, title="Billing Statement", category="100"),
+        _visit(4, "-", 11),
+    ]
+    return items
+
+
 def test_a_same_date_part_the_gate_refuses_on_its_own_stays_out():
-    """GUARD: nothing is admitted that the gate would refuse without the chain. The fourth row
-    shares the first visit's date and most of its words, but neither its title nor its category,
-    and its text is not near-identical: a different document of that day."""
-    items = _series_with_a_faxed_copy()
-    items.append(_visit(4, "08/13/2025", 11, fax=True, title="Billing Statement", category="100"))
-    [cluster] = dedup.cluster_rows(items)
-    assert [_idx(part) for part in cluster["parts"]] == [[0, 4], [2, 3]]
-    admitted = dedup.admitted_candidates(cluster)
-    assert [_idx(c["members"]) for c in admitted] == [[2, 3]]
+    """GUARD: nothing is admitted that the gate would refuse without the chain. Each visit's second
+    row shares its date and most of its words, but neither its title nor its category."""
+    [cluster] = dedup.cluster_rows(_two_visits_bridged_by_an_undated_copy())
+    assert _idx(cluster["members"]) == [0, 1, 2, 3, 4]
+    assert [_idx(part) for part in cluster["parts"]] == [[0, 1], [2, 3]]
+    assert dedup.admitted_candidates(cluster) == []
 
 
 def test_each_part_holds_one_date_and_no_row_twice():
     """GUARD: parts are cut by the same-date joins alone, so a confirmed group can never mix
     visits, and two groups can never claim one row."""
-    items = _series_with_a_faxed_copy()
-    items.append(_visit(4, "08/13/2025", 11, fax=True, title="Billing Statement", category="100"))
-    [cluster] = dedup.cluster_rows(items)
+    [cluster] = dedup.cluster_rows(_two_visits_bridged_by_an_undated_copy())
     seen = []
     for part in cluster["parts"]:
         assert len({m["date"] for m in part}) == 1

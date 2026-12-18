@@ -890,9 +890,11 @@ class Settings(BaseSettings):
     # Duplicate detection. `dupe_jaccard_threshold` is the candidate finder's word-set cut. The two
     # similarity knobs are char-level difflib scores over DATE-MASKED text and they gate DIFFERENT
     # steps, which is why there are two:
-    #   `dupe_similarity_override` is what lets two sub-documents with DIFFERENT dates be considered
-    #     copies at all - both as a cross-date admission in cluster_rows and as the escape hatch in
-    #     duplicate_gate. #81 raised this default 0.90 -> 0.99 on 2026-08-06, reasoning that the date
+    #   `dupe_similarity_override` is what lets two sub-documents whose date the pipeline could not
+    #     read be considered copies at all - both as the missing-date admission in cluster_rows and
+    #     as the escape hatch in duplicate_gate. Two rows whose dates are both known and DIFFERENT
+    #     are never one candidate, whatever they score (the senior reviewer, 2026-12-17; see
+    #     `cluster_rows`). #81 raised this default 0.90 -> 0.99 on 2026-08-06, reasoning that the date
     #     now leads the rule so this knob guards a date MISMATCH specifically rather than a missing
     #     title, and should fire only for text that is essentially identical. Adrian's instinct was
     #     100%; that cannot fire, because two scans of one page are OCR'd separately and never come
