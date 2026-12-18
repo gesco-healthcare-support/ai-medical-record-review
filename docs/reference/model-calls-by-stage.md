@@ -180,7 +180,7 @@ bundle export pass `verify=False`.
 | Model | Caller's `model`, else `Settings.model_for_stage("dedup")`: `CLASSIFY_MODEL` on Gemini, `VLLM_MODEL` on vLLM |
 | Thinking | Gemini `GEMINI_THINKING_BUDGET` (0); vLLM on only if `dedup` is in `VLLM_THINKING_STAGES` |
 | System | `dedup.CONFIRM_PROMPT` |
-| Parts | One text part: numbered blocks of title, date and the first 1,500 characters of each member's text (`_EXCERPT_CHARS`) |
+| Parts | One text part: numbered blocks of title, date and the first 1,500 characters of each member's text (`_EXCERPT_CHARS`). A second look (`_second_look`): when the first leaves two or more members ungrouped and one holds another's opening further in, the same call again with that member read from there, its header saying the excerpt starts part-way in |
 | Max output tokens | 256 |
 | Schema | `dedup._CONFIRM_SCHEMA`: object with `duplicate_indices`, an array of integers |
 | Reply handling | `json.loads`; indices outside 1..N are dropped; fewer than two confirmed members returns an empty list |
