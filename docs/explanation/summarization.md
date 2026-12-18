@@ -453,6 +453,18 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   <FIRM>. <TYPE>`); its `without_places()` step drops a city that stands on its own - as an
   element, after a facility's dash, as an office (`SIMI VALLEY OFFICE`) or in front of the
   document type (`ENCINO PRIMARY TREATING ...`) - from the list in `title_places.py`, and keeps
+  Its `without_qualifications()` step drops a board certification or an academy wherever it
+  sits (`CERTIFIED DIPLOMATE AMERICAN BOARD OF ORTHOPEDIC SURGERY`), an element that names a
+  surgical specialty and nothing else (`ORTHOPEDIC SURGERY, SPINE SURGERY`), and a role rather
+  than a licence after the author's name (`<NAME>, EMPLOYEE`) - the senior reviewer's error log,
+  2026-12-17: "Board certifications and specialty descriptions are not credentials or
+  facilities". Scored against the 4,640 titles a reviewer has retyped, the board rule changed
+  113 titles, 43 closer to the reviewer's own and 8 further; the specialty rule 55, 16 closer
+  and 5 further; the role rule 39, 13 closer and 3 further. A facility that carries a word of
+  its own (`ARROWHEAD ORTHOPAEDICS`), a department (`PHYSICAL MEDICINE AND REHABILITATION`) and
+  a second credential (`FAAOS`, `D.P.T.`, `QME` - reviewers keep them, DPT 67 times against
+  single figures dropped) are all left alone, and so is the same log's fourth point, the author
+  named twice: on its own it moved 5 retyped titles closer and 8 further.
   one inside a facility's name (`ENCINO ORTHOPEDIC INSTITUTE`). The senior reviewer's error log,
   2026-12-17: "periods separate the author, the provider and the title, not commas or colons",
   and "Never include city names in the title unless they are part of a full facility name". A

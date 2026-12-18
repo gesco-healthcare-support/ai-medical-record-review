@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.errors import OcrUnavailableError, PipelineTimeoutError
 from app.services.admission_dates import date_unsigned_hospital_papers
 from app.services.date_order import date_swapped_rows
+from app.services.study_dates import date_studies_by_their_study_date
 from app.services.evaluator_letters import (
     LETTER_CHARS,
     LETTER_PAGES,
@@ -821,10 +822,18 @@ def run_segmentation(pdf_path, total_pages, progress=None, page_text_fn=None):
     # And a date whose day and month our model read the wrong way round, against the date the
     # first page prints by the month's name (`date_order`, the senior reviewer's error log of
     # 2026-12-17).
+    # And a study or a lab whose row took the day it was REPORTED takes the day it was done
+    # (`study_dates`, the same log).
     if page_text_fn is not None:
         rows, dated = date_unsigned_hospital_papers(rows, page_text_fn)
         rows, swapped = date_swapped_rows(rows, page_text_fn)
-        logger.info("admission dates: %d; day and month put back: %d", dated, swapped)
+        rows, studies = date_studies_by_their_study_date(rows, page_text_fn)
+        logger.info(
+            "admission dates: %d; day and month put back: %d; study dates: %d",
+            dated,
+            swapped,
+            studies,
+        )
 
     # Injury date, read per sub-document in ISOLATION. This runs LAST and that is load-bearing:
     # verify_and_merge can MERGE rows, and the read is defined by a page range, so reading before the

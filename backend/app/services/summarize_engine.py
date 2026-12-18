@@ -3762,6 +3762,119 @@ def with_credential_ended(line: str) -> str:
     return f"{name}, {closed} {after}"
 
 
+# A BOARD CERTIFICATION, A SPECIALTY AND A ROLE ARE NOT A FACILITY AND NOT A CREDENTIAL.
+#
+# The senior reviewer's error log, 2026-12-17, on one orthopedic surgeon's fifteen reports in one
+# record: "Board certifications and specialty descriptions are not credentials or facilities".
+# Three shapes, all from the letterhead the title is read off: the board line ("CERTIFIED DIPLOMATE
+# AMERICAN BOARD OF ORTHOPEDIC SURGERY"), the practice's tagline ("DISORDERS & SURGERY OF THE
+# SPINE") and the specialty where the facility goes ("ORTHOPEDIC SURGERY, SPINE SURGERY").
+#
+# Measured over the 4,640 summary titles a reviewer has retyped on the live box (2026-12-18): of the
+# elements between author and document type that name a qualification or a specialty and no practice,
+# reviewers dropped 92 and kept 31. The two patterns below are the part of that where the corpus is
+# one-sided:
+#   - `_QUALIFICATION`, a board, an academy or a fellowship: 16 dropped, 0 kept;
+#   - `_SPECIALTY_ONLY`, an element whose every word names a specialty: "ORTHOPEDIC SURGERY, SPINE
+#     SURGERY" (9 dropped), "ORTHOPAEDIC SURGERY", "ORTHOPAEDIC SURGEON".
+# A facility whose name holds ONE word of its own is never touched, which is why the vocabulary is a
+# closed list rather than a keyword search: "ARROWHEAD ORTHOPAEDICS", "PRECISION ORTHOPEDICS AND
+# SPORTS MEDICINE" and "PODIATRIC MEDICINE AND SURGERY OF THE FOOT AND ANKLE" (5 kept) all carry a
+# word outside it and stay. Body parts are deliberately absent for that last one.
+#
+# What the same log asked for and the corpus REFUSED: dropping a second credential. Adam Locker took
+# FAAOS, D.P.T., O.C.S. and QME out of these titles by hand, but over the whole box reviewers keep
+# them - DPT kept 67 times, PTA 64, QME 28, FAAOS 10, against single figures dropped - so a rule
+# would fight the record. Only a piece that names a ROLE rather than a licence is taken
+# (`_NOT_A_CREDENTIAL`): "EMPLOYEE" (the patient, on a claim form), "PHYSICIAN", a judge's office.
+_QUALIFICATION = re.compile(
+    r"\bDIPLOMATE\b|\bBOARD[\s-]?CERTIFIED\b|\bFELLOWSHIP\b|\bAMERICAN (?:BOARD|ACADEMY) OF\b"
+    r"|\bFELLOW,?\s+AMERICAN\b|\bCERTIFIED IN\b",
+    re.I,
+)
+_SPECIALTY_WORD = re.compile(
+    r"(?:AND|&|OF|THE|SURGERY|SURGEONS?|SURGICAL|MEDICINE|ORTHOPA?EDICS?|SPINE|SPORTS|PAIN"
+    r"|PODIATRIC|PODIATRY|PHYSICAL|REHABILITATION|INTERNAL|FAMILY|GENERAL|ANESTHESIOLOGY"
+    r"|NEUROLOGY|NEUROSURGERY|PSYCHIATRY|PLASTIC|RECONSTRUCTIVE|MICROVASCULAR|HAND|DISORDERS"
+    r"|DISEASES)",
+    re.I,
+)
+_NOT_A_CREDENTIAL = re.compile(
+    r"^(?:EMPLOYEE|PHYSICIAN|PATIENT|CLAIMANT|APPLICANT|[A-Z' ]*ADMINISTRATIVE LAW JUDGE)$",
+    re.I,
+)
+_SURGERY = re.compile(r"SURGERY|SURGEONS?|SURGICAL", re.I)
+
+
+def _is_qualification(piece: str) -> bool:
+    """Whether a comma piece is a board certification, an academy or a fellowship."""
+    return bool(_QUALIFICATION.search(piece))
+
+
+def _is_specialty_only(element: str) -> bool:
+    """Whether a whole element names a surgical specialty and nothing else.
+
+    A WHOLE element, never a comma piece of the author's: reviewers write "<NAME>, M.D.,
+    ORTHOPAEDIC SURGEON" and keep it (measured: 19 such titles retyped with the specialty still
+    there). And surgery alone, because "PHYSICAL MEDICINE AND REHABILITATION" and "FAMILY MEDICINE"
+    name a department reviewers keep."""
+    words = [w for w in re.split(r"[\s,&/\-\u2013\u2014]+", element.strip(" .,")) if w]
+    return (
+        len(words) >= 2
+        and all(_SPECIALTY_WORD.fullmatch(w) for w in words)
+        and any(_SURGERY.fullmatch(w) for w in words)
+    )
+
+
+def _drops_from_a_title(piece: str, author: bool) -> bool:
+    """Whether a comma piece of an element carries no author, facility or document type."""
+    bare = piece.strip(" .,")
+    if not bare:
+        return False
+    if author and _NOT_A_CREDENTIAL.match(bare):
+        return True
+    return _is_qualification(bare)
+
+
+def _kept_pieces_of(element: str, author: bool, keep_last: bool) -> str:
+    """``element`` without its qualification and specialty pieces ("" when none is left).
+
+    The author's own name (the first piece of the first element) and the document type (the last
+    piece of the last element) are never dropped: they are what the title is for."""
+    if not author and not keep_last and _is_specialty_only(element):
+        return ""
+    pieces = element.split(", ")
+    kept = []
+    for i, piece in enumerate(pieces):
+        first_name = author and i == 0
+        last_type = keep_last and i == len(pieces) - 1
+        if first_name or last_type or not _drops_from_a_title(piece, author):
+            kept.append(piece)
+    return ", ".join(kept)
+
+
+def without_qualifications(line: str) -> str:
+    """A header line without a board certification, a specialty or a role - see the note above.
+
+    Returns ``line`` itself unless it holds one. The last element keeps its final piece, so a title
+    never loses its document type, and a line of one element is left alone."""
+    stripped = (line or "").strip()
+    elements = title_elements(stripped.rstrip(" ."))
+    if len(elements) < 2:
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    end = "." if stripped.endswith(".") else ""
+    kept = []
+    for i, element in enumerate(elements):
+        pieces = _kept_pieces_of(element, author=i == 0, keep_last=i == len(elements) - 1)
+        if pieces.strip(" ,."):
+            kept.append(pieces)
+    if len(kept) < 2:
+        return line
+    out = ". ".join(kept) + end
+    return line if out == stripped else lead + out + trail
+
+
 def _is_listed_place(piece: str) -> bool:
     words = piece.strip(" .,-\u2013\u2014").upper()
     if words.endswith(" OFFICE"):
@@ -3827,6 +3940,7 @@ def tidy_title(title: str) -> str:
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
     core = with_credential_ended(with_credential_closed(without_bars(core)))
     core = without_places(without_colons(core))
+    core = without_qualifications(core)
     core = without_address(without_dashes(core))
     return tidy_report_type(tidy_author_and_facility(head + core + tail))
 
