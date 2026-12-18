@@ -145,7 +145,13 @@ def test_run_segmentation_re_dates_a_study(monkeypatch):
             dict(start=1, end=2, title="MRI", date="08/26/2023", injury_date="-", flag="-")
         ],
     )
-    monkeypatch.setattr(se, "_categorize", lambda pdf_path, row, *_a, **_kw: {**row, "category": "3"})
+
+    # `_categorize` fills the row IN PLACE; the pool ignores its return value.
+    def categorize(pdf_path, row, *_a, **_kw):
+        row["category"] = "3"
+        return row
+
+    monkeypatch.setattr(se, "_categorize", categorize)
     monkeypatch.setattr(se.get_settings(), "verify_merge", False, raising=False)
 
     rows = se.run_segmentation("/x.pdf", total_pages=2, page_text_fn=_pages(_MRI, _SECOND_PAGE))
