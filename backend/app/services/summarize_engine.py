@@ -2252,7 +2252,10 @@ def _kept_pieces(pieces: list[tuple[str, str]], drop: list[bool]) -> list[tuple[
 # So a date comes out, whatever the model wrote, with the word that introduced it ("DATED", "DOS",
 # "DATE OF SERVICE", "ON", "OF" ...), the brackets around it, and the second date of a range. Only a
 # whole date: a day, month and year in figures (01/20/2026, 1-20-26, 2026-01-20) or with the month's
-# name ("JANUARY 20, 2026", "20 JAN 2026", "JANUARY 2026"). A bare year, a month and day without a
+# name ("JANUARY 20, 2026", "20 JAN 2026", "21-JAN-2026", "JANUARY 2026"). The dashed day-month-year
+# form is what a Concentra report prints at the end of its own title, and the senior reviewer's
+# error log of 2026-12-17 asked for it: "The date of service belongs in the date field, not the
+# title". A bare year, a month and day without a
 # year, a spine level ("L4-5") or a form's number are left alone, and a title with no date is
 # returned byte for byte. A reviewer's own title is never touched (`presentable_title`).
 _MONTH_NAME = (
@@ -2262,8 +2265,8 @@ _MONTH_NAME = (
 _A_DATE = (
     r"(?:(?P<m>\d{1,2})(?P<s>[/.-])(?P<d>\d{1,2})(?P=s)(?:\d{4}|\d{2})"
     r"|(?:19|20)\d{2}-(?P<im>\d{1,2})-(?P<id>\d{1,2})"
-    rf"|{_MONTH_NAME}\.? \d{{1,2}}(?:ST|ND|RD|TH)?,? (?:19|20)\d{{2}}"
-    rf"|\d{{1,2}} {_MONTH_NAME}\.?,? (?:19|20)\d{{2}}"
+    rf"|{_MONTH_NAME}\.?[ -]\d{{1,2}}(?:ST|ND|RD|TH)?[ ,-]{{1,2}}(?:19|20)\d{{2}}"
+    rf"|\d{{1,2}}[ -]{_MONTH_NAME}\.?[ ,-]{{1,2}}(?:19|20)\d{{2}}"
     rf"|{_MONTH_NAME}\.?,? (?:19|20)\d{{2}})(?![0-9A-Z/])"
 )
 _TITLE_DATE = re.compile(r"(?<![A-Z0-9/.-])" + _A_DATE, re.I)
