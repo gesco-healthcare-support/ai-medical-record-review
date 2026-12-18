@@ -17,6 +17,7 @@ import itertools
 import json
 import logging
 import re
+from collections import Counter
 
 from app.config import get_settings
 from app.services.llm import TextPart, provider_for_stage
@@ -531,8 +532,9 @@ def _by_category(part, override) -> list[dict]:
 #
 # So a member that holds another member's OPENING further in is shown from there (`_copy_start`,
 # `_excerpts`): the other member's first `_HEAD_WORDS` words, as three-word shingles, are looked
-# for in this member's words, and the window that holds the most of them - at least
-# `_ALIGN_SHARE` of them - places the excerpt, from its first matching word. Shingles rather than
+# for in this member's words, and the window that holds the most of them - each counted once, so a
+# repeated header or form label does not count twice; at least `_ALIGN_SHARE` of them - places the
+# excerpt, from its first matching word. Shingles rather than
 # characters because two scans of one page differ in OCR: the reported pair's longest common run of
 # characters was 36. A member whose own opening another member shares is never moved, so a report
 # and its re-scan are compared from their starts as before. The model still decides; only what it
@@ -557,19 +559,32 @@ def _copy_start(text: str, other: str) -> int | None:
     if len(wanted) < _MIN_SHINGLES:
         return None
     found = list(_TOKEN.finditer(text))
-    hits = [shingle in wanted for shingle in _shingles([m.group().lower() for m in found])]
-    window = len(opening) - _SHINGLE + 1
-    best, best_at = 0, 0
-    count = sum(hits[:window])
-    for k in range(len(hits)):
-        if k:
-            count += (hits[k + window - 1] if k + window - 1 < len(hits) else 0) - hits[k - 1]
-        if count > best:
-            best, best_at = count, k
+    shingles = [s if s in wanted else None for s in _shingles([m.group().lower() for m in found])]
+    best, best_at = _best_window(shingles, len(opening) - _SHINGLE + 1)
     if best < _ALIGN_SHARE * len(wanted):
         return None
-    first = next(k for k in range(best_at, len(hits)) if hits[k])
+    first = next(k for k in range(best_at, len(shingles)) if shingles[k] is not None)
     return found[first].start()
+
+
+def _best_window(shingles: list, window: int) -> tuple[int, int]:
+    """``(most, start)``: the most DISTINCT wanted shingles any ``window`` consecutive positions
+    hold, and the earliest start that holds them. Distinct, so a phrase a document repeats - a
+    header, a form's labels - is counted once, however often it comes back."""
+    inside: Counter = Counter(s for s in shingles[:window] if s is not None)
+    best, best_at = len(inside), 0
+    for k in range(1, len(shingles)):
+        left = shingles[k - 1]
+        right = shingles[k + window - 1] if k + window - 1 < len(shingles) else None
+        if left is not None:
+            inside[left] -= 1
+            if not inside[left]:
+                del inside[left]
+        if right is not None:
+            inside[right] += 1
+        if len(inside) > best:
+            best, best_at = len(inside), k
+    return best, best_at
 
 
 def _excerpts(members) -> list[tuple[str, bool]]:

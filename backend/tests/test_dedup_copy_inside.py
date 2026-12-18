@@ -63,8 +63,18 @@ def test_a_copy_behind_other_paperwork_is_shown_from_where_it_starts():
         ["short note nine words only here at the end", _PAPERWORK + " " + _REPORT],
         [_REPORT + " " + _RFA, _REPORT, _RFA],  # opens with the report, holds the RFA later
         [" ".join(_REPORT.split()[:12]) + " " + _PAPERWORK, _REPORT],  # a fifth of the opening
+        [_PAPERWORK + " " + " ".join(_REPORT.split()[:12]) + " " + _RFA, _REPORT],  # ... later
+        [_PAPERWORK + " " + " ".join(_REPORT.split()[:8]) * 20, _REPORT],  # a phrase, repeated
     ],
-    ids=["re-scan", "unrelated", "short opening", "opens with one member", "weak match"],
+    ids=[
+        "re-scan",
+        "unrelated",
+        "short opening",
+        "opens with one member",
+        "weak match",
+        "weak match later",
+        "repeated phrase",
+    ],
 )
 def test_nothing_else_moves(texts):
     """GUARDS: only a member holding another's opening further in, and not opening with one."""
@@ -73,6 +83,22 @@ def test_nothing_else_moves(texts):
     assert [excerpt for excerpt, _ in dedup._excerpts(members)] == [
         t[: dedup._EXCERPT_CHARS] for t in texts
     ]
+
+
+def test_the_earliest_copy_places_the_excerpt():
+    """DEMONSTRATES: a member holding two others' openings further in is read from the first."""
+    members = [{"text": _PAPERWORK + " " + _REPORT + " " + _RFA}, {"text": _REPORT}, {"text": _RFA}]
+    excerpt, part_way = _excerpt(members, 0)
+    assert part_way
+    assert excerpt.startswith("finding0")
+
+
+def test_an_opening_scattered_across_a_document_places_nothing():
+    """GUARD: the phrases of an opening must sit together. Here it comes in six-word pieces, each
+    20 words from the next: together they hold most of its phrases, but no window holds half."""
+    opening, filler = _REPORT.split()[:60], _PAPERWORK.split()
+    scattered = " ".join(" ".join(opening[i : i + 6] + filler[i : i + 20]) for i in range(0, 60, 6))
+    assert dedup._copy_start(scattered, _REPORT) is None
 
 
 def test_a_short_opening_places_nothing():

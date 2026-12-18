@@ -234,7 +234,8 @@ Gemini, or `vllm_model` when the stage is routed to vLLM (see
   When a member holds another member's opening further in, its excerpt starts there, and its block
   header adds `| excerpt starts part-way into this document`. The opening is the other member's
   first 60 words, looked for as three-word shingles (two scans of one page differ in OCR); the
-  window holding at least half of them places the excerpt at its first matching word. A member
+  window holding at least half of them, each counted once, places the excerpt at its first
+  matching word. A member
   whose own opening another member shares is never moved, so a report and its re-scan are compared
   from their starts as before. The senior reviewer's error log, 2026-12-17: one progress report was
   in a record twice, alone and again inside a row whose first pages were other paperwork; both
