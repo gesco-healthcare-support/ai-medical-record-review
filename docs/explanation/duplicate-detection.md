@@ -230,18 +230,24 @@ Gemini, or `vllm_model` when the stage is routed to vLLM (see
   remain or the model confirms nothing, and cannot run more than `len(members) // 2` times.
 - A group carved out of a larger candidate gets its own similarity recomputed
   (`group_similarity()`), so the stored score describes only its members.
-- **A copy behind other pages is read from where it starts** (`_excerpts()`, `_copy_start()`).
-  When a member holds another member's opening further in, its excerpt starts there, and its block
-  header adds `| excerpt starts part-way into this document`. The opening is the other member's
-  first 60 words, looked for as three-word shingles (two scans of one page differ in OCR); the
-  window holding at least half of them, each counted once, places the excerpt at its first
-  matching word. A member
-  whose own opening another member shares is never moved, so a report and its re-scan are compared
-  from their starts as before. The senior reviewer's error log, 2026-12-17: one progress report was
-  in a record twice, alone and again inside a row whose first pages were other paperwork; both
-  reached this call, the model compared the report with the paperwork and answered "distinct", and
-  the report was summarized twice. The two excerpts read 0.144 alike from their starts and 0.933
-  from where the copy begins.
+- **A second look for a copy behind other pages** (`_second_look()`, `_excerpts()`,
+  `_copy_start()`). When the asking above leaves two or more members out of every group and one of
+  them holds another's opening further in, the model is asked once more about them, with that
+  member's excerpt starting where the copy begins and its block header adding `| excerpt starts
+  part-way into this document`. The opening is the other member's first 60 words, looked for as
+  three-word shingles (two scans of one page differ in OCR); the window holding at least half of
+  them, each counted once, places the excerpt at its first matching word. A member whose own
+  opening another member shares is not moved. A group the second look finds is added; a second
+  look that fails adds nothing (unlike the first asking, whose failure surfaces the whole
+  candidate). The senior reviewer's error log, 2026-12-17: one progress report was in a record
+  twice, alone and again inside a row whose first pages were other paperwork; the model compared
+  the report with the paperwork, answered "distinct", and the report was summarized twice. The two
+  excerpts read 0.144 alike from their starts and 0.933 from where the copy begins. Measured on
+  the live box (73 candidates holding such a member, 31 finished records): asking only with the
+  moved excerpts lost 2 of today's groups (one a real copy reviewers had removed); the second look
+  kept all 52 of today's groups and added 8 - the reported pair, another report copy reviewers had
+  shipped twice, three groups of General paperwork, one an earlier run had found, and two pairs
+  reviewers had kept.
 
 The job logs when one candidate splits into several groups, and warns when the model discards a
 whole candidate.

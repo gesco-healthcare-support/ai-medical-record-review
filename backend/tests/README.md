@@ -43,7 +43,7 @@ shared `conftest.py`.
 | `test_admission_dates.py` | A hospital paper with no date of service and no signed date takes its admission date: when a row moves, every case that keeps its date, the wiring. |
 | `test_evaluator_letters.py` | A letter to the evaluator filed 12 or 13 near the front of a record is filed General and titled ADVOCACY LETTER: the three signals, what stays (the evaluator's own report, later rows, other categories), the eight pages read, an unreadable page, both models. |
 | `test_date_entries.py` | "One entry per date": which neighbouring rows merge, what stays apart, labs unticked. |
-| `test_dedup_copy_inside.py` | The duplicate confirm call reads a copy behind other pages from where it starts: the reported shape, the note, and every other member unmoved. |
+| `test_dedup_copy_inside.py` | A copy behind other pages: where its excerpt starts, the second look after the first asking found nothing for it, and every other member and request unchanged. |
 | `test_dedup.py` | The duplicate-clustering service and its thresholds. |
 | `test_deposition_pages.py` | Deposition page grouping: the transcript-page offset, marker labels and the audit guard. |
 | `test_deposition_pages_request.py` | What the transcript page-number read sends, and how it handles a truncated reply. |

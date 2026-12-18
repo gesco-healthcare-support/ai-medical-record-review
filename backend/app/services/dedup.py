@@ -530,15 +530,29 @@ def _by_category(part, override) -> list[dict]:
 # was summarized twice. Measured on that pair: their excerpts read 0.144 alike from each start
 # (`_min_difflib`), and 0.933 from where the copy begins inside the longer row.
 #
-# So a member that holds another member's OPENING further in is shown from there (`_copy_start`,
-# `_excerpts`): the other member's first `_HEAD_WORDS` words, as three-word shingles, are looked
-# for in this member's words, and the window that holds the most of them - each counted once, so a
-# repeated header or form label does not count twice; at least `_ALIGN_SHARE` of them - places the
-# excerpt, from its first matching word. Shingles rather than
-# characters because two scans of one page differ in OCR: the reported pair's longest common run of
-# characters was 36. A member whose own opening another member shares is never moved, so a report
-# and its re-scan are compared from their starts as before. The model still decides; only what it
-# reads changes, and the excerpt says it starts part-way into its document.
+# So when the confirm call, asked as before (`confirm_cluster`), leaves two or more members out of
+# every group and one of them holds another's OPENING further in, it is asked once more about those
+# members with that member shown from there (`_second_look`, `_excerpts`): the other member's first
+# `_HEAD_WORDS` words, as three-word shingles, are looked for in this member's words, and the window
+# that holds the most of them - each counted once, so a repeated header or form label does not
+# count twice; at least `_ALIGN_SHARE` of them - places the excerpt, from its first matching word,
+# and its block says it starts part-way in. Shingles rather than characters because two scans of
+# one page differ in OCR: the reported pair's longest common run of characters was 36. A member
+# whose own opening another member shares is not moved, so a report and its re-scan are compared
+# from their starts. A group the second look finds is added to what the first found; a second look
+# that fails adds nothing.
+#
+# A SECOND look, not a different first one. Measured on the live box (2026-12-17, the dedup model,
+# 73 candidates of 31 finished records that hold such a member; asked twice, the deployed call
+# answered the same every time): asking ONCE with the moved excerpts changed 10 verdicts. It found
+# 8 groups the deployed call missed - the reported pair, another report copy reviewers had shipped
+# twice (0.97 alike once aligned), three groups of General paperwork - but lost 2, one of them a
+# real copy a reviewer had removed (a 14-page discharge copy inside a 30-page hospital record, both
+# opening on the hospital's header: alike from their starts, so the call saw them as copies). Showing
+# each such member from its start AND from further in did not keep it either, and moved verdicts
+# on visit series both ways. Asked as before first, nothing found today is lost: on the same 73
+# candidates all 52 deployed groups were kept and 8 were added - the reported pair, the 0.97 copy,
+# the three General groups, one an earlier run had found, and two pairs reviewers had kept.
 _TOKEN = re.compile(r"[A-Za-z0-9]{2,}")
 _HEAD_WORDS = 60
 _SHINGLE = 3
@@ -588,7 +602,7 @@ def _best_window(shingles: list, window: int) -> tuple[int, int]:
 
 
 def _excerpts(members) -> list[tuple[str, bool]]:
-    """Each member's excerpt for the confirm call, and whether it starts part-way into the member
+    """Each member's excerpt for the second look, and whether it starts part-way into the member
     (see the note above)."""
     texts = [m.get("text") or "" for m in members]
     out = []
@@ -600,6 +614,51 @@ def _excerpts(members) -> list[tuple[str, bool]]:
     return out
 
 
+_PART_WAY = " | excerpt starts part-way into this document"
+
+
+def _blocks(members, excerpts) -> str:
+    return "\n\n---\n\n".join(
+        f"[{i}] title: {m.get('title') or '-'} | date: {m.get('date') or '-'}"
+        f"{_PART_WAY if part_way else ''}\n{excerpt}"
+        for i, (m, (excerpt, part_way)) in enumerate(zip(members, excerpts, strict=True), 1)
+    )
+
+
+def _ask(members, blocks: str, model=None) -> list:
+    """The members the dedup model names as copies of one document (>= 2), or []. Raises on any
+    failure; each caller decides what a failure means."""
+    # Resolved for the backend that answers THIS stage rather than read from classify_model, which
+    # dedup shares with categorization. A caller-supplied model still wins, as before.
+    model = model or get_settings().model_for_stage("dedup")
+    # BOTH halves resolve through `dedup`. A bare `get_provider()` resolves the TRANSPORT through
+    # backend_for("summarize") while the model above resolves through backend_for("dedup") - so
+    # moving only `dedup` would send the pod's model name over the Gemini transport, and moving
+    # only summarize would do the reverse.
+    response = provider_for_stage("dedup").generate_structured(
+        model=model,
+        system=CONFIRM_PROMPT,
+        parts=[TextPart(blocks)],
+        schema=_CONFIRM_SCHEMA,
+        temperature=0.0,
+        # Kept at 256: the reply is a short list of indices, and the cap has bounded this call
+        # since it was written. The seam sends the field only when set, so it must be passed
+        # explicitly rather than inherited.
+        max_output_tokens=256,
+        stage="dedup",
+    )
+    data = json.loads((response.text or "").strip())
+    idxs = sorted(
+        {
+            i
+            for i in data.get("duplicate_indices", [])
+            if isinstance(i, int) and 1 <= i <= len(members)
+        }
+    )
+    confirmed = [members[i - 1] for i in idxs]
+    return confirmed if len(confirmed) >= 2 else []
+
+
 def confirm_cluster(members, model=None):
     """Which of a candidate cluster's ``members`` (dicts with title/date/text) are copies of the SAME
     document. Returns the confirmed sublist (>= 2) or [].
@@ -609,42 +668,9 @@ def confirm_cluster(members, model=None):
     """
     if len(members) < 2:
         return []
-    # Resolved for the backend that answers THIS stage rather than read from classify_model, which
-    # dedup shares with categorization. A caller-supplied model still wins, as before.
-    model = model or get_settings().model_for_stage("dedup")
-    blocks = []
-    for i, (m, (excerpt, part_way)) in enumerate(zip(members, _excerpts(members), strict=True), 1):
-        where = " | excerpt starts part-way into this document" if part_way else ""
-        blocks.append(
-            f"[{i}] title: {m.get('title') or '-'} | date: {m.get('date') or '-'}{where}\n{excerpt}"
-        )
+    plain = [((m.get("text") or "")[:_EXCERPT_CHARS], False) for m in members]
     try:
-        # BOTH halves resolve through `dedup`. A bare `get_provider()` resolves the TRANSPORT
-        # through backend_for("summarize") while the model above resolves through
-        # backend_for("dedup") - so moving only `dedup` would send the pod's model name over the
-        # Gemini transport, and moving only summarize would do the reverse.
-        response = provider_for_stage("dedup").generate_structured(
-            model=model,
-            system=CONFIRM_PROMPT,
-            parts=[TextPart("\n\n---\n\n".join(blocks))],
-            schema=_CONFIRM_SCHEMA,
-            temperature=0.0,
-            # Kept at 256: the reply is a short list of indices, and the cap has bounded this call
-            # since it was written. The seam sends the field only when set, so it must be passed
-            # explicitly rather than inherited.
-            max_output_tokens=256,
-            stage="dedup",
-        )
-        data = json.loads((response.text or "").strip())
-        idxs = sorted(
-            {
-                i
-                for i in data.get("duplicate_indices", [])
-                if isinstance(i, int) and 1 <= i <= len(members)
-            }
-        )
-        confirmed = [members[i - 1] for i in idxs]
-        return confirmed if len(confirmed) >= 2 else []
+        return _ask(members, _blocks(members, plain), model)
     except JobCancelled:
         # NOT a model failure - the reviewer pressed Stop. The provider raises this out of its own
         # cancellable sleep as a cooperative signal meant to unwind to _run's handler - Gemini via
@@ -706,6 +732,32 @@ def confirm_groups(members, model=None):
         remaining = [m for m in remaining if not any(m is c for c in confirmed)]
         if len(remaining) >= before:
             break
+    return groups + _second_look(remaining, model)
+
+
+def _second_look(members, model=None) -> list[list]:
+    """The groups among ``members`` - the ones the first asking left out of every group - when one
+    of them holds another's opening further in, asked with the moved excerpts (see the note above
+    `_TOKEN`); [] when none moves. Asked again about what is left, as `confirm_groups` does. A
+    failure adds nothing: what the first asking left out stays out, as before. A reviewer's Stop
+    propagates."""
+    groups: list[list] = []
+    remaining = list(members)
+    while len(remaining) >= 2:
+        excerpts = _excerpts(remaining)
+        if not any(part_way for _, part_way in excerpts):
+            break
+        try:
+            confirmed = _ask(remaining, _blocks(remaining, excerpts), model)
+        except JobCancelled:
+            raise
+        except Exception as exc:
+            logger.warning("dedup second look failed; nothing is added: %s", exc)
+            break
+        if len(confirmed) < 2:
+            break
+        groups.append(confirmed)
+        remaining = [m for m in remaining if not any(m is c for c in confirmed)]
     return groups
 
 
