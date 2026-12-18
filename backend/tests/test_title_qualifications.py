@@ -124,6 +124,9 @@ def test_a_specialty_is_not_a_facility(generated, expected):
         "BRUCE WARD, O.M.D., L.AC., QME. BELL COMMUNITY MEDICAL GROUP. ENCOUNTER NOTE.",
         # GUARD: the document type is never dropped, whatever it names
         "JANE ROPER, M.D. ORTHOPAEDIC SURGERY CONSULTATION.",
+        "JANE ROPER, M.D. VALLEY CLINIC. ORTHOPAEDIC SURGERY.",
+        # GUARD: one word is a name, not a specialty line - a department stands as it is written
+        "JANE ROPER, M.D. ORTHOPAEDICS. OFFICE VISIT.",
     ],
 )
 def test_a_facility_a_department_and_a_credential_are_kept(title):

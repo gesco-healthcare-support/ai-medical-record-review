@@ -126,3 +126,27 @@ def test_only_the_first_page_is_read():
     """GUARD: the dates come from the report's header, not from a later page of the packet."""
     later = "Study date: 01/01/2020   Report date: 08/26/2023\n"
     assert study_date(_row(), _pages("MRI header with no dates\n", later)) is None
+
+
+# --- the pipeline runs it ---------------------------------------------------------------------
+
+
+def test_run_segmentation_re_dates_a_study(monkeypatch):
+    """DEMONSTRATES the wiring: the rule runs inside segmentation, on the stored page text, after
+    the row boundaries are settled and before the injury dates."""
+    import app.services.segment_engine as se
+
+    monkeypatch.setattr(se, "extract_injury_date", lambda *a, **k: "-")
+    monkeypatch.setattr(se, "byte_budgeted_windows", lambda *a, **k: [(1, 2)])
+    monkeypatch.setattr(
+        se,
+        "_window_rows",
+        lambda pdf_path, ws, we: [
+            dict(start=1, end=2, title="MRI", date="08/26/2023", injury_date="-", flag="-")
+        ],
+    )
+    monkeypatch.setattr(se, "_categorize", lambda pdf_path, row, *_a, **_kw: {**row, "category": "3"})
+    monkeypatch.setattr(se.get_settings(), "verify_merge", False, raising=False)
+
+    rows = se.run_segmentation("/x.pdf", total_pages=2, page_text_fn=_pages(_MRI, _SECOND_PAGE))
+    assert [row["date"] for row in rows] == ["08/25/2023"]
