@@ -106,6 +106,27 @@ def test_a_stored_title_keeps_its_decoration_when_its_date_goes():
     )
 
 
+def test_a_dashed_day_month_year_is_a_date_too():
+    """DEMONSTRATES: "21-JAN-2026" at the end of a Concentra report's own title (the senior
+    reviewer's error log, 2026-12-17: "The date of service belongs in the date field, not the
+    title")."""
+    assert se.tidy_title("JOHN NEAL, M.D. VALLEY CLINIC. PROGRESS REPORT, 21-JAN-2026.") == (
+        "JOHN NEAL, M.D. VALLEY CLINIC. PROGRESS REPORT."
+    )
+    assert se.tidy_title("JOHN NEAL, M.D. PROGRESS REPORT JAN-21-2026") == (
+        "JOHN NEAL, M.D. PROGRESS REPORT"
+    )
+
+
+def test_a_spine_level_and_a_form_number_are_not_dates():
+    """GUARD: the dashed form must not eat what only looks like one."""
+    for title in (
+        "JOHN NEAL, M.D. MRI OF THE L4-5 LEVEL",
+        "JOHN NEAL, M.D. VALLEY CLINIC. DWC-1 CLAIM FORM",
+    ):
+        assert se.tidy_title(title) == title
+
+
 # --- no address --------------------------------------------------------------------------------
 
 

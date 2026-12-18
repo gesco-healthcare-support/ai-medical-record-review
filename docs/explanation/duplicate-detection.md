@@ -45,7 +45,7 @@ The worker entry point is `backend/app/worker/tasks.py` `dedup_document()`. The 
 ```mermaid
 flowchart TD
     A["Rows with include = true"] --> C["Read each row's text once<br/>(page-text store, saved as source_text)"]
-    C --> D["cluster_rows: candidate clusters<br/>same date + category/title join,<br/>Jaccard pre-filter, date join,<br/>cross-date join on high similarity"]
+    C --> D["cluster_rows: candidate clusters<br/>same date + category/title join,<br/>Jaccard pre-filter, date join,<br/>a missing date joins on high similarity"]
     D --> E{"duplicate_gate passes?"}
     E -->|no| P{"a same-date part of it<br/>passes on its own?"}
     P -->|no| X["Rejected, no model call"]
@@ -110,17 +110,25 @@ middle initial).
 2. **Same date: join.** If both rows carry the same normalized date, the pair joins a cluster.
    Unknown dates (`""`, `-`, `n/a`, `none`, `unknown`) count as one shared "unknown" bucket here,
    which is what records built by aggregate upload (where every row's date is `-`) need.
-3. **Different dates: join only on near-identical content.** The pair joins when its text
-   similarity is at least `dupe_similarity_override` (0.90). This pass exists because a genuine
-   re-scan can carry two different transcribed dates (one copy has a fax or received stamp the
-   other lacks); a reviewer-confirmed duplicate scored 0.998 with exactly that shape. Without it the
-   date would be an absolute veto.
+3. **A missing date: join only on near-identical content.** Where at least one of the two rows
+   carries no date the pipeline could read, the pair joins when its text similarity is at least
+   `dupe_similarity_override` (0.90).
+
+   **Two known dates that differ never join**, whatever the text scores. The senior reviewer,
+   2026-12-17, on two of one chiropractor's daily notes offered as a 94% match: "never pair
+   documents whose dates of service differ". Measured over the 1,838 groups of two or more that
+   reviewers have answered on the live box (2026-12-18): of the 671 whose members carry different
+   known dates, 594 were dismissed and 58 kept, and no similarity band is better - at 0.99 and
+   above, 100 dismissed against 21 kept. Of the 1,167 sharing one date, 771 were kept. Until then
+   this step admitted a cross-date pair at a high score, for the genuine re-scan that carries two
+   transcribed dates; that pair exists (one scored 0.998), and the measurement says the rest of its
+   band does not. The cost is those 58 groups, about one record in eighteen.
 
 Joins are transitive (union-find), so a cluster can be a chain. Each cluster of two or more rows
 gets:
 
 - `similarity`: the lowest pairwise similarity across all its members.
-- `content_joined`: true when the cross-date content joins alone connect every member. A second
+- `content_joined`: true when the content joins alone connect every member. A second
   union-find structure tracks those joins, because which edge of a cycle counts as redundant would
   otherwise depend on row order.
 - `parts`: its members split by the same-date joins alone (steps 0 and 2, never step 3), groups of
@@ -172,8 +180,9 @@ and saves a model request per rejected cluster.
 **A rejected chain is judged again, date by date** (`admitted_candidates()`). The two kinds of join
 chain into each other. A therapy or chiropractic series is one form filled in at every visit, and
 its first 1,500 characters are the clinic's header, the patient and the diagnoses, the same on every
-note. So notes of different visits clear the cross-date join (step 3), and union-find carries every
-same-date pair along with them. A copy of one visit's note, which rule 1 admits on its own, ends up
+note. So notes of different visits used to clear the cross-date join, and union-find carried every
+same-date pair along with them (step 3 no longer joins two known, different dates at all, which is
+what the senior reviewer asked for; a chain through an undated row can still form one). A copy of one visit's note, which rule 1 admits on its own, ends up
 inside a candidate spanning many dates whose weakest pair scores near 0.2, and the gate rejected it
 together with the chain. A reviewer reported exactly this on 2026-10-29: two copies of one daily
 note (same date, title and category, 0.91 alike, one of them re-faxed) inside a 27-row candidate,
@@ -183,9 +192,9 @@ So when the gate rejects a cluster, each of its `parts` (step 3) is put to the s
 candidate of its own, with its own similarity, and each part that passes goes on to steps 5 and 6
 like any candidate. The job logs `dedup kept a N-member same-date part of that M-member candidate`.
 Nothing is admitted that the gate would refuse had the chain not formed, and the rest of the
-rejected cluster stays rejected as before; in particular its cross-date content joins are not
-offered again, because across dates high similarity is a visit form filled in again far more often
-than a re-scan (step 5). Parts are disjoint, so the groups confirmed from them never share a row.
+rejected cluster stays rejected as before; in particular its content joins are not offered
+again, because high similarity across dates is a visit form filled in again far more often than a
+re-scan (step 5). Parts are disjoint, so the groups confirmed from them never share a row.
 
 **A refused date is judged again, category by category** (`_by_category()`). Within one date the
 same-date join (step 2) chains different kinds of document whose words overlap, such as a
@@ -304,7 +313,7 @@ previous clusters, and the answers given on them, in place.
 | Setting | Default | What it decides |
 | --- | --- | --- |
 | `dupe_jaccard_threshold` | 0.70 | Which pairs are compared at all, except a pair sharing a known date and a known category or title (step 0) |
-| `dupe_similarity_override` | 0.90 | Whether rows with different dates may join, and the gate's content escape hatch |
+| `dupe_similarity_override` | 0.90 | Whether rows the pipeline could not date may join, and the gate's content escape hatch |
 | `dupe_model_override` | 0.95 | Whether a candidate is accepted without the confirm call |
 | `dupe_show_near_copies` | false | Whether a near-identical same-date, same-category pair the model judged distinct is still shown (step 6a) |
 

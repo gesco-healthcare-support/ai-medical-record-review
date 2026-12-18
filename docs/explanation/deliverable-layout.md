@@ -166,6 +166,16 @@ front of the combined pages.
   an element, follows a facility after a dash, names an office (`SIMI VALLEY OFFICE`) or opens the
   document type (`ENCINO PRIMARY TREATING ...`) goes. A place inside a facility's name
   (`ENCINO ORTHOPEDIC INSTITUTE`) stays. Applied in the same places as the date rule.
+- No board certification, specialty or role where the facility or the credential goes
+  (`without_qualifications()`): a board or an academy (`CERTIFIED DIPLOMATE AMERICAN BOARD OF
+  ORTHOPEDIC SURGERY`, `FELLOW, AMERICAN ACADEMY OF ...`) wherever it sits, an element that names
+  a surgical specialty and nothing else (`ORTHOPEDIC SURGERY, SPINE SURGERY`, `ORTHOPAEDIC
+  SURGEON`, `DISORDERS & SURGERY OF THE SPINE`), and a role rather than a licence after the
+  author's name (`<NAME>, EMPLOYEE`, `<NAME>, PHYSICIAN`). A facility that carries a word of its
+  own keeps its name (`ARROWHEAD ORTHOPAEDICS`), a department stays (`PHYSICAL MEDICINE AND
+  REHABILITATION`, `FAMILY MEDICINE`), a second credential stays (`FAAOS`, `D.P.T.`, `QME`), and
+  the author's own name and the document type are never dropped. Applied in the same places as the
+  date rule.
 - The author first-name-first: a `SURNAME, GIVEN NAMES, CREDENTIAL` opening, copied from a letterhead
   printed that way, becomes `GIVEN NAMES SURNAME, CREDENTIAL` (`tidy_author_and_facility()`).
   So does a `SURNAME CREDENTIAL, GIVEN` opening, copied from a hospital system that signs a note

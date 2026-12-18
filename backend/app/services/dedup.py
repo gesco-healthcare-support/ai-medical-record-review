@@ -294,9 +294,9 @@ def _union_pairs(items, jaccard_threshold, cross_date_override):
         if dates[i] == dates[j]:
             parent[_find(parent, i)] = _find(parent, j)
             dated[_find(dated, i)] = _find(dated, j)
-        elif _min_difflib([items[i].get("text") or "", items[j].get("text") or ""]) >= (
-            cross_date_override
-        ):
+        elif not (dates[i] and dates[j]) and _min_difflib(
+            [items[i].get("text") or "", items[j].get("text") or ""]
+        ) >= (cross_date_override):
             parent[_find(parent, i)] = _find(parent, j)
             strong[_find(strong, i)] = _find(strong, j)
 
@@ -316,11 +316,20 @@ def cluster_rows(items, jaccard_threshold=None, cross_date_override=None):
        spanned 7 distinct dates. Rows whose date is unknown share one bucket and are decided on
        content alone, which is the previous behaviour and the right one for records built by the
        aggregate path, where every row carries "-".
-    2. ACROSS dates, admitted only at ``cross_date_override`` on masked text. This pass is NOT
-       optional bookkeeping: a genuine re-scan can legitimately carry two different transcribed dates
-       (one copy bearing a fax or re-send stamp the other lacks), and a reviewer-confirmed pair scored
-       0.998 with exactly that shape. Without this pass the date becomes an absolute veto and that
-       pair - and every future one like it - is lost silently.
+    2. Where a date is MISSING, admitted only at ``cross_date_override`` on masked text. A row the
+       pipeline could not date pairs on content alone, as it always did.
+
+       TWO KNOWN DATES THAT DIFFER NEVER PAIR, whatever the content says. The senior reviewer,
+       2026-12-17, on two of one chiropractor's daily notes offered as a 94% match: "Templated daily
+       notes (chiro, PT, acupuncture) from one provider share most of their text, so text similarity
+       alone is not enough: never pair documents whose dates of service differ." Measured over the
+       1,838 groups of two or more reviewers have answered on the live box (2026-12-18): of the 671
+       whose members carry different known dates, 594 were dismissed and 58 kept - false nine times
+       in ten, and no similarity band is better (even at 0.99 and above, 100 dismissed against 21
+       kept). Of the 1,167 that share one date, 771 were kept. This pass used to admit a cross-date
+       pair at a high content score, for the genuine re-scan carrying two transcribed dates; that
+       pair exists, and the measurement says the rest of its band does not. The cost is those 58
+       groups, about one record in eighteen, against 594 false ones a reviewer no longer answers.
 
     Each cluster also carries ``parts``: its members split by the same-date joins alone, so every
     part holds one date. A cluster the gate rejects is judged again part by part
