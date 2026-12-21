@@ -4028,6 +4028,132 @@ def _people(spellings: list[str]) -> list[list[str]]:
     return people
 
 
+# A NAME THE MODEL COULD NOT READ, 2026-12-21. A reviewer, on our own model: "It couldn't seem to
+# read the last name, but it clearly shows under the signature typed" - the title went out as
+# "CYNTHIA [ILLEGIBLE], D.C. ...", a placeholder standing where the surname belongs. TITLE_PROMPT
+# already forbids it twice over ("never transcribe the strokes of a signature", "omit the AUTHOR ...
+# rather than write a fragment or a guess"), and the Gemini box obeys: NOT ONE of its 27,060 stored
+# summary titles holds a placeholder of any kind, and one draft title in 65,194 does. So this is not
+# a prompt to write again - it is an answer the model occasionally gives anyway, and the deliverable
+# must not carry it.
+#
+# A record usually names its own doctor somewhere: of the 8,064 (first name + credential) groups
+# inside one record on the live box, 7,801 (96.7%) are one person. So a title whose author cannot be
+# read takes the name the REST OF THE RECORD gives that first name and credential, and only when
+# exactly one surname answers to them - the other 3.3% abstain rather than guess between two people.
+#
+# With nothing to take, the author element goes. A lone first name is not how the office writes a
+# name: of the author names reviewers typed themselves, 3,864 are a full name and 30 (0.8%) are one
+# word. The facility and the document type carry the line instead, which is what TITLE_PROMPT asks
+# for when a name cannot be read in full.
+_UNREADABLE_NAME = re.compile(
+    r"\[[^\]]*(?:ILLEGIBLE|UNREADABLE|NOT\s+LEGIBLE|INDECIPHERABLE|UNKNOWN)[^\]]*\]"
+    r"|\([^)]*(?:ILLEGIBLE|UNREADABLE|NOT\s+LEGIBLE|INDECIPHERABLE)[^)]*\)"
+    r"|\bILLEGIBLE\b|\bUNREADABLE\b|\bINDECIPHERABLE\b",
+    re.IGNORECASE,
+)
+
+
+def holds_an_unreadable_name(title: str) -> bool:
+    """Does this header line stand a placeholder where something should be read?"""
+    return bool(_UNREADABLE_NAME.search(title or ""))
+
+
+def _named_in_the_record(titles: list[str], locked: list[bool]) -> dict[tuple[str, str], str]:
+    """``(first name, credential) -> the one full name the record gives it``, leaving out the pairs
+    two people answer to. A reviewer's own spelling wins where one exists."""
+    names: dict[tuple[str, str], dict[str, bool]] = {}
+    for title, is_locked in zip(titles, locked, strict=True):
+        parts = _author_parts(title)
+        if not parts or holds_an_unreadable_name(parts[0]):
+            continue
+        name, (_surname, _suffix, cred) = parts
+        spellings = names.setdefault((_first_and_middle(name)[0].upper(), cred), {})
+        spellings[name] = spellings.get(name, False) or is_locked
+    chosen = {}
+    for key, spellings in names.items():
+        surnames = {_author_parts(f"{name}, X")[1][0] for name in spellings}  # type: ignore[index]
+        if len(surnames) != 1:
+            continue  # two people share this first name here; say nothing rather than guess
+        pinned = [name for name, is_locked in spellings.items() if is_locked]
+        chosen[key] = max(
+            pinned or list(spellings), key=lambda name: (len(name.split()), len(name))
+        )
+    return chosen
+
+
+def named_from_the_record(titles: list[str], locked: list[bool] | None = None) -> list[str]:
+    """``titles`` with a name the model could not read taken from the rest of the record, or the
+    author dropped where the record does not give it - see the note above.
+
+    Runs before the spelling passes, so a title it completes takes part in them like any other.
+    A reviewer's own title is never touched."""
+    locked = locked or [False] * len(titles)
+    if not any(holds_an_unreadable_name(t) for t in titles):
+        return titles
+    chosen = _named_in_the_record(titles, locked)
+    return [
+        title if is_locked or not holds_an_unreadable_name(title) else _with_a_name(title, chosen)
+        for title, is_locked in zip(titles, locked, strict=True)
+    ]
+
+
+def _without_the_placeholder(element: str) -> str:
+    """``element`` with the placeholder taken out, and the spacing closed up. "" when nothing
+    readable is left."""
+    left = " ".join(_UNREADABLE_NAME.sub(" ", element).split()).strip(" ,-")
+    return left if any(c.isalpha() or c.isdigit() for c in left) else ""
+
+
+def _an_author_named(element: str, chosen: dict[tuple[str, str], str]) -> str | None:
+    """The author element named from ``chosen``; "" to drop it; None when it is not an author whose
+    name cannot be read."""
+    name, sep, rest = element.partition(", ")
+    cred = _AUTHOR_CRED.match(rest) if sep else None
+    if not cred or not holds_an_unreadable_name(name):
+        return None
+    words = [w for w in name.split() if not holds_an_unreadable_name(w)]
+    full = chosen.get((words[0].upper(), cred.group(0).replace(".", "").upper())) if words else None
+    # Without a name from the record, the author goes: a lone first name is not a name.
+    return f"{full}, {rest}" if full else ""
+
+
+def _element_kept(element: str, chosen: dict[tuple[str, str], str], *, author: bool, last: bool):
+    """The element as the line should keep it; "" to drop it.
+
+    ``last`` is the document type, which is left alone: a document CAN be an illegible one - the
+    reviewers have a category for it - and only a name nobody could read is taken out."""
+    if last or not holds_an_unreadable_name(element):
+        return element
+    named = _an_author_named(element, chosen) if author else None
+    return named if named is not None else _without_the_placeholder(element)
+
+
+def _with_a_name(line: str, chosen: dict[tuple[str, str], str]) -> str:
+    """``line`` with its unreadable author named from ``chosen`` or dropped, and a placeholder in
+    any other element taken out of it."""
+    stripped = (line or "").strip()
+    elements = title_elements(stripped.rstrip(" ."))
+    if not elements:
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    end = "." if stripped.endswith(".") else ""
+    kept = []
+    for i, element in enumerate(elements):
+        left = _element_kept(
+            element,
+            chosen,
+            author=i == 0,
+            last=i == len(elements) - 1 and len(elements) > 1,
+        )
+        if left:
+            kept.append(left)
+    if not kept:
+        return line  # a line that is nothing but a placeholder is left for a reviewer to see
+    out = lead + ". ".join(kept) + end + trail
+    return line if out == line else out
+
+
 def consistent_authors(titles: list[str], locked: list[bool] | None = None) -> list[str]:
     """``titles`` with every spelling of one provider made the same - see the note above.
 
@@ -4702,6 +4828,7 @@ def consistent_titles(
             for i, title in zip(picked, done, strict=True):
                 result[i] = title
         return result
+    titles = named_from_the_record(titles, locked)
     titles = first_name_first_in_record(titles, locked)
     titles = consistent_facilities(consistent_authors(titles, locked), locked)
     titles = consistent_report_types(consistent_systems(titles, locked), categories, locked)
