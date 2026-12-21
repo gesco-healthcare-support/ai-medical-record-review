@@ -85,6 +85,23 @@ measured and dropped (2026-11-24, 784 records): only 3 of 28 records put togethe
 files carry such text on every page, and where it exists it missed about a quarter of the pages
 of testimony our reading finds.
 
+## A record whose form fields are broken
+
+A record that arrives as a filled-in form - an e-billed CMS-1500, a fillable work status slip -
+carries its typed values in AcroForm fields, and PyMuPDF copies those fields when the linked PDF
+appends the record to the letter. Copying one loads the object the field's parent points at, so a
+file whose fields point at an object it does not hold killed the whole export: nine 500s on one
+record over five days, reported as "Export failed" on Download all (.zip) while Word and the memo
+downloaded, because those two never touch the record's own pages.
+
+`backend/app/services/pdf_join.py` `insert_pages()` is used wherever a source PDF is appended to
+another document - the linked PDF, a record put together from its received files, and an edited
+upload rebuilt from its parts. It tries the plain join first, so a sound file is joined exactly as
+before; only a failure costs anything. The repair draws the fields into the pages they sit on
+(`Document.bake`), which keeps the values that live only in the field - on the reported record 39 of
+40 sampled values stayed readable, against 28 when the fields are simply dropped, which is what the
+last resort does. Of the live box's 1,143 records, 46 are forms and one fails to join without this.
+
 ## How the letter entries are prepared
 
 The Word letter and the linked PDF are the same letter in two formats, so both are built from one
