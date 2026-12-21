@@ -147,8 +147,12 @@ def test_a_source_that_was_already_asked_for_without_fields_is_not_baked(monkeyp
         raise RuntimeError("no")
 
     monkeypatch.setattr(pymupdf.Document, "insert_pdf", fails)
+    target = pymupdf.open()
+    source = pymupdf.open("pdf", _form_pdf())
+
     with pytest.raises(RuntimeError):
-        insert_pages(pymupdf.open(), pymupdf.open("pdf", _form_pdf()), widgets=False)
+        insert_pages(target, source, widgets=False)
+
     assert baked == []
 
 
