@@ -52,6 +52,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | | `summary_checks.py` | What the pages behind each summary say about it - a scan hard to read, pages that seem missing - stored when a summarize run ends, for the Summaries tab's "Needs a look" flag. |
 | Exports | `reporting.py` | The Word review letter and memo (python-docx). |
 | | `linked_pdf.py` | The letter followed by the source record, with links to each entry's pages. |
+| | `patient_dob.py` | The patient's date of birth: the date the record itself prints most often beside a date-of-birth label, over every page, else the header call's answer when that is a date its own pages print. |
 | | `pdf_join.py` | Joining a PDF whose form fields point at objects the file does not hold: the fields are drawn into the pages rather than the join failing. |
 | | `bundles.py` | Category-filtered bundle PDF with a cover page, and the bundle summary. |
 | | `testimony.py` | What a page of deposition testimony is and a transcript's span of it: the billing sheet's deposition page count, and the pages a deposition's summary is written from (`testimony_span`). |

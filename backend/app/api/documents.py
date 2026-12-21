@@ -79,6 +79,7 @@ from app.services.audit import audit
 from app.services.classification import DEFAULT_ID, match_rules
 from app.services.date_entries import merge_by_date
 from app.services.extraction import extract_header, prefill_letter_fields
+from app.services.patient_dob import date_of_birth, usable as usable_date_of_birth
 from app.services.files import safe_name
 from app.services.gemini import PROMPT_VERSION
 from app.services.house_style import one_paragraph, title_case_labels
@@ -1414,6 +1415,7 @@ def extract_header_route(
         data = extract_header(document.stored_path, pages)
     except PipelineError as exc:
         return _pipeline_error_response(document.id, exc)
+    data["dob"] = date_of_birth(session, document, data["dob"])
     # "" means NOT FOUND, not "the record says this field is empty": `_HEADER_SCHEMA` asks the model
     # for '' when a field is absent, `extract_header` coerces a missing key the same way, and
     # `_BLANK` is that shape for the whole response when the OCR came back empty. So an empty field
@@ -1432,6 +1434,15 @@ def extract_header_route(
     for field, found in shape.items():
         if found:
             setattr(document, field, found)
+        elif field == "patient_dob" and not usable_date_of_birth(
+            document.patient_dob or "", today_year=date.today().year
+        ):
+            # The one field a stored value does not win: a date of birth that is not a
+            # date is what this detect is being asked to clear. "Not Found" is stored on
+            # the live box, in the box a reviewer reads as the patient's date of birth,
+            # and with nothing found a stored value would otherwise simply be kept.
+            setattr(document, field, "")
+            shape[field] = ""
         else:
             shape[field] = getattr(document, field) or ""
     # The covering letter's fields `HEADER_PREFILL_FIELDS` turned on are FIRST-FILLED instead: only

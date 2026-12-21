@@ -17,10 +17,12 @@ that is `_validate_vllm_backend`'s approved-origin check rather than anything he
 import json
 import logging
 import re
+from datetime import date as date_module
 
 from app.config import HEADER_LETTER_FIELDS, get_settings
 from app.services.llm import TextPart, provider_for_stage
 from app.services.ocr import extract_pages_with_report
+from app.services.patient_dob import printed_in, usable
 from app.services.reporting import DOCTORS
 
 logger = logging.getLogger(__name__)
@@ -218,9 +220,36 @@ def extract_header(pdf_path, pages, letter_fields=None) -> dict:
     except json.JSONDecodeError:
         return blank
     result = {key: (data.get(key) or "") for key in _BLANK}
+    result["dob"] = _read_date_of_birth(str(data.get("dob") or ""), text)
     for field in letter_fields:
         result[field] = _CLEANERS[field](str(data.get(field) or ""))
     return result
+
+
+def _read_date_of_birth(answer: str, given: str) -> str:
+    """The answer's date of birth when the call can have READ it - otherwise ''.
+
+    Two ways it cannot have. The answer is not a date: the schema asks for '' when the field is
+    absent, and the live box holds "Not Found", "not provided" and a bare year where a model
+    answered in words instead. Or the date is nowhere in ``given``, the only text this call is
+    shown: of the 150 records a reviewer corrected the date of birth on, 145 had stored a date
+    that is not printed in those pages, against 52 of the 928 nobody touched. A date that is not
+    in the text cannot have been read from it.
+
+    `patient_dob.from_the_record` is what then finds the date on the pages past this window, which
+    is where most of those 150 print it. Dropping the answer here is what lets it: the field is
+    written whether or not anything was found, so an answer kept on the strength of nothing would
+    simply be the one that ships.
+    """
+    date = usable(answer, today_year=date_module.today().year)
+    if not date:
+        if answer.strip():
+            logger.info("the header call answered a date of birth that is not a date; dropped")
+        return ""
+    if not printed_in(date, given):
+        logger.info("the header call answered a date of birth its pages do not print; dropped")
+        return ""
+    return date
 
 
 def prefill_letter_fields(document, header) -> list[str]:
