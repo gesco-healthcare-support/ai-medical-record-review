@@ -15,6 +15,7 @@ from app.errors import OcrUnavailableError, PipelineTimeoutError
 from app.services.admission_dates import date_unsigned_hospital_papers
 from app.services.date_order import date_swapped_rows
 from app.services.study_dates import date_studies_by_their_study_date
+from app.services.claim_forms import CLAIM_FORM_TITLE, is_a_claim_form
 from app.services.evaluator_letters import (
     LETTER_CHARS,
     LETTER_PAGES,
@@ -643,6 +644,52 @@ def _reads_as_a_letter_to_the_evaluator(pdf_path, row, page_text_fn):
     return is_letter_to_the_evaluator(first, letter)
 
 
+def _reads_each_page_once(page_text_fn):
+    """``page_text_fn`` with what it has already returned remembered, so the checks that read one
+    row's first page read it once between them.
+
+    A page's text does not change while a job runs, and the reader behind this opens its own
+    session every call - and re-OCRs a page stored as errored. The memo lives for one row's
+    categorization and is dropped with it. ``None`` (the standalone path, which extracts for
+    itself) stays None."""
+    if page_text_fn is None:
+        return None
+    seen: dict[int, str] = {}
+
+    def read(page):
+        if page not in seen:
+            seen[page] = page_text_fn(page)
+        return seen[page]
+
+    return read
+
+
+def _reads_as_a_claim_form(pdf_path, row, page_text_fn):
+    """Does EVERY page of this row print a health insurance claim form (`claim_forms`)? Asked on
+    both models, after the cascade, and never of a row the cascade already filed General - where
+    this rule would leave it anyway, so it costs nothing there.
+
+    The read stops at the first page that is not one, so an ordinary row costs its first page. A
+    page that cannot be read, or carries no text at all, answers no and the cascade's answer
+    stands; a reviewer's Stop and a missing OCR installation propagate, as they do from the
+    escalation."""
+    if str(row.get("category")) == DEFAULT_ID:
+        return False
+    start = int(row["start"])
+    end = int(row.get("end") or start)
+    for page in range(start, end + 1):
+        try:
+            text = _escalation_text(pdf_path, {"start": page, "end": page}, page_text_fn)
+        except (OcrUnavailableError, JobCancelled):
+            raise
+        except Exception as exc:
+            logger.warning("claim-form check could not read page %s: %s", page, type(exc).__name__)
+            return False
+        if not is_a_claim_form(text):
+            return False
+    return True
+
+
 def _categorize(pdf_path, row, page_text_fn=None):
     """B5 cascade on the title, escalating to the row's first pages when inconclusive; any
     low-confidence result routes the row to human review via the flag.
@@ -653,6 +700,7 @@ def _categorize(pdf_path, row, page_text_fn=None):
     worker every page is already in the store, so widening the escalation from one page to
     ``_ESCALATION_PAGES`` costs extra row reads and prompt tokens, not extra OCR.
     """
+    page_text_fn = _reads_each_page_once(page_text_fn)
     if _opens_as_proof_of_service(pdf_path, row, page_text_fn):
         # A rule decided it, so "rules". It read the page rather than the title, so a title the
         # model got wrong still disagrees with the category on screen - see categorization.md.
@@ -673,6 +721,14 @@ def _categorize(pdf_path, row, page_text_fn=None):
     row["method"] = result.method
     if result.needs_review or row["flag"].strip().lower() == "x":
         row["flag"] = "x"
+    if _reads_as_a_claim_form(pdf_path, row, page_text_fn):
+        # The pages decided it, so "rules". The title goes with the category: the segmenter read it
+        # off whatever it could see, and a bill that says "Daily Patient Treatment Report" on the
+        # screen is the complaint this answers - see claim_forms.py.
+        row["category"] = DEFAULT_ID
+        row["method"] = "rules"
+        row["title"] = CLAIM_FORM_TITLE
+        return row
     if _reads_as_a_letter_to_the_evaluator(pdf_path, row, page_text_fn):
         # The pages decided it, so "rules"; the title the segmenter took from the letter's subject
         # line named the evaluation, so it goes too - see evaluator_letters.py.

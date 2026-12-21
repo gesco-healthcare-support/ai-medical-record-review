@@ -21,6 +21,7 @@ from datetime import datetime
 
 import pymupdf
 
+from app.services.pdf_join import insert_pages
 from app.services.reporting import (
     CONCLUSION,
     NO_PERTINENT_RECORDS,
@@ -270,7 +271,10 @@ def build_linked_pdf(
     combined = pymupdf.open()
     combined.insert_pdf(summary_doc)  # summary letter first
     source_doc = pymupdf.open(source_path)
-    combined.insert_pdf(source_doc)  # full source appended
+    # The record's own pages. Through `pdf_join` because a record that arrived as a filled-in form
+    # can carry a form field pointing at an object the file does not hold, and a plain join dies on
+    # it - which reached the senior reviewer as "Export failed" on the zip.
+    insert_pages(combined, source_doc)
 
     # Link each title (by index) to its source page, at the rect(s) Story reported for it.
     for i, entry in enumerate(entries):

@@ -61,6 +61,7 @@ import pymupdf
 
 from app.config import get_settings
 from app.services.llm import TextPart, provider_for_stage
+from app.services.pdf_join import insert_pages
 from app.services.ocr import extract_text_from_selected_pages
 
 logger = logging.getLogger(__name__)
@@ -557,7 +558,7 @@ def combine(sources: list[tuple[str | Path, str]], out_path: str) -> list[Part]:
                 with pymupdf.open(path, filetype="pdf") as source:
                     count = source.page_count
                     if count > 0:
-                        out.insert_pdf(source)
+                        insert_pages(out, source)
             except Exception:
                 raise UnreadableFile(position) from None
             if count <= 0:

@@ -228,6 +228,18 @@ front of the combined pages.
   titles alone.
 - No internal markers: `presentable_title()` strips `[ManualCheck]`, `[Diagnostic Study]` and
   `(Pages X-Y)`. The page range comes back only when the export dialog's page-number box is ticked.
+- A name the model could not read is never shipped (`named_from_the_record()`, the first of the
+  `consistent_titles()` passes). A title that stands a placeholder where a name belongs -
+  `CYNTHIA [ILLEGIBLE], D.C.`, reported on our own model on 2026-12-21 - takes the name the rest of
+  the record gives that first name and credential, and only when exactly one person there answers
+  to them: of the 8,064 first-name-and-credential groups inside one record on the live box, 7,801
+  (96.7%) are one person, and the other 3.3% abstain rather than guess. With nothing to take, the
+  author element goes, as `TITLE_PROMPT` asks when a name cannot be read in full - a lone first
+  name is not how the office writes a name (of the author names reviewers typed, 3,864 are a full
+  name and 30 are one word). A placeholder in the facility is taken out of it and what can be read
+  is kept. The document type is left alone: a document CAN be an illegible one, and the reviewers
+  have a category for it. The Gemini box obeys the prompt - not one of its 27,060 stored titles
+  holds a placeholder, and replaying this pass over all of them changes none.
 - Record-level names, all through `consistent_titles()` in the export, a bundle and on the
   Summaries tab: one spelling per provider across the record (`consistent_authors()`), then one
   spelling per facility for each provider (`consistent_facilities()`: a near spelling of the
@@ -363,7 +375,7 @@ In addition, the records included <D> pages of duplicate copies of records alrea
 | Bold-throughout tier (diagnostic studies, operative reports) | `reporting.py` `bold_throughout()` | Export entries and bundle report entries (`boldThroughout`); both renderers |
 | Internal title markers | `summarize_engine.py` `_row_tags()` applies them, `presentable_title()` strips them | Every delivered document. The web view strips its own copy in `frontend/components/review/summaries-view.tsx` `displayTitle()` |
 | DOI prefix grammar | `backend/app/services/summary_doi.py` | Export restoration; the web view's copy in `summaries-view.tsx` (`DOI_PREFIX_NEW`, `DOI_PREFIX_LEGACY`) |
-| Header-line shape | `summarize_engine.py` `TITLE_PROMPT` | `without_address()`, `title_elements()`, `tidy_report_type()`, `consistent_authors()`, `consistent_facilities()`, `consistent_systems()`, `consistent_report_types()`, `bundles.py` `split_deliverable_title()` all parse that shape |
+| Header-line shape | `summarize_engine.py` `TITLE_PROMPT` | `without_address()`, `title_elements()`, `tidy_report_type()`, `consistent_authors()`, `consistent_facilities()`, `consistent_systems()`, `consistent_report_types()`, `named_from_the_record()`, `bundles.py` `split_deliverable_title()` all parse that shape |
 | "Resolved duplicate" | Stated twice: `record_accounting()` (ORM rows) and `bundles.py` `resolved_clusters()` / `is_resolved_duplicate()` (row dictionaries) | Pinned together by `test_the_two_readings_of_a_resolved_duplicate_agree` |
 | Doctor typefaces | `reporting.py` `DOCTOR_FONTS` | Word typeface; the doctor dropdown (`DOCTORS`) |
 | Letter types | `reporting.py` `LETTER_TYPES`, `LETTER_LABELS` | Header validation on save; the letter and memo clauses |
