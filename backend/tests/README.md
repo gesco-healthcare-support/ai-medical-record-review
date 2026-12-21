@@ -41,6 +41,7 @@ shared `conftest.py`.
 | `test_db.py` | The session factory's flags, which the thread pools depend on. |
 | `test_date_order.py` | A row's date with day and month swapped is put back from the first page's month-name date: every shape it reads, every case that keeps its date, the wiring. |
 | `test_admission_dates.py` | A hospital paper with no date of service and no signed date takes its admission date: when a row moves, every case that keeps its date, the wiring. |
+| `test_claim_forms.py` | A health insurance claim form is filed General from its pages whatever its title says, and a bill inside a report leaves the report alone. |
 | `test_evaluator_letters.py` | A letter to the evaluator filed 12 or 13 near the front of a record is filed General and titled ADVOCACY LETTER: the three signals, what stays (the evaluator's own report, later rows, other categories), the eight pages read, an unreadable page, both models. |
 | `test_date_entries.py` | "One entry per date": which neighbouring rows merge, what stays apart, labs unticked. |
 | `test_dedup_copy_inside.py` | A copy behind other pages: where its excerpt starts, the second look after the first asking found nothing for it, and every other member and request unchanged. |

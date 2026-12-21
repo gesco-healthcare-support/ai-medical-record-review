@@ -43,7 +43,9 @@ far as it must:
    a short row whose first page opens as a proof of service is answered before the cascade runs:
    see [A proof of service on our model](#a-proof-of-service-on-our-model). On both models, a
    row the cascade filed 12 or 13 near the front of the record is read once more, and a letter to
-   the evaluator is filed General: see [A letter to the evaluator](#a-letter-to-the-evaluator).
+   the evaluator is filed General: see [A letter to the evaluator](#a-letter-to-the-evaluator). On
+   both models too, a row whose every page prints a health insurance claim form is filed General
+   whatever its title said: see [A health insurance claim form](#a-health-insurance-claim-form).
 2. **Embedding** vote, run locally.
 3. **LLM** vote, a constrained choice among the allowed category ids.
 
@@ -522,6 +524,29 @@ reviewer had unticked 263. Further into a record it matched 5 letters and 6 repo
 asked there. The cascade's own three pages missed the letter's signature on 72 of them, which is why
 the check reads eight. The uploader's "advocacy letter" file label was no help (12 of the 38 such
 rows inside one were reports the reviewer kept).
+
+### A health insurance claim form
+
+After the cascade, on both models, `_categorize()` asks `_reads_as_a_claim_form()`
+(`backend/app/services/claim_forms.py`) about any row it did not already file General. The row is a
+provider's bill when EVERY one of its pages prints, in its first 1,200 characters, either the form's
+name ("health insurance claim form", "national uniform claim committee") or a form id (CMS-1500,
+CMS-1450, UB-04, UB-92, HCFA-1500). Such a row is filed General (100), which starts unticked, with
+method `rules`, and titled `Health Insurance Claim Form`; its flag is left as it was. No model call.
+The read stops at the first page that is not a claim form, so an ordinary row costs its first page,
+and a page that cannot be read or carries no text answers no.
+
+Rule 3 has filed these General since 2026-12-11, but only when the segmenter's title names the form.
+A reviewer, 2026-12-21: "This is still an issue where AI marks health insurance claim form and in
+this case, mistakes it for something else" - his page was a CMS-1500 titled "Daily Patient Treatment
+Report", so no title rule could see it, and it was filed 1 and ticked. Measured read-only on the
+live box that day, over the newest draft of 1,135 records: 607 of 185,950 pages print a claim form;
+475 draft rows where every page does are named by their title and already General; 21 are not. Of
+those 21 the model had filed 18 General itself, and the reviewers left 17 as their own untouched
+General row, unticked one by hand and merged three into the visit beside them - none was kept as its
+own ticked entry. A claim-form page inside a longer row (47 rows) and a row that merely opens on one
+(4 rows) are left to the cascade: there the bill is stapled to a report, and the report is the
+document.
 
 ### Deciding from the pages first, on our model (`VLLM_CLASSIFY_FROM_PAGES`)
 
