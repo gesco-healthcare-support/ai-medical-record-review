@@ -544,6 +544,18 @@ the hook, so both bars and the export dialog read one copy.
   letter date and pages received (the ones the setting names) and stores each only where the field
   is still empty; the answer then carries them too. The Identify job does the same at the end of
   segmentation.
+- The DOB is not the call's to answer alone. Before either the Identify job or Auto-fill stores it,
+  `backend/app/services/patient_dob.py` reads every page of the record's stored text for a date
+  printed beside a date-of-birth label ("DOB", "Date of Birth", "Born on"), and the one printed most often
+  wins; a tie goes to the one printed first, which is the front of the record and so the patient's.
+  It costs no model call and no OCR, and it answers with the model server off. The call's own
+  answer is the fallback, and only when it is a date the pages it was given actually print - the
+  call is shown the first 15 pages, and of the 150 live records a reviewer had corrected the DOB
+  on, 123 print it only past page 15 and 145 had stored a date that is nowhere in those pages. The
+  record's own date is what the reviewer ended up with on 959 of the 991 records there is anything
+  to compare on. With nothing printed and nothing usable answered the box stays empty, and an
+  Auto-fill that finds nothing clears a stored value that is not a date (the live box holds "Not
+  Found" in that box): an empty box asks to be filled in, where a confident wrong date does not.
 - The doctor select always includes the stored value, even before the list arrives or when the list no
   longer has it, so a blur cannot write a different doctor. The doctor list comes from the backend with
   the record (`doctors`). The letter options are a constant in the component (`LETTER_OPTIONS`); the

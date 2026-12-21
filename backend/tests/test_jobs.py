@@ -4162,6 +4162,91 @@ def test_segment_document_prefills_only_the_empty_letter_fields(monkeypatch):
         assert document.patient_first_name == "A"
 
 
+def test_identify_takes_the_date_of_birth_the_record_prints(monkeypatch):
+    """DEMONSTRATES: the record's own labelled date of birth beats the header call's answer.
+
+    The call is shown the first 15 pages. Of the 150 records a reviewer corrected the date of
+    birth on by hand, 123 print it only past page 15 and 145 stored a date that is printed nowhere
+    in those pages at all - so the call was answering about pages it had not been given.
+    """
+    import app.services.extraction as extraction_mod
+    import app.services.page_text as page_text_mod
+    import app.services.segment_engine as se
+
+    monkeypatch.setattr(page_text_mod, "populate_document", lambda *a, **k: 0)
+    row = {
+        "start": 1,
+        "end": 2,
+        "category": "1",
+        "title": "A",
+        "date": "-",
+        "injury_date": "-",
+        "flag": "-",
+        "suggest_merge": False,
+    }
+    monkeypatch.setattr(se, "run_segmentation", lambda *a, **k: [dict(row)])
+    monkeypatch.setattr(
+        extraction_mod,
+        "extract_header",
+        lambda pdf_path, pages: {
+            "first_name": "A",
+            "last_name": "B",
+            "dob": "05/06/1990",
+            "lawfirm": "",
+        },
+    )
+    doc_id = _make_user_and_doc(page_count=20)
+    with get_sessionmaker()() as session:
+        session.add(PageText(document_id=doc_id, page=20, text="DOB: 01/02/1980", char_count=15))
+        session.commit()
+        job_id = jobs.create_job(session, doc_id, "segment", model="m", prompt_version="1").id
+
+    segment_document(job_id)
+
+    with get_sessionmaker()() as session:
+        assert session.get(Job, job_id).state == "done"
+        assert session.get(Document, doc_id).patient_dob == "01/02/1980"
+
+
+def test_identify_stores_no_date_of_birth_when_the_answer_is_not_one(monkeypatch):
+    """GUARD: "Not Found" is an answer, not a date of birth, and the box it lands in is read as
+    one. With nothing printed and nothing usable answered, the field stays empty."""
+    import app.services.extraction as extraction_mod
+    import app.services.page_text as page_text_mod
+    import app.services.segment_engine as se
+
+    monkeypatch.setattr(page_text_mod, "populate_document", lambda *a, **k: 0)
+    row = {
+        "start": 1,
+        "end": 2,
+        "category": "1",
+        "title": "A",
+        "date": "-",
+        "injury_date": "-",
+        "flag": "-",
+        "suggest_merge": False,
+    }
+    monkeypatch.setattr(se, "run_segmentation", lambda *a, **k: [dict(row)])
+    monkeypatch.setattr(
+        extraction_mod,
+        "extract_header",
+        lambda pdf_path, pages: {
+            "first_name": "A",
+            "last_name": "B",
+            "dob": "Not Found",
+            "lawfirm": "",
+        },
+    )
+    doc_id = _make_user_and_doc(page_count=2)
+    with get_sessionmaker()() as session:
+        job_id = jobs.create_job(session, doc_id, "segment", model="m", prompt_version="1").id
+
+    segment_document(job_id)
+
+    with get_sessionmaker()() as session:
+        assert session.get(Document, doc_id).patient_dob == ""
+
+
 def _identify_reading_the_name(monkeypatch, doc_id: str) -> Document:
     """Identify the record with the header read as first "Read", last "Name"; return the record."""
     import app.services.extraction as extraction_mod

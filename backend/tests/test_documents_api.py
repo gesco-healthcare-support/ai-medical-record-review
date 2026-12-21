@@ -2549,7 +2549,12 @@ def test_merge_pdfs_computes_page_ranges():
 
 
 async def test_extract_header_mocked(authed, monkeypatch):
-    """P6: extract-header returns the Vertex-extracted header fields (Vertex mocked)."""
+    """P6: extract-header returns the Vertex-extracted header fields (Vertex mocked).
+
+    The date of birth comes back EMPTY here, where it used to come back "-": the record prints no
+    date of birth, so there is nothing for "-" to be, and the box a reviewer reads as the patient's
+    date of birth is better empty than holding a dash. The live box stores "Not Found" in it.
+    """
     client, _ = authed
     doc_id = await _upload(client, pages=2)
 
@@ -2570,9 +2575,77 @@ async def test_extract_header_mocked(authed, monkeypatch):
     assert resp.json() == {
         "patient_first_name": "Synthetic",
         "patient_last_name": "Patient",
-        "patient_dob": "-",
+        "patient_dob": "",
         "law_firm": "Example Law",
     }
+
+
+def _header_call(monkeypatch, dob: str) -> None:
+    """Answer the header call with ``dob`` and nothing else that matters."""
+    import app.api.documents as documents_module
+
+    monkeypatch.setattr(
+        documents_module,
+        "extract_header",
+        lambda pdf_path, pages: {
+            "first_name": "Synthetic",
+            "last_name": "Patient",
+            "dob": dob,
+            "lawfirm": "",
+        },
+    )
+
+
+async def test_the_date_of_birth_the_record_prints_beats_the_call(authed, monkeypatch):
+    """The header call is shown the first 15 pages; this record prints its date of birth on page
+    20, where 123 of the 150 records a reviewer corrected by hand print theirs."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=2)
+    with get_sessionmaker()() as session:
+        session.get(Document, doc_id).page_count = 20
+        session.add(PageText(document_id=doc_id, page=20, text="DOB: 01/02/1980", char_count=15))
+        session.commit()
+
+    _header_call(monkeypatch, "05/06/1990")
+    resp = await client.post(f"/api/documents/{doc_id}/extract-header")
+    assert resp.status_code == 200
+    assert resp.json()["patient_dob"] == "01/02/1980"
+    got = await client.get(f"/api/documents/{doc_id}")
+    assert got.json()["patient_dob"] == "01/02/1980"
+
+
+async def test_a_date_of_birth_that_is_not_a_date_is_cleared_by_a_re_detect(authed, monkeypatch):
+    """ "Not Found" is stored on the live box. A detect that finds nothing clears it - the one
+    field where a stored value does not beat an empty answer, because it is the stored value that
+    is the fault being reported."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=2)
+    with get_sessionmaker()() as session:
+        session.get(Document, doc_id).patient_dob = "Not Found"
+        session.commit()
+
+    _header_call(monkeypatch, "")
+    resp = await client.post(f"/api/documents/{doc_id}/extract-header")
+    assert resp.status_code == 200
+    assert resp.json()["patient_dob"] == ""
+    got = await client.get(f"/api/documents/{doc_id}")
+    assert got.json()["patient_dob"] == ""
+
+
+async def test_a_date_of_birth_a_reviewer_typed_survives_a_detect_that_finds_nothing(
+    authed, monkeypatch
+):
+    """GUARD: clearing is for a value that is not a date. A real one a reviewer typed stays."""
+    client, _ = authed
+    doc_id = await _upload(client, pages=2)
+    with get_sessionmaker()() as session:
+        session.get(Document, doc_id).patient_dob = "07/08/1975"
+        session.commit()
+
+    _header_call(monkeypatch, "")
+    resp = await client.post(f"/api/documents/{doc_id}/extract-header")
+    assert resp.status_code == 200
+    assert resp.json()["patient_dob"] == "07/08/1975"
 
 
 async def test_extract_header_persists_on_the_document(authed, monkeypatch):

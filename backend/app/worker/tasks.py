@@ -872,6 +872,7 @@ def segment_document(job_id) -> None:
         # The covering letter's fields `HEADER_PREFILL_FIELDS` turns on are filled only where empty,
         # so a re-identify keeps what the reviewer typed.
         from app.services.extraction import extract_header, prefill_letter_fields
+        from app.services.patient_dob import date_of_birth
 
         pages = list(range(1, min(15, document.page_count) + 1))
         try:
@@ -881,7 +882,10 @@ def segment_document(job_id) -> None:
             if document.received_on is None:
                 document.patient_first_name = header["first_name"]
                 document.patient_last_name = header["last_name"]
-            document.patient_dob = header["dob"]
+            # What the record itself prints beside a date-of-birth label, over every page,
+            # beats the four-field call - which is shown the first 15 pages only, and on
+            # the records reviewers corrected by hand the date is almost always past them.
+            document.patient_dob = date_of_birth(session, document, header["dob"])
             document.law_firm = header["lawfirm"]
             filled = prefill_letter_fields(document, header)
             if filled:
