@@ -133,12 +133,16 @@ def test_the_evaluators_own_report_keeps_its_category(monkeypatch):
 
 @pytest.mark.parametrize(("category", "start"), [("13", 20), ("2", 1)])
 def test_a_row_the_rule_does_not_read_is_never_read_for_it(monkeypatch, category, start):
-    """GUARD: later in the record, or filed anything else, the pages are not even opened."""
+    """GUARD: later in the record, or filed anything else, this rule opens no page of its own.
+
+    The one page read here is the claim-form check's (`test_claim_forms.py`), which asks every row
+    the cascade did not file General whether its first page is a bill; it is not this rule's, and
+    the memo in `_categorize` means the two never read one page twice."""
     _filed(monkeypatch, category)
     reads = []
     row = se._categorize("x.pdf", _row(start, start + 5), _pages(_LETTER, start, reads))
     assert row["category"] == category
-    assert reads == []
+    assert reads == [start]
 
 
 def test_a_first_page_with_no_greeting_is_the_only_page_read(monkeypatch):
