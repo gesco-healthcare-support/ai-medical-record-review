@@ -371,3 +371,41 @@ def test_the_prefill_fields_parse_in_one_order(monkeypatch):
 
     monkeypatch.setenv("HEADER_PREFILL_FIELDS", "")
     assert Settings().header_letter_fields() == ()  # type: ignore[call-arg]
+
+
+def test_the_call_keeps_a_date_of_birth_its_pages_print(monkeypatch):
+    """DEMONSTRATES: an answer the given text supports is the answer."""
+    _stub_provider(
+        monkeypatch,
+        payload='{"first_name": "A", "last_name": "B", "dob": "1/2/1980", "lawfirm": ""}',
+    )
+    _stub_ocr(monkeypatch, "Patient A B, DOB 01/02/1980, seen for a knee.", [])
+
+    assert extraction.extract_header("x.pdf", [1])["dob"] == "01/02/1980"
+
+
+def test_the_call_drops_a_date_of_birth_its_pages_do_not_print(monkeypatch, caplog):
+    """DEMONSTRATES: this call is given text and nothing else, so a date that is not in that text
+    was not read from the record. 145 of the 150 records a reviewer corrected the date of birth on
+    had stored one of these, against 52 of the 928 nobody touched."""
+    _stub_provider(
+        monkeypatch,
+        payload='{"first_name": "A", "last_name": "B", "dob": "05/06/1990", "lawfirm": ""}',
+    )
+    _stub_ocr(monkeypatch, "A report about a knee, with no date of birth on it.", [])
+
+    with caplog.at_level(logging.INFO):
+        assert extraction.extract_header("x.pdf", [1])["dob"] == ""
+    assert "pages do not print" in caplog.text
+    assert "05/06/1990" not in caplog.text, "the value is the patient's, not for the log"
+
+
+def test_the_call_drops_an_answer_that_is_not_a_date_at_all(monkeypatch):
+    """DEMONSTRATES: "Not Found" is stored on the live box in the box read as a date of birth."""
+    _stub_provider(
+        monkeypatch,
+        payload='{"first_name": "A", "last_name": "B", "dob": "Not Found", "lawfirm": ""}',
+    )
+    _stub_ocr(monkeypatch, "Not Found appears in this text, as it happens.", [])
+
+    assert extraction.extract_header("x.pdf", [1])["dob"] == ""

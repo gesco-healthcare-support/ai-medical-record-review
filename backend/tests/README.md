@@ -69,6 +69,7 @@ shared `conftest.py`.
 | `test_job_health.py` | How the job-health script classifies terminal states. |
 | `test_jobs.py` | The job service (one active job per document, enqueue routing, per-user lanes) and the worker state machine. |
 | `test_linked_pdf.py` | The linked-PDF export builder. |
+| `test_patient_dob.py` | The date of birth the record prints wins over the header call's answer; an answer that is not a date, or that its pages do not print, is dropped. |
 | `test_pdf_join.py` | A record whose form fields are broken is still joined - the linked PDF, the zip that holds it, and a record put together from received files. |
 | `test_llm_openai.py` | The OpenAI provider: payload shape, patient-data constraints, retries, startup guards. |
 | `test_llm_preflight.py` | The startup check of the vLLM server version, and when it refuses to boot. |
