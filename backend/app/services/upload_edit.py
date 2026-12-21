@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from app.models import Document, Job, PageText, ReviewRow, SegmentRow, Summary
 from app.services import received_files
 from app.services.jobs import ACTIVE_STATES
+from app.services.pdf_join import insert_pages
 from app.services.received_files import Part, UnreadableFile
 
 logger = logging.getLogger(__name__)
@@ -124,7 +125,7 @@ def rebuild(
             for position, source in enumerate(sources, start=1):
                 if source.part is not None:
                     old = current[source.part]
-                    out.insert_pdf(record, from_page=old.start - 1, to_page=old.end - 1)
+                    insert_pages(out, record, from_page=old.start - 1, to_page=old.end - 1)
                     count = old.end - old.start + 1
                     moves.append((old.start, old.end, page))
                     sha256 = old.sha256
@@ -149,7 +150,7 @@ def _insert_staged(out: pymupdf.Document, path: Path | None, position: int) -> i
         with pymupdf.open(path, filetype="pdf") as staged:
             count = staged.page_count
             if count > 0:
-                out.insert_pdf(staged)
+                insert_pages(out, staged)
     except Exception:
         raise UnreadableFile(position) from None
     if count <= 0:
