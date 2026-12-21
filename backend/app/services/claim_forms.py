@@ -36,7 +36,7 @@ _PRINTED_NAME = re.compile(
     re.IGNORECASE,
 )
 _FORM_ID = re.compile(
-    r"\bCMS[\s-]?1500\b|\bCMS[\s-]?1450\b|\bUB[\s-]?0?4\b|\bUB[\s-]?92\b|\bHCFA[\s-]?1500\b",
+    r"\b(?:CMS|HCFA)[\s-]?1(?:500|450)\b|\bUB[\s-]?(?:0?4|92)\b",
     re.IGNORECASE,
 )
 
