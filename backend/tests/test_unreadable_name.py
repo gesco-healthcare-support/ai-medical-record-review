@@ -145,3 +145,33 @@ def test_the_record_pass_drops_the_author_when_nothing_names_her():
     out = se.consistent_titles([_REPORTED, "JOHN DOE, M.D. CITY CLINIC. OFFICE VISIT."], ["1", "1"])
 
     assert out[0] == "FOUNDATION MEDICAL GROUP, INC. PROGRESS REPORT (PR-2)"
+
+
+def test_a_placeholder_that_parses_as_a_surname_is_not_taken_for_one():
+    """GUARD: "CYNTHIA ILLEGIBLE, D.C." parses as a name, and counted as one it would make the
+    record look like two people - and then the pass would abstain on the very title it is for."""
+    titles = [
+        "CYNTHIA ILLEGIBLE, D.C. CLINIC. PR-2",
+        "CYNTHIA SANCHEZ-RODRIGUEZ, D.C. CLINIC. PR-2",
+    ]
+
+    assert _pass(titles)[0] == "CYNTHIA SANCHEZ-RODRIGUEZ, D.C. CLINIC. PR-2"
+
+
+def test_a_facility_in_round_brackets_loses_the_brackets_with_the_word():
+    """GUARD: the word alone would leave "VALLEY CLINIC ( )" behind."""
+    assert _pass(["JANE SMITH, M.D. VALLEY CLINIC (ILLEGIBLE). MRI OF THE KNEE"])[0] == (
+        "JANE SMITH, M.D. VALLEY CLINIC. MRI OF THE KNEE"
+    )
+
+
+def test_the_spelling_a_reviewer_typed_is_the_one_she_is_given():
+    """GUARD: between two spellings of one person, the reviewer's own wins - as it does in every
+    other pass - rather than the longest."""
+    titles = [
+        "CYNTHIA [ILLEGIBLE], D.C. CLINIC. PR-2",
+        "CYNTHIA SANCHEZ-RODRIGUEZ, D.C. CLINIC. PR-2",
+        "CYNTHIA A. SANCHEZ-RODRIGUEZ, D.C. CLINIC. PR-2",
+    ]
+
+    assert _pass(titles, [False, True, False])[0] == "CYNTHIA SANCHEZ-RODRIGUEZ, D.C. CLINIC. PR-2"

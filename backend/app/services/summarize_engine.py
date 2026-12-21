@@ -4062,20 +4062,22 @@ def holds_an_unreadable_name(title: str) -> bool:
 def _named_in_the_record(titles: list[str], locked: list[bool]) -> dict[tuple[str, str], str]:
     """``(first name, credential) -> the one full name the record gives it``, leaving out the pairs
     two people answer to. A reviewer's own spelling wins where one exists."""
-    names: dict[tuple[str, str], dict[str, bool]] = {}
+    names: dict[tuple[str, str], dict[str, tuple[str, bool]]] = {}
     for title, is_locked in zip(titles, locked, strict=True):
         parts = _author_parts(title)
+        # A name with a placeholder in it is not a name: "CYNTHIA ILLEGIBLE, D.C." parses, and
+        # counted as a spelling it would make the record look like two people - so the pass would
+        # abstain on the very title it is for.
         if not parts or holds_an_unreadable_name(parts[0]):
             continue
-        name, (_surname, _suffix, cred) = parts
+        name, (surname, _suffix, cred) = parts
         spellings = names.setdefault((_first_and_middle(name)[0].upper(), cred), {})
-        spellings[name] = spellings.get(name, False) or is_locked
+        spellings[name] = (surname, spellings.get(name, (surname, False))[1] or is_locked)
     chosen = {}
     for key, spellings in names.items():
-        surnames = {_author_parts(f"{name}, X")[1][0] for name in spellings}  # type: ignore[index]
-        if len(surnames) != 1:
+        if len({surname for surname, _ in spellings.values()}) != 1:
             continue  # two people share this first name here; say nothing rather than guess
-        pinned = [name for name, is_locked in spellings.items() if is_locked]
+        pinned = [name for name, (_surname, is_locked) in spellings.items() if is_locked]
         chosen[key] = max(
             pinned or list(spellings), key=lambda name: (len(name.split()), len(name))
         )
