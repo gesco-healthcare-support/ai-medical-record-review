@@ -89,18 +89,79 @@ Every category receives the factuality rules (`_FACTUALITY`), the point-scope ru
 the sentence-case rule (`_F_SENTENCE_CASE`). The rest depend on the category sets defined just above
 `build_preamble()`:
 
-| Category | Normal findings (`_C_NORMAL_FINDINGS`) | Verdict (`_C_VERDICT`) | Embedded review (`_C_EMBEDDED_REVIEW`) | Height/weight, pain, range of motion | Format |
-| --- | --- | --- | --- | --- | --- |
-| 1, 2, 5, 6 | yes | no | no | yes | one paragraph |
-| 12, 13 | yes | no | yes | yes | one paragraph |
-| 3, 14 | no | yes | no | no | one paragraph |
-| 9 | no | no | no | no | groups of ten pages |
-| 4, 7, 8, 10, 11, 15, 16, 17 | no | no | no | no | one paragraph |
-| 100 | yes | yes | yes | no | one paragraph |
-| Any id not in `_KNOWN_CATEGORIES` | yes | yes | yes | yes | one paragraph |
+| Category | Normal findings (`_C_NORMAL_FINDINGS`, `_C_UPDATED_FINDINGS`) | Verdict (`_C_VERDICT`) | Embedded review (`_C_EMBEDDED_REVIEW`) | Examination blocks | Prior history and studies (`_C_PRIOR_AND_STUDIES`) | Work status (`_C_WORK_STATUS`) | Format |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1, 5, 6 | yes | no | no | yes | no | 1 only | one paragraph |
+| 2 | yes | no | no | yes | yes | yes | one paragraph |
+| 12, 13 | yes | no | yes | yes | yes | yes | one paragraph |
+| 3, 14 | no | yes | no | no | no | no | one paragraph |
+| 9 | no | no | no | no | no | no | groups of ten pages |
+| 4, 7, 8, 10, 11, 15, 16, 17 | no | no | no | no | no | no | one paragraph |
+| 100 | yes | yes | yes | no | no | no | one paragraph |
+| Any id not in `_KNOWN_CATEGORIES` | yes | yes | yes | yes | yes | yes | one paragraph |
+
+The **examination blocks** are height and weight (`_C_VITALS`), pain (`_C_PAIN`), range of motion
+(`_C_RANGE_OF_MOTION`), the checklist of what a visit documents (`_C_VISIT_DETAILS`), the permanent
+and stationary report's six statements (`_C_PERMANENT_AND_STATIONARY`) and the one-figure-per-side
+rule (`_C_EACH_SIDE`). They move together: each is a rule about an examination, or about an
+encounter that documents one.
 
 - **Default is include.** An id the code does not know (an admin can create one at any time) gets
   every block except the deposition format, so a new category is never silently under-instructed.
+- **Copying the visit exactly (2026-12-22).** Four kinds of error in the same changelog that all
+  read as FAITHFUL, because the words are on the page in a different tense, a different section, or
+  an older value the chart struck through. The rule each one answers sits with its kind:
+    - `_FACTUALITY` (every category) keeps PERFORMED at this visit, RECOMMENDED, REQUESTED,
+      SCHEDULED and COMPLETED EARLIER apart. The reviewer calls this the most serious of the lot -
+      "the summary states something that did not happen" - from a patient who ASKED for repeat
+      injections reported as having had them, and a request for the RESULTS of a completed EMG
+      reported as an order for a new one. It also says to copy a grade or a qualifier as written
+      ("mildly positive", "as current injury"), to add no unit the document does not give, to keep
+      SEVERITY apart from TIMING, to spell out an abbreviation a reader could mistake, and not to
+      copy a typing error that changes what the document says.
+    - `_C_RANGE_OF_MOTION` names the AMA Guides, Fifth Edition as the source of the normal value,
+      and forbids calling a measurement reduced when it is not below normal - a motion described as
+      painful, with no measurement and no statement that it is limited, is "painful".
+    - `_C_UPDATED_FINDINGS` (the examination categories) reports the NEW value where the chart
+      updates a finding in place ("++ --> +"), and says a telephone or video visit reports only
+      what was found that day, saying the examination was limited.
+    - `_C_CODES` widens from billing codes to the numeric code a form gives for a body part: a WCAB
+      application lists the parts claimed by the Board's own numbers, which are not billing codes
+      and so were not reached.
+- **What a visit documents (2026-12-22).** The senior reviewer proofread three records on our model
+  and corrected 36 of 41 summaries; his changelog ranks what the summaries left out first, at 26 of
+  those 41. They were faithful and short. Four blocks answer it, and all four are deliberately
+  written as rules about content that already has a point rather than as new points, because
+  `_C_POINT_SCOPE` forbids adding a point the category rules do not name:
+    - `_C_VISIT_DETAILS` is a CHECKLIST, run before finishing: the results of studies reviewed at
+      the visit with their dates, the improvement the patient reports with its percentage, current
+      and newly prescribed medications, past surgeries with their dates, referrals, the follow-up
+      interval and the tests planned, and everything a Request for Authorization filed with the
+      visit asks for, which belongs in the treatment plan. An item the document does not document
+      is not mentioned and gets no heading of its own.
+    - `_C_PERMANENT_AND_STATIONARY` names the six things a PR-4 or a permanent and stationary
+      report is written to state, including the reasoning behind the apportionment.
+    - `_C_PRIOR_AND_STUDIES` gives categories 2, 12 and 13 a "Prior medical history" and a
+      "Diagnostic testing" point, with the reviewer's own exception: a review of another doctor's
+      records names whose findings it reports and carries the reviewing doctor's comments under a
+      "Discussion" point instead.
+    - `_C_WORK_STATUS` says to take the work status only from the disability or work status
+      section of THIS visit, never from the history or another doctor's opinion, and that an
+      employer, a job title and a follow-up instruction are not a work status - nor is "RTC",
+      which means return to clinic. Where this visit states none, the point is left out rather
+      than written as "not specified".
+- **An examination is reported as the document records it (2026-12-22).** `_C_NORMAL_FINDINGS` used
+  to omit anything an examination recorded as normal, on the reasoning that a reader assumes what is
+  not mentioned was normal (widened 2026-07-31 on tester feedback). The senior reviewer asked three
+  times in one log for the opposite - "Exams include the documented normal findings, not only the
+  abnormal ones", with a gait, muscle testing, sensation, reflexes and "no scars or bruising" as
+  his examples - so the examination half of that block is reversed and a normal finding written as
+  an absence is a finding too. The HISTORY and the ASSESSMENT keep the old rule, as do a refused
+  test and an inconclusive result, and the model is still forbidden to call a part normal that the
+  document does not examine.
+- **Each side keeps its own figure (`_C_EACH_SIDE`).** Where the document gives a separate
+  measurement, percentage, finding or result per side or per body part, each is reported with the
+  side it belongs to; a general statement is not attached to one body part.
 - **Category 100 is a known id with unknown content.** It takes the content blocks but not the three
   measurement blocks; whether it should get them is an open question the code records against
   issue #216.
@@ -342,7 +403,31 @@ one in 2 of 174 titles, where reviewers had added it to 9 of the 64 they retyped
 
 The author is the name PRINTED on the page - the typed name under or beside the signature, a
 physician field on a form, or the letterhead - never a transcription of a handwritten signature;
-when no printed name can be read in full the author and credentials are left out. The call is sent
+when no printed name can be read in full the author and credentials are left out. It is also never
+the PATIENT, nor the laboratory or medical director a laboratory prints on every report it issues
+(2026-12-22: an ECG titled with the patient's name, a laboratory report with its director's).
+
+Three more rules joined the prompt on 2026-12-22, from the reviewer's changelog and the title rows
+of his 12-18 and 12-21 logs:
+
+- **The facility is a place, not a practice or an office number.** A SPECIALTY ("ORTHOPEDIC
+  SURGERY") names what the provider practises, and a site or clinic CODE in the page header
+  ("0319 PHOENIX METRO CENTER", "LAX 8TH STREET", "CMC-COMMERCE") names which office of a chain
+  printed the page. The chain's own name goes in the title, on its own.
+- **The document type is the document's OWN heading, complete.** A heading that runs onto a second
+  line is one heading - "PRIMARY TREATING PHYSICIAN'S MED-LEGAL PERMANENT AND STATIONARY REPORT",
+  not "PERMANENT AND STATIONARY REPORT" - and a section label printed inside the document ("WC
+  RECHECK", "THERAPY APPOINTMENT DETAIL") is not a heading. A state form's code is not part of its
+  title: "REQUEST FOR AUTHORIZATION", not "REQUEST FOR AUTHORIZATION DWC FORM RFA".
+- **A procedure and a laboratory report are named.** A procedure takes the procedure's own name
+  with its side and level ("RIGHT L3-L4, L4-L5 LUMBAR TRANSFORAMINAL EPIDURAL STEROID INJECTION"),
+  never "PROCEDURE NOTE"; a panel of test results printed with reference ranges is titled LAB
+  RESULTS, never the test's name and never "LABORATORY REPORT".
+
+One title rule the reviewer asked for is NOT in the prompt: "give the same provider's reports of
+the same type identical titles". The title call sees one sub-document at a time and cannot know
+what the record's other rows were called, so the record-level passes do it in code
+(`consistent_titles()`, [below](#record-level-passes-at-export)). The call is sent
 the row's first and last page images (letterhead and signature block) with the OCR text
 (`_title_contents()`), because OCR cannot read a signature drawn over a typed name: reviewer
 feedback on 2026-10-02 showed titles opening with OCR's fragment of such a name, and with the

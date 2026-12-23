@@ -31,6 +31,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | | `date_order.py` | Puts back a row's date whose day and month were read the wrong way round, against the date its first page prints by the month's name. |
 | | `study_dates.py` | Dates a study or a lab by the day it was done, not the day it was reported, when its first page labels both. |
 | | `admission_dates.py` | Dates a hospital paper with no date of service and no signed date by its admission date, not its discharge date (the senior reviewer's order). |
+| | `stamp_dates.py` | Takes a short form off a fax, received, printed or bill stamp and onto the date the form gives as its own. |
 | | `summary_doi.py` | Reads each row's date of injury; formats the DOI prefix for summaries. |
 | | `deposition_pages.py` | Finds a deposition transcript's own printed page numbers. |
 | Categorization | `classification.py` | The cascade: title rules, then an embedding model and a constrained LLM call that must agree. |
@@ -44,7 +45,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | Summaries | `summarize_engine.py` | Summarizes one row: prompt assembly, the body, title and audit calls, notices, provenance. |
 | | `form_boxes.py` | A form's check boxes found and judged from the page pixels, each with its printed label. |
 | | `prompts.py` | The per-category summary prompts in code (an admin-edited database row overrides one). |
-| | `summary_verify.py` | The audit: checks a draft against its source and returns corrections, subject to guards. |
+| | `summary_verify.py` | The audit: checks a draft against its source and returns corrections, subject to guards. Its house rule 6 is paired with `summarize_engine._document_date_block`. |
 | | `house_style.py` | Deterministic formatting fixes applied after the model writes. |
 | | `previous_reviews.py` | Marks the entries an earlier-finished record of the same patient already summarized (by page text), for the yellow highlight in the downloads, and numbers a patient's records for the download file names. |
 | | `title_places.py` | The place names a document title must not carry on their own (Southern California's cities and the Los Angeles neighborhoods printed as a city), read by the title clean-up's `without_places`. |
