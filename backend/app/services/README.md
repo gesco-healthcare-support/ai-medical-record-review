@@ -44,7 +44,7 @@ functions (`app/worker/tasks.py`) call into these modules; the modules never imp
 | Summaries | `summarize_engine.py` | Summarizes one row: prompt assembly, the body, title and audit calls, notices, provenance. |
 | | `form_boxes.py` | A form's check boxes found and judged from the page pixels, each with its printed label. |
 | | `prompts.py` | The per-category summary prompts in code (an admin-edited database row overrides one). |
-| | `summary_verify.py` | The audit: checks a draft against its source and returns corrections, subject to guards. |
+| | `summary_verify.py` | The audit: checks a draft against its source and returns corrections, subject to guards. Its house rule 6 is paired with `summarize_engine._document_date_block`. |
 | | `house_style.py` | Deterministic formatting fixes applied after the model writes. |
 | | `previous_reviews.py` | Marks the entries an earlier-finished record of the same patient already summarized (by page text), for the yellow highlight in the downloads, and numbers a patient's records for the download file names. |
 | | `title_places.py` | The place names a document title must not carry on their own (Southern California's cities and the Los Angeles neighborhoods printed as a city), read by the title clean-up's `without_places`. |
