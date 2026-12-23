@@ -65,6 +65,9 @@ def test_the_address_and_the_vendor_stamp_rules_are_still_there():
 
 def test_a_heading_that_runs_over_two_lines_is_one_heading():
     assert "runs onto a second line" in TITLE_PROMPT
+    # What the rule SAYS about that second line: a mutation that flipped it to "is no part of it"
+    # passed while this asserted only that the case was mentioned.
+    assert "second line is part of it" in TITLE_PROMPT
     assert "PERMANENT AND STATIONARY" in TITLE_PROMPT
     assert "Do not shorten a heading" in TITLE_PROMPT
 
@@ -92,9 +95,9 @@ def test_a_procedure_is_titled_for_the_procedure():
 def test_a_laboratory_report_is_titled_lab_results():
     assert "titled LAB RESULTS" in TITLE_PROMPT
     assert "printed with their reference ranges" in TITLE_PROMPT
-    # The two wrong titles the reviewer reported, both named so the rule cannot be read loosely.
-    assert "Never " in TITLE_PROMPT
-    assert "the name of a test or panel" in TITLE_PROMPT
+    # The two wrong titles the reviewer reported, both named AND forbidden: a mutation that turned
+    # "and never" into "but" left both names in place and passed.
+    assert "the name of a test or panel, and never " in TITLE_PROMPT
     assert '"LABORATORY REPORT"' in TITLE_PROMPT
 
 
