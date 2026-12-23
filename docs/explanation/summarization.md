@@ -89,18 +89,59 @@ Every category receives the factuality rules (`_FACTUALITY`), the point-scope ru
 the sentence-case rule (`_F_SENTENCE_CASE`). The rest depend on the category sets defined just above
 `build_preamble()`:
 
-| Category | Normal findings (`_C_NORMAL_FINDINGS`) | Verdict (`_C_VERDICT`) | Embedded review (`_C_EMBEDDED_REVIEW`) | Height/weight, pain, range of motion | Format |
-| --- | --- | --- | --- | --- | --- |
-| 1, 2, 5, 6 | yes | no | no | yes | one paragraph |
-| 12, 13 | yes | no | yes | yes | one paragraph |
-| 3, 14 | no | yes | no | no | one paragraph |
-| 9 | no | no | no | no | groups of ten pages |
-| 4, 7, 8, 10, 11, 15, 16, 17 | no | no | no | no | one paragraph |
-| 100 | yes | yes | yes | no | one paragraph |
-| Any id not in `_KNOWN_CATEGORIES` | yes | yes | yes | yes | one paragraph |
+| Category | Normal findings (`_C_NORMAL_FINDINGS`) | Verdict (`_C_VERDICT`) | Embedded review (`_C_EMBEDDED_REVIEW`) | Examination blocks | Prior history and studies (`_C_PRIOR_AND_STUDIES`) | Work status (`_C_WORK_STATUS`) | Format |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1, 5, 6 | yes | no | no | yes | no | 1 only | one paragraph |
+| 2 | yes | no | no | yes | yes | yes | one paragraph |
+| 12, 13 | yes | no | yes | yes | yes | yes | one paragraph |
+| 3, 14 | no | yes | no | no | no | no | one paragraph |
+| 9 | no | no | no | no | no | no | groups of ten pages |
+| 4, 7, 8, 10, 11, 15, 16, 17 | no | no | no | no | no | no | one paragraph |
+| 100 | yes | yes | yes | no | no | no | one paragraph |
+| Any id not in `_KNOWN_CATEGORIES` | yes | yes | yes | yes | yes | yes | one paragraph |
+
+The **examination blocks** are height and weight (`_C_VITALS`), pain (`_C_PAIN`), range of motion
+(`_C_RANGE_OF_MOTION`), the checklist of what a visit documents (`_C_VISIT_DETAILS`), the permanent
+and stationary report's six statements (`_C_PERMANENT_AND_STATIONARY`) and the one-figure-per-side
+rule (`_C_EACH_SIDE`). They move together: each is a rule about an examination, or about an
+encounter that documents one.
 
 - **Default is include.** An id the code does not know (an admin can create one at any time) gets
   every block except the deposition format, so a new category is never silently under-instructed.
+- **What a visit documents (2026-12-22).** The senior reviewer proofread three records on our model
+  and corrected 36 of 41 summaries; his changelog ranks what the summaries left out first, at 26 of
+  those 41. They were faithful and short. Four blocks answer it, and all four are deliberately
+  written as rules about content that already has a point rather than as new points, because
+  `_C_POINT_SCOPE` forbids adding a point the category rules do not name:
+    - `_C_VISIT_DETAILS` is a CHECKLIST, run before finishing: the results of studies reviewed at
+      the visit with their dates, the improvement the patient reports with its percentage, current
+      and newly prescribed medications, past surgeries with their dates, referrals, the follow-up
+      interval and the tests planned, and everything a Request for Authorization filed with the
+      visit asks for, which belongs in the treatment plan. An item the document does not document
+      is not mentioned and gets no heading of its own.
+    - `_C_PERMANENT_AND_STATIONARY` names the six things a PR-4 or a permanent and stationary
+      report is written to state, including the reasoning behind the apportionment.
+    - `_C_PRIOR_AND_STUDIES` gives categories 2, 12 and 13 a "Prior medical history" and a
+      "Diagnostic testing" point, with the reviewer's own exception: a review of another doctor's
+      records names whose findings it reports and carries the reviewing doctor's comments under a
+      "Discussion" point instead.
+    - `_C_WORK_STATUS` says to take the work status only from the disability or work status
+      section of THIS visit, never from the history or another doctor's opinion, and that an
+      employer, a job title and a follow-up instruction are not a work status - nor is "RTC",
+      which means return to clinic. Where this visit states none, the point is left out rather
+      than written as "not specified".
+- **An examination is reported as the document records it (2026-12-22).** `_C_NORMAL_FINDINGS` used
+  to omit anything an examination recorded as normal, on the reasoning that a reader assumes what is
+  not mentioned was normal (widened 2026-07-31 on tester feedback). The senior reviewer asked three
+  times in one log for the opposite - "Exams include the documented normal findings, not only the
+  abnormal ones", with a gait, muscle testing, sensation, reflexes and "no scars or bruising" as
+  his examples - so the examination half of that block is reversed and a normal finding written as
+  an absence is a finding too. The HISTORY and the ASSESSMENT keep the old rule, as do a refused
+  test and an inconclusive result, and the model is still forbidden to call a part normal that the
+  document does not examine.
+- **Each side keeps its own figure (`_C_EACH_SIDE`).** Where the document gives a separate
+  measurement, percentage, finding or result per side or per body part, each is reported with the
+  side it belongs to; a general statement is not attached to one body part.
 - **Category 100 is a known id with unknown content.** It takes the content blocks but not the three
   measurement blocks; whether it should get them is an open question the code records against
   issue #216.

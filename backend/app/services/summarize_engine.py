@@ -184,18 +184,101 @@ _C_MARKED_CHOICES = (
 # category would be told to omit inconclusive results by one block and to report them by the next, and
 # emptying out imaging summaries is the exact regression PR #55 was written to fix.
 _C_NORMAL_FINDINGS = (
-    "- Report positive and abnormal findings only when describing an examination, a history, or a "
-    "clinical assessment. Omit anything recorded as normal, negative, unremarkable, or within "
-    "normal limits; a reader assumes anything not mentioned was normal. The same applies to three "
-    'things that are not findings at all: an explicit ABSENCE stated against a point ("no known '
-    'allergies", "denies fever or chills") - carry such a point only when there is something to '
-    "report; a test, examination, or treatment that was REFUSED, declined, deferred, or not "
-    "performed; and a result the document itself calls INCONCLUSIVE or non-diagnostic.\n"
-    "- That omission governs examinations, histories, and assessments ONLY. Where another rule asks "
+    "- An EXAMINATION is reported as the document records it, the findings it records as normal "
+    "alongside the abnormal ones: a normal gait, full strength, intact sensation, normal reflexes, "
+    'an unremarkable inspection. A normal examination finding stated as an absence ("no scars or '
+    'bruising", "no tenderness") is a finding and is reported too. Only what the document actually '
+    "records is reported; a part it does not examine is not called normal.\n"
+    "- Report positive and abnormal findings only when describing a HISTORY or a clinical "
+    "ASSESSMENT, and omit what those record as normal, negative, unremarkable, or within normal "
+    "limits. The same applies to three things that are not findings at all: an explicit ABSENCE "
+    'stated against a point of the history ("no known allergies", "denies fever or chills") - '
+    "carry such a point only when there is something to report; a test, examination, or treatment "
+    "that was REFUSED, declined, deferred, or not performed; and a result the document itself "
+    "calls INCONCLUSIVE or non-diagnostic.\n"
+    "- That omission governs histories and assessments ONLY. Where another rule asks "
     "for the impression, result, or verdict of a diagnostic study or a laboratory or test result, "
     "that rule wins and the verdict is reported as written, even when it is normal, negative, or "
     "inconclusive.\n"
 )
+
+# WHAT A VISIT DOCUMENTS, 2026-12-22. The senior reviewer proofread three records on our model and
+# corrected 36 of 41 summaries; his changelog ranks this first, at 26 of those 41. The summaries were
+# faithful and short: what they left out was documented - test results reviewed at the visit, normal
+# examination findings, the improvement the patient reported, current medications, past surgeries,
+# referrals and follow-up, and the requests on the Request for Authorization filed with the visit.
+# "Include normal exam findings, reported improvement, current medications and follow-up for each
+# visit."
+#
+# It is a CHECKLIST rather than a list of points, and the difference is load-bearing: `_C_POINT_SCOPE`
+# forbids adding a point the category rules do not name, and that rule stands. These items belong
+# under the points the category already asks for - a reviewed MRI under the diagnostic or plan point,
+# a medication under the plan, an improvement under the history. The closing sentence is what keeps
+# the checklist from becoming a list of empty headings: an item the report does not document is not
+# mentioned, the same way an absent point is left out.
+_C_VISIT_DETAILS = (
+    "- Before finishing, check the document for each item below and include every one it "
+    "documents, under the point the category rules already ask for. Do NOT mention an item the "
+    "document does not document, and do NOT add a point of its own for it: the results of "
+    "x-rays, MRIs, EMGs, nerve studies and laboratory tests reviewed at this visit, with their "
+    "dates; the improvement the patient reports, with its percentage; current and newly "
+    "prescribed medications; past surgeries, with their dates; referrals, the follow-up interval "
+    "and the tests planned; and everything a Request for Authorization filed with this visit asks "
+    "for, which belongs in the treatment plan.\n"
+)
+
+# A permanent and stationary report is the one that settles the claim, so the six things it is
+# written to state are the six a summary of it must carry. The reviewer's example left out the
+# MMI/P&S status, causation and the reasoning behind the apportionment: "A PR-4 / P&S summary must
+# state MMI/P&S status, causation, apportionment with its reasoning and all future medical care."
+_C_PERMANENT_AND_STATIONARY = (
+    "- When the document is a PR-4 or states that the patient is permanent and stationary or at "
+    "maximum medical improvement, always state: the MMI or P&S status and its date; causation; "
+    "impairment with the method and the percentages; apportionment WITH the reasoning the "
+    "document gives for it; the work restrictions; and all future medical care.\n"
+)
+
+# Categories 2, 12 and 13 are the comprehensive and medico-legal reports, the ones written to stand
+# on their own. Twice in one day a summary of one left out the prior injuries and the studies the
+# report itself lists: "Category 2, 12 and 13 summaries must mention prior injuries and diagnostic
+# tests when the report includes them." The exception is the reviewer's own, from the same log: a
+# physician's review of records "must say whose findings are being reported and include the
+# reviewing doctor's own comments", and is summarized under a Discussion point rather than these two.
+_C_PRIOR_AND_STUDIES = (
+    "- When the document reports them, give the patient's prior injuries and prior medical history "
+    'under a "Prior medical history" point, and the diagnostic studies it reports or lists under a '
+    '"Diagnostic testing" point, each with its date and its findings. A document that is a review '
+    "of another doctor's records instead names whose findings it reports and carries the reviewing "
+    'doctor\'s own comments under a "Discussion" point.\n'
+)
+
+# WORK STATUS, 2026-12-22. Nine of 41 summaries. The point was filled from the history, from another
+# doctor's earlier opinion, or from something that is not a work status at all - an employer ("Working
+# for company"), a follow-up instruction, and the placeholder "Not specified", which the factuality
+# rules already forbid and which arrived here all the same. "RTC" (return to clinic) was read as
+# return to work. The reviewer: "Take work status from the disability status section of the current
+# visit, not from the history or another doctor's earlier opinion."
+_C_WORK_STATUS = (
+    "- Take the work status ONLY from the disability or work status section of THIS visit, never "
+    "from the history, from an earlier visit, or from another doctor's opinion the document "
+    "recounts. Give the permanent and stationary status with its date, the restrictions, and any "
+    "date the disability ends. An employer, a job title and a follow-up instruction are NOT a work "
+    'status, and "RTC" means return to clinic, not return to work. When this visit states no work '
+    "status, leave the point out rather than writing that it is not specified.\n"
+)
+
+# EACH SIDE AND EACH BODY PART, 2026-12-22. Five of 41 summaries: one improvement percentage given
+# for both knees where the document gives 90% for the right and 60% for the left; a general
+# description of the patient's pain attached to one shoulder; relief reported for three injections
+# where the document reports it for one. "When the source gives a separate percentage for each side,
+# keep each side with its own number" and "Do not assign a general complaint to one body part."
+_C_EACH_SIDE = (
+    "- Where the document gives a separate measurement, percentage, finding or result for each "
+    "side or for each body part, report each one with the side or part it belongs to. Do not "
+    "combine them into one figure, do not carry a statement about one body part over to another, "
+    "and do not attach a general statement to a particular body part.\n"
+)
+
 
 # Stands alone deliberately: it used to open "That rule does NOT apply...", which dangles once the
 # normal-findings rule is not sent to this category.
@@ -987,6 +1070,14 @@ _F_SENTENCE_CASE = (
 # Categories whose documents describe a physical examination, and so can carry normal findings, a
 # height and weight, a pain rating and a range of motion.
 _EXAM_CATEGORIES = frozenset({"1", "2", "5", "6", "12", "13"})
+# The comprehensive and medico-legal reports, which carry the prior history and the studies
+# (`_C_PRIOR_AND_STUDIES`). Category 2 names them in its own prompt; 12 and 13 do not.
+_PRIOR_AND_STUDIES_CATEGORIES = frozenset({"2", "12", "13"})
+# The categories whose prompts ask for a work status AND record an encounter, so `_C_WORK_STATUS`
+# names no point its category does not have. Reading all 17 prompts, five name a work status: these
+# four and 16, which is left out because a discharge summary shares the MINIMAL preamble of 15 and
+# 17 by two deliberate decisions, and the reviewer's log says nothing about one.
+_WORK_STATUS_CATEGORIES = frozenset({"1", "2", "12", "13"})
 # Categories whose whole content IS a verdict, where a normal result must still be reported.
 _VERDICT_CATEGORIES = frozenset({"3", "14"})
 # Depositions and recorded statements: page-per-line, never one paragraph.
@@ -1098,6 +1189,15 @@ def build_preamble(category, marked_choices=False) -> str:
     `_C_RFA_REQUEST` and `_C_RFA_RESPONSE` go to `_RFA_CATEGORIES` alone - an unknown id does not
     get them either: they describe one state form's request and response section, which no other
     document type prints.
+
+    The December blocks follow the same shape. `_C_VISIT_DETAILS`, `_C_PERMANENT_AND_STATIONARY`
+    and `_C_EACH_SIDE` take the `measurements` flag, with vitals, pain and range of motion: they
+    are rules about an EXAMINATION and about an encounter that documents one, which is exactly what
+    that flag already picks out, and taking it leaves the catch-all's scope question (#216)
+    reserved rather than answered here. `_C_PRIOR_AND_STUDIES` goes to the comprehensive and
+    medico-legal reports and `_C_WORK_STATUS` to the categories whose prompts ask for a work
+    status, so neither names a point its category does not have. An unknown id gets all five,
+    default-INCLUDE as above.
     """
     cat = str(category)
     unknown = cat not in _KNOWN_CATEGORIES
@@ -1105,23 +1205,29 @@ def build_preamble(category, marked_choices=False) -> str:
     deposition = cat in _DEPOSITION_CATEGORIES
     findings = content_unknown or cat in _EXAM_CATEGORIES
     measurements = unknown or cat in _EXAM_CATEGORIES
+    sections = unknown or cat in _PRIOR_AND_STUDIES_CATEGORIES
+    work_status = unknown or cat in _WORK_STATUS_CATEGORIES
     verdict = content_unknown or cat in _VERDICT_CATEGORIES
     embedded = content_unknown or cat in _EMBEDDED_REVIEW_CATEGORIES
 
+    # The content blocks in their fixed order, each with the flag that admits it. A table rather
+    # than a run of `if`s: the order is the thing a reader checks, and it reads straight down.
+    content: tuple[tuple[bool, tuple[str, ...]], ...] = (
+        (marked_choices, (_C_MARKED_CHOICES,)),
+        (findings, (_C_NORMAL_FINDINGS,)),
+        (measurements, (_C_VISIT_DETAILS, _C_PERMANENT_AND_STATIONARY, _C_EACH_SIDE)),
+        (sections, (_C_PRIOR_AND_STUDIES,)),
+        (work_status, (_C_WORK_STATUS,)),
+        (verdict, (_C_VERDICT,)),
+        (embedded, (_C_EMBEDDED_REVIEW,)),
+        (True, (_C_CODES,)),
+        (cat in _RFA_CATEGORIES, (_C_RFA_REQUEST, _C_RFA_RESPONSE)),
+        (measurements, (_C_VITALS, _C_PAIN, _C_RANGE_OF_MOTION)),
+    )
     parts = [_FACTUALITY, _CONTENT_HEADER, _C_POINT_SCOPE]
-    if marked_choices:
-        parts.append(_C_MARKED_CHOICES)
-    if findings:
-        parts.append(_C_NORMAL_FINDINGS)
-    if verdict:
-        parts.append(_C_VERDICT)
-    if embedded:
-        parts.append(_C_EMBEDDED_REVIEW)
-    parts.append(_C_CODES)
-    if cat in _RFA_CATEGORIES:
-        parts += [_C_RFA_REQUEST, _C_RFA_RESPONSE]
-    if measurements:
-        parts += [_C_VITALS, _C_PAIN, _C_RANGE_OF_MOTION]
+    for admitted, blocks in content:
+        if admitted:
+            parts += blocks
     parts += ["\n", _FORMAT_HEADER]
     parts.append(_F_DEPOSITION if deposition else _F_ONE_PARAGRAPH)
     if writes_visits(cat):
@@ -1154,9 +1260,15 @@ def _document_date_block(document_date) -> str:
         "Where the text recounts an EARLIER visit - its complaints, its examination findings, its "
         "treatment, or its work status - and attributes them to an earlier date, that is a recap. "
         "Do NOT summarize it: that visit has its own document in this record and is summarized "
-        f"there. Summarize the findings, complaints, treatment and work status of {date} only. The "
-        "mechanism of injury and the injury history stay where the category rules ask for them, "
-        "stated once; what you leave out is the previous visit's own findings."
+        f"there. Summarize the findings, complaints, treatment and work status of {date} only. "
+        "What you leave out is the previous visit's OWN findings. Everything else that carries an "
+        "earlier date stays where the category rules ask for it, stated once: the mechanism of "
+        "injury and the injury history, the patient's prior medical history and prior injuries, a "
+        "past surgery with its date, and the result of a diagnostic study, laboratory test or "
+        "nerve study this document reports or reviews, with its date.\n"
+        "A note may REPRINT the intake form or an earlier visit's entry on every later note. "
+        "Report only the complaints, the history and the findings recorded for this visit; where "
+        f"an entry carries a date other than {date}, it is not this visit's."
     )
 
 

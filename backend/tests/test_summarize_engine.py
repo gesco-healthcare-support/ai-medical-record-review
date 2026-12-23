@@ -3510,11 +3510,22 @@ def test_the_catch_all_is_not_instructed_about_measurements_and_that_is_delibera
         assert measurement not in catch_all, measurement
         assert measurement in unknown, measurement
     assert catch_all != unknown
-    # Nothing ELSE separates them: strip the three blocks from the unknown id and they agree, so a
-    # future block added to the default-INCLUDE path still reaches the catch-all without anyone
-    # remembering to add it.
+    # Nothing ELSE separates them: strip the EXAMINATION blocks from the unknown id and they agree,
+    # so a future block added to the default-INCLUDE path still reaches the catch-all without anyone
+    # remembering to add it. The list grew on 2026-12-22 with three more blocks that take the same
+    # `measurements` gate for the same reason - they are rules about an examination and about an
+    # encounter that documents one - which leaves the scope question this test reserves untouched.
     stripped = unknown
-    for block in (se._C_VITALS, se._C_PAIN, se._C_RANGE_OF_MOTION):
+    for block in (
+        se._C_VITALS,
+        se._C_PAIN,
+        se._C_RANGE_OF_MOTION,
+        se._C_VISIT_DETAILS,
+        se._C_PERMANENT_AND_STATIONARY,
+        se._C_EACH_SIDE,
+        se._C_PRIOR_AND_STUDIES,
+        se._C_WORK_STATUS,
+    ):
         stripped = stripped.replace(block, "")
     assert stripped == catch_all
 

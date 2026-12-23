@@ -66,8 +66,12 @@ _HOUSE_RULES = (
     "KEEP BOTH even when the impression restates the findings - the reviewers require both for "
     "every study that states both, so never drop the Findings.\n"
     "6. PREVIOUS VISITS: content the SOURCE attributes to an EARLIER date than this document's own "
-    "date is a recap of a prior encounter and does not belong in this summary. The mechanism of "
-    "injury and the injury history may stay, stated once. This rule applies ONLY when a document "
+    "date is a recap of a prior encounter and does not belong in this summary. What may stay, each "
+    "stated once, is everything that is not another encounter's own findings: the mechanism of "
+    "injury and the injury history; the patient's prior medical history and prior injuries; a past "
+    "surgery with its date; and the result of a diagnostic study, laboratory test or nerve study "
+    "the document reports or reviews, with its date. Those are this document's own content - the "
+    "reviewers require them - and removing one is a defect. This rule applies ONLY when a document "
     "date is given below.\n"
 )
 
