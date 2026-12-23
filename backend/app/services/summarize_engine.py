@@ -57,7 +57,9 @@ TITLE_PROMPT = (
     "order, with the elements separated by a period and a space, and the WHOLE line in capital "
     "letters:\n\n"
     "AUTHOR, CREDENTIALS. FACILITY. DOCUMENT TYPE.\n\n"
-    "1. AUTHOR - the person who conducted and signed THIS encounter. Never the referring provider. "
+    "1. AUTHOR - the person who conducted and signed THIS encounter. Never the referring provider, "
+    "never the PATIENT, and never the laboratory director or medical director whose name a "
+    "laboratory prints on every report it issues. "
     "Take the name from where it is PRINTED: the typed name beneath or beside the signature, a "
     "physician or provider name field on a form, or the letterhead. A handwritten signature is "
     "NOT the name - never transcribe the strokes of a signature. Where a signature is drawn over "
@@ -74,6 +76,11 @@ TITLE_PROMPT = (
     "letterhead is where OCR garbles most, turning the name into broken or run-together letters. "
     "Write the facility as the words printed there; if its name cannot be read in full as real "
     "words, omit the FACILITY rather than write a fragment or a guess.\n"
+    '   A SPECIALTY is not a facility: "ORTHOPEDIC SURGERY", "PAIN MANAGEMENT", "INTERNAL '
+    'MEDICINE" name what the provider practises, not where. Neither is the site or clinic CODE a '
+    "chain prints in the page header to say which of its offices this is - a number in front of a "
+    "place name, an airport or district abbreviation, or a branch after the chain's own name. "
+    "Write the chain's name on its own.\n"
     "   A stamp added to the photocopy afterwards is NOT the facility. Records-copying, "
     "transcription, billing and bill-review vendors stamp their name, an address and a "
     "received-date or bill/DCN number onto the page; that names who handled the paper, not who "
@@ -81,6 +88,18 @@ TITLE_PROMPT = (
     'beside it, keep the facility and drop the department - "VALLEY OCCUPATIONAL HEALTH", never '
     '"VALLEY OCCUPATIONAL HEALTH TRANSCRIPTION".\n'
     "3. DOCUMENT TYPE - what the document IS.\n"
+    "   Use the document's OWN heading, complete. Where the heading runs onto a second line, the "
+    "second line is part of it: \"PRIMARY TREATING PHYSICIAN'S MED-LEGAL PERMANENT AND STATIONARY "
+    'REPORT" is one heading, not "PERMANENT AND STATIONARY REPORT". Do not shorten a heading, '
+    "and do not use a section label printed inside the document in place of its heading. The "
+    'form\'s CODE or number is not part of its title: write "REQUEST FOR AUTHORIZATION", not '
+    '"REQUEST FOR AUTHORIZATION DWC FORM RFA".\n'
+    "   For a PROCEDURE, name the procedure the document performs, with its side and level where "
+    'they are stated - "RIGHT L3-L4, L4-L5 LUMBAR TRANSFORAMINAL EPIDURAL STEROID INJECTION", '
+    'never "PROCEDURE NOTE".\n'
+    "   A LABORATORY REPORT - a panel of test results printed with their reference ranges - is "
+    "titled LAB RESULTS, whatever the laboratory heads it and whatever tests it reports. Never "
+    'the name of a test or panel, and never "LABORATORY REPORT".\n'
     "   For a diagnostic study, name the study, never its class. Use the form "
     "<MODALITY> OF THE <SIDE IF STATED> <BODY PART> <CONTRAST STATUS IF STATED>, for example "
     '"MRI OF THE CERVICAL SPINE WITHOUT CONTRAST", "CT OF THE HEAD WITHOUT CONTRAST", '
