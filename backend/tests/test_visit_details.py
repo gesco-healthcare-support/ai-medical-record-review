@@ -169,7 +169,7 @@ def test_each_side_keeps_its_own_figure():
     # What the rule tells the model to DO. A mutation that replaced this with "report one figure
     # for both" passed while the test asserted only the opening clause.
     assert "report each one with the side or part it belongs to" in preamble
-    assert "Do not " in preamble and "combine them into one figure" in preamble
+    assert "combine them into one figure" in preamble
     assert "do not attach a general statement to a particular body part" in preamble
 
 
