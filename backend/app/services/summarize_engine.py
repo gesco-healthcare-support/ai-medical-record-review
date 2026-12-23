@@ -1260,7 +1260,7 @@ def build_preamble(category, marked_choices=False) -> str:
     # than a run of `if`s: the order is the thing a reader checks, and it reads straight down.
     content: tuple[tuple[bool, tuple[str, ...]], ...] = (
         (marked_choices, (_C_MARKED_CHOICES,)),
-        (findings, (_C_NORMAL_FINDINGS,)),
+        (findings, (_C_NORMAL_FINDINGS, _C_UPDATED_FINDINGS)),
         (measurements, (_C_VISIT_DETAILS, _C_PERMANENT_AND_STATIONARY, _C_EACH_SIDE)),
         (sections, (_C_PRIOR_AND_STUDIES,)),
         (work_status, (_C_WORK_STATUS,)),
