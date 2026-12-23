@@ -3591,7 +3591,10 @@ def test_a_functional_capacity_evaluation_is_a_study(title, before):
         ("FCE Order", None),
         ("FCE Summary Letter", None),
         ("FCE Request Form", None),
-        ("FCE Appointment Notice", None),
+        # 100 since 2026-12-23, where it was None. The appointment-slip rule answers it, and
+        # that is this list's own argument carried through: paperwork ABOUT an FCE is not
+        # the FCE. The rule above left it to the cascade; now it is settled.
+        ("FCE Appointment Notice", "100"),
         ("Notice of FCE Scheduling", None),
         ("Authorization for FCE", None),
         ("Physical Functional Capacity Questionnaire Form", None),
@@ -3700,5 +3703,121 @@ def test_the_december_17_rules(title, before, after):
     ],
 )
 def test_the_december_17_rules_leave_other_titles_alone(title, expected):
+    """GUARD: every title here answered exactly this before the rules existed."""
+    assert classification.match_rules(title) == expected
+
+
+# THE SENIOR REVIEWER'S LOGS, 2026-12-18 to 12-22, measured on the live records before shipping.
+# Only three of the category asks in those logs survived the measurement; the rest are either
+# already answered correctly by the model or contradicted by what the reviewers themselves do.
+# Every "before" is what the title answered before the rule: None means the model decided it.
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        # The reported case: the slip that schedules a scan was read as the scan.
+        ("MRI Appointment Confirmation", "3"),
+        ("CT Appointment Confirmation", "3"),
+        ("Appointment Confirmation", None),
+        ("Appointment Reminder", None),
+        ("Appointment Notice", None),
+        ("APPOINTMENT CONFIRMATION LETTER", None),
+        ("Patient Appointment Reminders", None),
+        # An imaging centre's own slip: still the slip.
+        ("Radiology Appointment Confirmation", "3"),
+    ],
+)
+def test_a_slip_that_schedules_something_is_not_the_something(title, before):
+    """DEMONSTRATES: each title answers 100; it answered another rule or nothing."""
+    assert before != "100"
+    assert classification.match_rules(title) == "100"
+
+
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Occupational Injury Status Report", None),
+        ("OCCUPATIONAL INJURY STATUS REPORT", None),
+        ("Occupational Injury Status Update", None),
+        ("Status Report - Occupational Injury", None),
+        ("Occupational Injury Status Note", None),
+    ],
+)
+def test_an_occupational_injury_status_report_is_a_treating_visit(title, before):
+    """DEMONSTRATES: each title answers 1; it answered another rule or nothing."""
+    assert before != "1"
+    assert classification.match_rules(title) == "1"
+
+
+@pytest.mark.parametrize(
+    "title, before",
+    [
+        ("Explanation of Benefits", None),
+        ("EXPLANATION OF BENEFITS", None),
+        ("Explanation of Benefits Statement", None),
+        ("Provider Explanation of Benefits", None),
+    ],
+)
+def test_an_explanation_of_benefits_is_paperwork(title, before):
+    """DEMONSTRATES: each title answers 100; it answered another rule or nothing."""
+    assert before != "100"
+    assert classification.match_rules(title) == "100"
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        # A BARE "appointment" is never claimed. A therapy clinic's visit list is summarized about
+        # as often as it is left out (36 live rows ending at 5 against 24 at 100), so a rule
+        # claiming it would bury half of them.
+        ("Appointment Detail", None),
+        ("Therapy Appointment Detail", None),
+        ("Appointment List", None),
+        ("Appointment History", None),
+        # The scan itself, and the order for one, keep their own rules.
+        ("MRI of the Right Knee", "3"),
+        ("X-Ray Report", "3"),
+        ("MRI Order", "100"),
+        # 3 rather than 10 on main as well: the RFA-plus-orders rule needs an order word and
+        # this title has none, so imaging answers it. Unchanged here.
+        ("Request for Authorization - MRI", "3"),
+        # An evaluation's own notice already had a rule and keeps it.
+        ("QME Evaluation Appointment Notice", "100"),
+        # The DOCTOR'S FIRST REPORT of occupational injury is category 2, and it is the one other
+        # document type whose title carries both "occupational" and "injury".
+        ("Doctor's First Report of Occupational Injury or Illness", "2"),
+        ("Doctors First Report of Occupational Injury", "2"),
+        # This rule runs BEFORE the doctor's-first-report rule, so the lookahead is what
+        # keeps it off a first report whose title also carries the status word.
+        ("Doctor's First Report of Occupational Injury Status", "2"),
+        # An evaluator's own report on the same subject keeps 13.
+        ("AME Report - Occupational Injury Status", "13"),
+        ("QME Occupational Injury Status Report", "13"),
+        # All THREE words are required, and each one on its own does real work. Without the
+        # status word an occupational injury report of any kind would be claimed; without
+        # "occupational" or without the injury word, any status report would be.
+        ("Occupational Injury Report", None),
+        ("Occupational Injury Note", None),
+        ("Work Injury Status Report", None),
+        ("Injury Status Report", None),
+        ("Occupational Health Status Report", None),
+        ("Occupational Status Report", None),
+        # "Occupational" without the status word is not this document.
+        ("Occupational Therapy Progress Note", "5"),
+        ("Occupational Medicine Consultation", None),
+        # Neither is a status report that is not about an occupational injury.
+        ("Work Status Report", "1"),
+        ("Disability Status Report", None),
+        # Billing paperwork that already had a rule keeps it.
+        ("Invoice", "100"),
+        ("Billing Statement", "100"),
+        # A utilization review determination is not an explanation of benefits.
+        ("Utilization Review Determination", "15"),
+        # The BENEFITS words are required: any other explanation keeps its own answer.
+        ("Explanation of Coverage", None),
+        ("Explanation of Review", None),
+        ("Explanation of Findings", None),
+    ],
+)
+def test_the_december_22_rules_leave_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
