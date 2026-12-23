@@ -3786,9 +3786,21 @@ def test_an_explanation_of_benefits_is_paperwork(title, before):
         # document type whose title carries both "occupational" and "injury".
         ("Doctor's First Report of Occupational Injury or Illness", "2"),
         ("Doctors First Report of Occupational Injury", "2"),
+        # This rule runs BEFORE the doctor's-first-report rule, so the lookahead is what
+        # keeps it off a first report whose title also carries the status word.
+        ("Doctor's First Report of Occupational Injury Status", "2"),
         # An evaluator's own report on the same subject keeps 13.
         ("AME Report - Occupational Injury Status", "13"),
         ("QME Occupational Injury Status Report", "13"),
+        # All THREE words are required, and each one on its own does real work. Without the
+        # status word an occupational injury report of any kind would be claimed; without
+        # "occupational" or without the injury word, any status report would be.
+        ("Occupational Injury Report", None),
+        ("Occupational Injury Note", None),
+        ("Work Injury Status Report", None),
+        ("Injury Status Report", None),
+        ("Occupational Health Status Report", None),
+        ("Occupational Status Report", None),
         # "Occupational" without the status word is not this document.
         ("Occupational Therapy Progress Note", "5"),
         ("Occupational Medicine Consultation", None),
@@ -3800,6 +3812,10 @@ def test_an_explanation_of_benefits_is_paperwork(title, before):
         ("Billing Statement", "100"),
         # A utilization review determination is not an explanation of benefits.
         ("Utilization Review Determination", "15"),
+        # The BENEFITS words are required: any other explanation keeps its own answer.
+        ("Explanation of Coverage", None),
+        ("Explanation of Review", None),
+        ("Explanation of Findings", None),
     ],
 )
 def test_the_december_22_rules_leave_other_titles_alone(title, expected):
