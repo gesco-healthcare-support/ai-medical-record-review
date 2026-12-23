@@ -403,7 +403,31 @@ one in 2 of 174 titles, where reviewers had added it to 9 of the 64 they retyped
 
 The author is the name PRINTED on the page - the typed name under or beside the signature, a
 physician field on a form, or the letterhead - never a transcription of a handwritten signature;
-when no printed name can be read in full the author and credentials are left out. The call is sent
+when no printed name can be read in full the author and credentials are left out. It is also never
+the PATIENT, nor the laboratory or medical director a laboratory prints on every report it issues
+(2026-12-22: an ECG titled with the patient's name, a laboratory report with its director's).
+
+Three more rules joined the prompt on 2026-12-22, from the reviewer's changelog and the title rows
+of his 12-18 and 12-21 logs:
+
+- **The facility is a place, not a practice or an office number.** A SPECIALTY ("ORTHOPEDIC
+  SURGERY") names what the provider practises, and a site or clinic CODE in the page header
+  ("0319 PHOENIX METRO CENTER", "LAX 8TH STREET", "CMC-COMMERCE") names which office of a chain
+  printed the page. The chain's own name goes in the title, on its own.
+- **The document type is the document's OWN heading, complete.** A heading that runs onto a second
+  line is one heading - "PRIMARY TREATING PHYSICIAN'S MED-LEGAL PERMANENT AND STATIONARY REPORT",
+  not "PERMANENT AND STATIONARY REPORT" - and a section label printed inside the document ("WC
+  RECHECK", "THERAPY APPOINTMENT DETAIL") is not a heading. A state form's code is not part of its
+  title: "REQUEST FOR AUTHORIZATION", not "REQUEST FOR AUTHORIZATION DWC FORM RFA".
+- **A procedure and a laboratory report are named.** A procedure takes the procedure's own name
+  with its side and level ("RIGHT L3-L4, L4-L5 LUMBAR TRANSFORAMINAL EPIDURAL STEROID INJECTION"),
+  never "PROCEDURE NOTE"; a panel of test results printed with reference ranges is titled LAB
+  RESULTS, never the test's name and never "LABORATORY REPORT".
+
+One title rule the reviewer asked for is NOT in the prompt: "give the same provider's reports of
+the same type identical titles". The title call sees one sub-document at a time and cannot know
+what the record's other rows were called, so the record-level passes do it in code
+(`consistent_titles()`, [below](#record-level-passes-at-export)). The call is sent
 the row's first and last page images (letterhead and signature block) with the OCR text
 (`_title_contents()`), because OCR cannot read a signature drawn over a typed name: reviewer
 feedback on 2026-10-02 showed titles opening with OCR's fragment of such a name, and with the
