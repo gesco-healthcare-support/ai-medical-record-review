@@ -26,6 +26,9 @@ from app.services.summary_verify import _HOUSE_RULES
 def test_a_procedure_is_reported_as_done_only_when_it_was_done():
     # "The patient proceeded with repeat injections at this visit. None were given."
     preamble = se.build_preamble("1")
+    # The instruction, not just the list: a mutation that kept the five words and dropped "never
+    # report one as another" passed while this asserted only the list.
+    assert "Keep these apart and never report one as another" in preamble
     assert "PERFORMED at this visit, RECOMMENDED" in preamble
     assert "REQUESTED, SCHEDULED, and COMPLETED EARLIER" in preamble
     assert "only where the document records that it was done AT THIS VISIT" in preamble
@@ -89,6 +92,9 @@ def test_a_telephone_visit_says_so_and_reports_only_that_day():
     preamble = se.build_preamble("1")
     assert "TELEPHONE or VIDEO visit" in preamble
     assert "limited by" in preamble
+    # What it must report, which is the half a mutation replaced with "the last examination on
+    # file" while the test still passed.
+    assert "give only what was found that day" in preamble
     assert "attributes to " in preamble
 
 
@@ -133,8 +139,11 @@ def test_a_body_part_code_number_is_not_copied():
     # A WCAB application lists the body parts claimed by the Board's numeric codes. They are not
     # billing codes, so the old rule did not reach them.
     preamble = se.build_preamble("1")
-    assert "numeric code a form gives for a body part" in preamble
+    # "do NOT write", not just the phrase: a mutation that dropped the NOT passed.
+    assert "NOT write the numeric code a form gives for a body part" in preamble
     assert "in the words the document prints beside the code" in preamble
+    assert "leave the " in preamble
+    assert "item out rather than writing a bare number" in preamble
 
 
 def test_the_billing_code_rule_is_still_there():
@@ -160,7 +169,9 @@ def test_the_audit_knows_severity_from_timing():
 
 def test_the_audit_still_removes_a_doubled_intensity():
     # GUARD: the rule the carve-out sits inside.
-    assert "Never let intensity be stated twice" in _HOUSE_RULES
+    # Worded so it holds whichever side of this change the rule is on: the carve-out moved the
+    # sentence's opening word, and a guard that only this branch can satisfy is not a guard.
+    assert "let intensity be stated twice" in _HOUSE_RULES
     assert '"moderate 6/10"' in _HOUSE_RULES
 
 
