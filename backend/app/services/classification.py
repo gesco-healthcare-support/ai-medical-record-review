@@ -269,7 +269,13 @@ _ADMIN_RULES: tuple[re.Pattern, ...] = tuple(
         r"\bdemographics?\b|\bface sheet\b|\bmedication list\b|\bw-?9\b"
         r"|taxpayer identification|provider list(?:ing)?\b|confirmed delivery"
         r"|\bsubpoenas?\b|\bcover sheet\b|separator sheet\b|\battestations?\b"
-        r"|record chronology|\bbillings?\b|\binvoices?\b|attachment information",
+        # `explanation of benefits` added 2026-12-23. An insurer's payment statement sat in the
+        # same family as the invoices and billings beside it but had no rule, so the cascade
+        # decided it: on the live records it filed 11 of 14 rows at 100, but TWO at category 5
+        # and one at 15 - a payment statement one tick away from being summarized as a therapy
+        # note. Reviewers unticked all 14 and left 13 at 100.
+        r"|record chronology|\bbillings?\b|\binvoices?\b|attachment information"
+        r"|\bexplanation of benefits\b",
         # A COMPANY'S AUTHORIZATION PAGE, and an AUTHORIZATION TO RELEASE records, 2026-10-19.
         # Neither had a rule, so the model picked the category, and on the live box it filed the
         # two-word "<company> Authorization" 10 or 7 on 21 of 33 rows - categories that are ticked
@@ -651,8 +657,19 @@ _PAPERWORK_ABOUT_A_DOCUMENT = re.compile(
 #
 # Either order, and the gap is BOUNDED rather than `.*`: an unbounded gap inside an alternation is
 # the shape a ReDoS check flags, and 40 characters is far more than the observed " & " needs.
+# The slip that SCHEDULES something, not the something - see its entry in `_RULES`.
+_APPOINTMENT_SLIP = r"\bappointments?\s+(?:confirmations?|reminders?|notices?)\b"
+
 _RETURN_TO_WORK_VOUCHER = (
     r"return[- ]to[- ]work\b.{0,40}\bvoucher\b|\bvoucher\b.{0,40}return[- ]to[- ]work"
+)
+
+# A treating doctor's report on how the work injury stands - see its entry in `_RULES`. The
+# "status" word is what makes it this document and not the DOCTOR'S FIRST REPORT of
+# occupational injury (form 5021), which is category 2 and never carries it.
+_OCCUPATIONAL_INJURY_STATUS = (
+    r"^(?!.*\bfirst report\b)(?=.*\boccupational\b)(?=.*\binjur)"
+    r"(?=.*\bstatus\b)(?=.*\b(?:report|note|form|update)\b)"
 )
 
 # Two types the #134 note named alongside it get NO rule, and that is measured rather than an
@@ -813,6 +830,21 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # BEFORE rule 1's own pattern for no reason that matters - the observed titles match neither
         # "progress report" nor "office visit", so this rule is what answers them either way.
         (_RETURN_TO_WORK_VOUCHER, "1"),
+        # AN OCCUPATIONAL INJURY STATUS REPORT -> 1, 2026-12-23. A treating doctor's report on
+        # how the work injury stands: the same family as the voucher above and as the work
+        # status token in rule 1, which it misses because it says "injury status" rather than
+        # "work status" or "activity status". No rule answered it, so the cascade did, and on
+        # the live records it spread the same two titles over four categories - 39 rows at 1,
+        # six at 2, two at 100 and two at 10. Reviewers ended with 45 of 48 at 1 and ticked 34
+        # of them, so the content was reaching the letter from some rows and not from others.
+        #
+        # The negative lookahead on "first report" is load-bearing: the DOCTOR'S FIRST REPORT
+        # of occupational injury (form 5021) is category 2, and it is the one other document
+        # type whose title carries both "occupational" and "injury".
+        #
+        # Placed AFTER the evaluator rules, like the voucher, so an evaluator's own report on
+        # the same subject keeps 13.
+        (_OCCUPATIONAL_INJURY_STATUS, "1"),
         # A THERAPY PRESCRIPTION, REFERRAL OR ORDER, 2026-12-17 - not a therapist's own note. The
         # therapy rule below answered 5 on the discipline's name, ticked for summary. The senior
         # reviewer's error log, on "Physical Therapy Prescription" (a therapy clinic's referral
@@ -1051,6 +1083,24 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         # the rule fires on what the reviewers were describing.
         (rf"^(?=.*(?:{_AUTHORIZATION_SOURCE})).*(?:{_ORDERS_SOURCE})", "10"),
         (_ORDERS_SOURCE, "100"),
+        # A CONFIRMATION OR REMINDER OF AN APPOINTMENT -> 100, 2026-12-23. The senior
+        # reviewer's log of 2026-12-22, on an "MRI Appointment Confirmation" filed as a
+        # diagnostic study: the slip that schedules a scan read as the scan itself.
+        #
+        # HERE rather than in `_ADMIN_RULES`, and that is the whole point. An appointment
+        # confirmation is administrative, but a document-type rule outranks an
+        # administrative hit, so the imaging rule below still answered 3 while the phrase
+        # sat in that list. It needs to be a rule of its own, immediately above imaging -
+        # exactly where the orders rule above it sits, for exactly the same reason.
+        #
+        # Measured over the live records: 12 rows in 11 records, every reviewed one ending
+        # at 100 and every one unticked. Two are the reported case, both filed 3.
+        #
+        # CONFIRMATION, REMINDER and NOTICE only, never a bare "appointment". "Appointment
+        # Detail" is a therapy clinic's visit list reviewers summarize about as often as
+        # they leave it out - 36 rows ending at 5 against 24 at 100 - and a rule claiming it
+        # would bury half of them. It keeps no rule on purpose.
+        (_APPOINTMENT_SLIP, "100"),
         # MODALITY terms only. `laborator` used to be here and it defeated D-01/D-02 entirely: that
         # register item made 3 modality-based and 14 specimen-based, and rewrote both taxonomy
         # descriptions so the embedding and LLM stages agree - but rules run FIRST and short-circuit,
