@@ -69,6 +69,20 @@ def test_a_two_digit_year_takes_the_rows_century():
     assert own_date(_row("04/06/2026"), _pages(page)) == "04/01/2026"
 
 
+def test_a_four_digit_year_on_the_page_beats_the_rows():
+    # The page knows its own year; the row's century is only the fallback. A form served in
+    # December and received in January crosses a year end, and taking the row's would silently
+    # move the date twelve months.
+    page = "AUTHORIZATION\nDate of Service 12/28/2025\nReceived 01/06/2026\n"
+    assert own_date(_row("01/06/2026"), _pages(page)) == "12/28/2025"
+
+
+def test_a_row_exactly_at_the_length_limit_still_moves():
+    page = "AUTHORIZATION\nSignature Date 03/01/2026\nFaxed 04/02/2026\n"
+    row = _row("04/02/2026", start=1, end=8)
+    assert own_date(row, _pages(page)) == "03/01/2026"
+
+
 # --- DEMONSTRATES: it only ever moves a row OFF a stamp -----------------------------------------
 
 
@@ -138,13 +152,19 @@ def test_a_long_row_is_left_alone():
     # A report of many pages carries dates of every kind and takes its own from its heading.
     page = "NOTE\nDate of Visit 03/01/2026\nFaxed 04/02/2026\n"
     assert own_date(_row("04/02/2026", category="1", end=20), _pages(page)) is None
+    # One page past the limit, so the limit is pinned on both sides.
+    assert own_date(_row("04/02/2026", category="1", end=9), _pages(page)) is None
 
 
 @pytest.mark.parametrize("category", ("3", "14"))
 def test_a_study_and_a_lab_are_left_to_the_study_date_pass(category):
     # `study_dates` runs first and owns these two; second-guessing it is how two passes fight.
-    page = "MRI OF THE KNEE\nStudy Date 01/02/2026\nReceived 01/09/2026\n"
+    # The page is written with a label this pass DOES read, so the category is the only reason it
+    # abstains - with "Study Date", which only `study_dates` knows, it would abstain either way.
+    page = "MRI OF THE KNEE\nDate of Service 01/02/2026\nReceived 01/09/2026\n"
     assert own_date(_row("01/09/2026", category=category), _pages(page)) is None
+    # and the same page on a category this pass does own
+    assert own_date(_row("01/09/2026", category="1"), _pages(page)) == "01/02/2026"
 
 
 def test_a_page_that_was_never_read_leaves_the_row_alone():
@@ -180,13 +200,32 @@ def test_the_pass_keeps_every_other_field():
 # --- DEMONSTRATES: it is wired, and where ------------------------------------------------------
 
 
-def test_run_segmentation_runs_the_pass():
-    assert segment_engine.date_forms_by_their_own_date is date_forms_by_their_own_date
+def test_run_segmentation_takes_a_form_off_its_stamp(monkeypatch):
+    """DEMONSTRATES the wiring: the rule runs inside segmentation, on the stored page text, after
+    the row boundaries are settled and before the injury dates."""
+    se = segment_engine
 
+    monkeypatch.setattr(se, "extract_injury_date", lambda *a, **k: "-")
+    monkeypatch.setattr(se, "byte_budgeted_windows", lambda *a, **k: [(1, 1)])
+    monkeypatch.setattr(
+        se,
+        "_window_rows",
+        lambda pdf_path, ws, we: [
+            dict(start=1, end=1, title="RFA", date="09/15/2026", injury_date="-", flag="-")
+        ],
+    )
 
-def test_it_runs_after_the_study_date_pass():
-    # Order is the rule: `study_dates` settles categories 3 and 14 from the same labels, so this
-    # pass must see a row only after it, and it leaves those two categories alone besides.
-    source = segment_engine.run_segmentation.__code__.co_consts
-    text = "".join(str(c) for c in source if isinstance(c, str))
-    assert "off a stamp" in text
+    # `_categorize` fills the row IN PLACE; the pool ignores its return value.
+    def categorize(pdf_path, row, *_a, **_kw):
+        row["category"] = "10"
+        return row
+
+    monkeypatch.setattr(se, "_categorize", categorize)
+    monkeypatch.setattr(se.get_settings(), "verify_merge", False, raising=False)
+
+    page = (
+        "REQUEST FOR AUTHORIZATION\nRequesting Physician Signature Date: 08/14/2026\n"
+        "SCIF RECD DATE 09/15/2026\n"
+    )
+    rows = se.run_segmentation("/x.pdf", total_pages=1, page_text_fn=_pages(page))
+    assert [row["date"] for row in rows] == ["08/14/2026"]

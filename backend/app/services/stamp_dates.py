@@ -30,7 +30,11 @@ of these holds:
   received, printed, entered, scanned, transmitted or bill date;
 - the row's date is that stamp date, so the pass only ever moves a row OFF a stamp;
 - the stamp date is printed nowhere on the row's pages except right after a stamp label, so a day
-  that is also the day of the visit is left alone;
+  that is also the day of the visit is left alone. That guard is also what makes a page whose own
+  date and stamp date are the SAME day abstain, so there is no separate check for it: such a page
+  always prints that day at its own label, which is outside every stamp span. A mutation run
+  showed the separate check could never change an answer, and it was taken out rather than left as
+  code no test can reach;
 - the row is at most `_MAX_PAGES` pages. A long report has many dates and its own heading; this
   answers the one-page and two-page forms the reviewer reported.
 
@@ -130,7 +134,7 @@ def own_date(row: dict, page_text_fn: Callable[[int], str]) -> str | None:
         return None
     own = _one_day(_OWN, first)
     stamp = _one_day(_STAMP, first)
-    if own is None or stamp is None or _same_day(own, stamp):
+    if own is None or stamp is None:
         return None
     if not _same_day(current, stamp):
         return None
