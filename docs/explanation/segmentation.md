@@ -631,6 +631,29 @@ No model call; both backends; the engine logs the count beside the admission dat
 live box Gemini's drafts carried such a swap on 2 of 1,238 rows whose first page prints a
 day-month-name date: the rule is for our model.
 
+Last of the four, `backend/app/services/stamp_dates.py` `date_forms_by_their_own_date()` takes a
+row OFF a stamp. The senior reviewer reported the same mistake five times across his logs of
+2026-12-18, 12-21 and 12-22, on both models: a Request for Authorization dated from an insurer's
+received stamp ("SCIF RECD DATE"), a second from a bill header, a third from a fax transmission
+date, and a Work Activity Status Report from its fax date. His changelog states it as one rule -
+"Never use a fax header, print, received or transmission date as the date of service. For an RFA,
+use the signature date on the form."
+
+A row moves only when all of these hold: its first page labels exactly ONE own-date (a date of
+service, visit, exam or encounter date, a signature date, or the date it was served) and exactly
+ONE different stamp date (fax, received, printed, entered, scanned, transmitted, bill); the row's
+date IS that stamp date; the stamp date is printed nowhere on any page of the row except as a
+stamp's own date; and the row is at most eight pages. Categories 3 and 14 are left to
+`study_dates`, which runs first and settles them from the same labels. No model call; both
+backends; the engine logs the count beside the other three.
+
+Two of the reported cases are deliberately out of its reach. A charting note dated from the print
+date in its page FOOTER prints only "Date:" there, with no stamp word, and treating a bare "Date:"
+as a stamp would reach half the records on the box. A page that labels both a visit date and a
+signature date makes the pass abstain rather than choose between them, because the reviewer's own
+order (2026-12-09) puts the date of service first and the signed date second, and deciding which
+label is which is what the model is for.
+
 ## Injury dates, read last
 
 After verification, each row's injury date is read once, in isolation, by
