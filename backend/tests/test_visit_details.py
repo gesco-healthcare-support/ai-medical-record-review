@@ -30,8 +30,11 @@ def test_an_examination_reports_the_findings_recorded_as_normal():
     preamble = se.build_preamble("1")
     assert "An EXAMINATION is reported as the document records it" in preamble
     assert "alongside the abnormal ones" in preamble
-    # A normal finding written as an absence is still a finding.
+    # A normal finding written as an absence is still a finding - the clause, not just the phrase:
+    # a mutation that flipped it to "is left out" passed while this asserted only "stated as an
+    # absence".
     assert "stated as an absence" in preamble
+    assert "is a finding and is reported too" in preamble
     # And the model must not invent one for a part the document does not examine.
     assert "a part it does not examine is not called normal" in preamble
 
@@ -163,6 +166,10 @@ def test_the_work_status_rule_names_what_a_work_status_is_not():
 def test_each_side_keeps_its_own_figure():
     preamble = se.build_preamble("1")
     assert "separate measurement, percentage, finding or result for each" in preamble
+    # What the rule tells the model to DO. A mutation that replaced this with "report one figure
+    # for both" passed while the test asserted only the opening clause.
+    assert "report each one with the side or part it belongs to" in preamble
+    assert "Do not " in preamble and "combine them into one figure" in preamble
     assert "do not attach a general statement to a particular body part" in preamble
 
 
