@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.errors import OcrUnavailableError, PipelineTimeoutError
 from app.services.admission_dates import date_unsigned_hospital_papers
 from app.services.date_order import date_swapped_rows
+from app.services.stamp_dates import date_forms_by_their_own_date
 from app.services.study_dates import date_studies_by_their_study_date
 from app.services.claim_forms import CLAIM_FORM_TITLE, is_a_claim_form
 from app.services.evaluator_letters import (
@@ -880,15 +881,21 @@ def run_segmentation(pdf_path, total_pages, progress=None, page_text_fn=None):
     # 2026-12-17).
     # And a study or a lab whose row took the day it was REPORTED takes the day it was done
     # (`study_dates`, the same log).
+    # And a form whose row took a fax, received, printed or bill STAMP takes the date the form
+    # gives as its own - its service date or the date it was signed (`stamp_dates`, reported five
+    # times across the logs of 2026-12-18, 12-21 and 12-22). Last of the four, so it only ever
+    # sees a row the other three have left on a stamp.
     if page_text_fn is not None:
         rows, dated = date_unsigned_hospital_papers(rows, page_text_fn)
         rows, swapped = date_swapped_rows(rows, page_text_fn)
         rows, studies = date_studies_by_their_study_date(rows, page_text_fn)
+        rows, stamps = date_forms_by_their_own_date(rows, page_text_fn)
         logger.info(
-            "admission dates: %d; day and month put back: %d; study dates: %d",
+            "admission dates: %d; day and month put back: %d; study dates: %d; off a stamp: %d",
             dated,
             swapped,
             studies,
+            stamps,
         )
 
     # Injury date, read per sub-document in ISOLATION. This runs LAST and that is load-bearing:
