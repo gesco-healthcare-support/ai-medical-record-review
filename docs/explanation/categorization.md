@@ -93,33 +93,35 @@ comment in the code records why it sits where it does. In order:
 | 10 | Eye, dental or psych records (ophthalmology, optometry, OCT, retina, vision, dental, dentist, DDS, psychiatric, psychological, psychotherapy, mental or behavioral health, LCSW): left out unless the title names an evaluator (QME, AME, panel or agreed medical, medical-legal, supplemental), a deposition, a claim form or a study of another part of the body | 100 |
 | 11 | A functional capacity evaluation: "functional capacity" or FCE, not a request, order, referral, prescription, authorization, schedule, appointment, letter, notice or form about one | 3 |
 | 12 | Return-to-work and voucher, both present | 1 |
-| 13 | A therapy prescription, referral or order (physical or occupational therapy, chiropractic, acupuncture, PT, OT); not a title that also names an evaluation, note, progress, report, visit, treatment, daily, SOAP, plan of care, discharge, initial, summary or session, and not an RFA | 100 |
-| 14 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
-| 15 | PT or P.T. together with a visit word (note, evaluation, progress, treatment, visit, daily, initial, discharge, SOAP, plan of care, report), and no prothrombin-time lab word (INR, PTT, protime, prothrombin) | 5 |
-| 16 | A shockwave treatment's report or note: shockwave or ESWT with procedure, report, therapy, treatment, SOAP, note or session; not lithotripsy and not an RFA | 5 |
-| 17 | A primary treating physician's (or PTP's) first evaluation: the PTP named, an evaluation, report, consultation or examination, and initial, medical-legal, comprehensive or complex; not a re-evaluation, follow-up, progress report or supplemental | 2 |
-| 18 | A complex evaluation, whoever wrote it: not a re-evaluation, follow-up, evaluator's report or complex regional pain syndrome | 2 |
-| 19 | A treating doctor's initial evaluation, report, consultation or examination that names an orthopedic surgeon, a surgeon, surgical, spine or a physician; not a re-evaluation, follow-up, progress report, supplemental, evaluator's report or therapist's | 2 |
-| 20 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
-| 21 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
-| 22 | A primary treating physician's (or PTP's) report with an RFA: the PTP named, a word naming the report (re-evaluation, evaluation, report, progress, follow-up, visit, exam), and RFA or request for authorization; not an initial report | 1 |
-| 23 | The same, for the primary treating physician's initial report | 2 |
-| 24 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
-| 25 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
-| 26 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation, a GI procedure or a pre-operative test (labs, results, EKG, echocardiogram) | 1 |
-| 27 | Operative report, pathology, operation performed | 8 |
-| 28 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
-| 29 | RFA, request for authorization | 10 |
-| 30 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
-| 31 | Comprehensive interval history, medical decision making | 11 |
-| 32 | GI outpatient, outpatient procedure H&P | 4 |
-| 33 | Lab or test results, lab discharge summary | 14 |
-| 34 | Emergency department record, report or visit; emergency patient record | 1 |
-| 35 | Emergency nursing assessment form | 100 |
-| 36 | History and physical, H&P | 1 |
-| 37 | A title that starts with referral (optionally "patient" or "medical") | 100 |
-| 38 | Discharge summary | 16 |
-| 39 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
+| 13 | A treating doctor's occupational injury status report, note, form or update: "occupational", an injury word and "status" all present; not a doctor's FIRST report of occupational injury, which is category 2 | 1 |
+| 14 | A therapy prescription, referral or order (physical or occupational therapy, chiropractic, acupuncture, PT, OT); not a title that also names an evaluation, note, progress, report, visit, treatment, daily, SOAP, plan of care, discharge, initial, summary or session, and not an RFA | 100 |
+| 15 | Physical therapy, occupational therapy, chiropractic, acupuncture, PT initial/progress, OT progress, shockwave therapy or treatment, functional improvement | 5 |
+| 16 | PT or P.T. together with a visit word (note, evaluation, progress, treatment, visit, daily, initial, discharge, SOAP, plan of care, report), and no prothrombin-time lab word (INR, PTT, protime, prothrombin) | 5 |
+| 17 | A shockwave treatment's report or note: shockwave or ESWT with procedure, report, therapy, treatment, SOAP, note or session; not lithotripsy and not an RFA | 5 |
+| 18 | A primary treating physician's (or PTP's) first evaluation: the PTP named, an evaluation, report, consultation or examination, and initial, medical-legal, comprehensive or complex; not a re-evaluation, follow-up, progress report or supplemental | 2 |
+| 19 | A complex evaluation, whoever wrote it: not a re-evaluation, follow-up, evaluator's report or complex regional pain syndrome | 2 |
+| 20 | A treating doctor's initial evaluation, report, consultation or examination that names an orthopedic surgeon, a surgeon, surgical, spine or a physician; not a re-evaluation, follow-up, progress report, supplemental, evaluator's report or therapist's | 2 |
+| 21 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
+| 22 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
+| 23 | A primary treating physician's (or PTP's) report with an RFA: the PTP named, a word naming the report (re-evaluation, evaluation, report, progress, follow-up, visit, exam), and RFA or request for authorization; not an initial report | 1 |
+| 24 | The same, for the primary treating physician's initial report | 2 |
+| 25 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
+| 26 | A slip that schedules something rather than the something: an appointment confirmation, reminder or notice. Above the imaging rule on purpose, so "MRI Appointment Confirmation" is the slip and not the scan. A bare "appointment" is never claimed | 100 |
+| 27 | Imaging and other instrument studies (MRI, CT, x-ray, EMG, NCS, ultrasound, mammogram, sleep study, colonoscopy, DEXA, radiology, diagnostic study) | 3 |
+| 28 | A physician's pre-operative exam, examination, evaluation, consultation, clearance, H&P, report, visit or note - not anesthesia, nursing, a checklist, orders, instructions, a consent, registration, a packet, a request, a call log, a verification, a record, an initial consultation, a GI procedure or a pre-operative test (labs, results, EKG, echocardiogram) | 1 |
+| 29 | Operative report, pathology, operation performed | 8 |
+| 30 | Deposition (not in "deposition subpoena", "deposition notice" or "notice of deposition") | 9 |
+| 31 | RFA, request for authorization | 10 |
+| 32 | Adjudication of claim, compensation claim, DWC-1, compromise and release (not a letter or proof of service about one) | 7 |
+| 33 | Comprehensive interval history, medical decision making | 11 |
+| 34 | GI outpatient, outpatient procedure H&P | 4 |
+| 35 | Lab or test results, lab discharge summary | 14 |
+| 36 | Emergency department record, report or visit; emergency patient record | 1 |
+| 37 | Emergency nursing assessment form | 100 |
+| 38 | History and physical, H&P | 1 |
+| 39 | A title that starts with referral (optionally "patient" or "medical") | 100 |
+| 40 | Discharge summary | 16 |
+| 41 | Job description, duties, requirements or analysis; essential functions; position description | 17 |
 
 Fourteen placements show the pattern:
 
@@ -181,25 +183,25 @@ Fourteen placements show the pattern:
     surgeon or a physician named, because a bare "Initial Evaluation" is a therapist's as often
     as a doctor's. 77 titles move to 2; of the moved rows reviewers kept, 75 were filed 2 and 9
     kept 13.
-- The shockwave rule (16) and the primary treating physician's first evaluation (17) sit below
-  the therapy rules and above rule 20 and the treating-visit rule (21). A reviewer, 2026-12-11:
+- The shockwave rule (17) and the primary treating physician's first evaluation (18) sit below
+  the therapy rules and above rule 21 and the treating-visit rule (22). A reviewer, 2026-12-11:
   "Extracorporeal shockwave procedure report goes to category 5", and a primary treating
-  physician's medical-legal evaluation goes to 2. Rule 14 knew shockwave only as "therapy" or
+  physician's medical-legal evaluation goes to 2. Rule 15 knew shockwave only as "therapy" or
   "treatment", and no rule named the PTP's initial evaluation, so the model decided both: the
   report 4, 5, 100 or 3; the evaluation mostly 2, sometimes 13 or 1. Reviewers file a PTP
-  re-evaluation or follow-up evaluation 1 (120 of 125 rows), so rule 17 claims only the first:
+  re-evaluation or follow-up evaluation 1 (120 of 125 rows), so rule 18 claims only the first:
   initial, medical-legal, comprehensive or complex. Measured on the live box (finished records, the
   reviewer's final row at the same start): the shockwave rule changes 81 draft rows, and of the 67
   reviewers kept as rows of their own 57 were filed 5; the evaluation rule changes 70, and of the
   60 kept 57 were filed 2. The senior reviewer confirmed it on 2026-12-14 ("Initial reviews or
   things like Complex/Comprehensive/Medical-Legal Evaluations I would put under category 2
-  ... all other follow-up evaluations should be category [1]"), so rule 17 also claims an
+  ... all other follow-up evaluations should be category [1]"), so rule 18 also claims an
   initial report, consultation or examination ("Primary Treating Physician's Initial
   Report", the commonest such title, was left to the model): of 45 more rows reviewers kept,
   36 were filed 2. Rule 18 claims a complex evaluation whoever wrote it, which category 2
   already names as an example: of 7 rows kept, 6 were filed 2.
-- The PT rule (15) sits above the treating-visit rule (21), so "Transcription - PT Re-Eval Progress
-  Note" is a therapy note (5) rather than a progress note (1). Before it, rule 14 knew "PT" only as
+- The PT rule (16) sits above the treating-visit rule (22), so "Transcription - PT Re-Eval Progress
+  Note" is a therapy note (5) rather than a progress note (1). Before it, rule 15 knew "PT" only as
   "PT initial" and "PT progress", and reviewers re-filed such titles 5 by hand. It needs a visit
   word and leaves a prothrombin-time lab ("PT/INR") to the lab rule (33).
 - A primary treating physician's report with an RFA (rules 22 and 23) sits above the orders and
@@ -213,8 +215,9 @@ Fourteen placements show the pattern:
 - The supplemental-request rule sits above the supplemental-report rule, and is directional (the
   request words must come before "supplement"), because "Supplemental Report in Response to Your
   Request" is the real report and must not be sent to General.
-- Orders (rule 24) sit above imaging (rule 25), so "Radiology Order" is an order, not a study.
-- The pre-operative examination rule (26) sits below imaging (25) and above the operative-report
+- Orders (rule 25) sit above the appointment slip (26) and imaging (27), so "Radiology Order"
+  is an order and "MRI Appointment Confirmation" is a slip, neither of them a study.
+- The pre-operative examination rule (28) sits below imaging (27) and above the operative-report
   rule (27): "Preoperative Report" is the internist's or surgeon's examination before surgery (1)
   rather than an operative report (8), while a pre-operative x-ray is still an x-ray (3). The senior reviewer, 2026-12-10, on a pre-operative examination
   report the model had filed 4 (a non-orthopedic procedure's H&P) before a shoulder arthroscopy:
@@ -257,7 +260,7 @@ paperwork that wraps a record:
 8. A list of administrative types the reviewers said they never summarize: demographics, face
    sheets, medication lists, W-9 and taxpayer forms, provider lists, delivery confirmations,
    subpoenas, cover and separator sheets, attestations, record chronologies, billing and invoices,
-   attachment information.
+   attachment information, explanations of benefits.
 9. A two-word title naming a company's authorization page ("<company> Authorization"). The
    first word may not be treatment, prior, surgery, surgical, medication, procedure, therapy,
    request, injection, MRI, DME or pharmacy, so a request for treatment never matches here.
@@ -279,7 +282,7 @@ paperwork that wraps a record:
 
 13. A deposition's notice (`_DEPOSITION_PAPERWORK`): a deposition notice, a notice of (taking
     the) deposition. The word "deposition" in those phrases, and in "deposition subpoena", no
-    longer reaches rule 28, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
+    longer reaches rule 30, so the paperwork answers 100 (a subpoena by pattern 8) and its proof
     of service with it. The senior
     reviewer, 2026-12-10: "Deposition subpoenas being labeled as Depositions, when they should
     probably just be disregarded". A title that also names the deposition itself keeps 9: "Notice
