@@ -131,6 +131,7 @@ shared `conftest.py`.
 | `test_title_from_the_visit_page.py` | A visit row that opens on an RFA or a work status: the rule finding the visit's page, the title call reading it, and the summarize run, Re-draft and bundle summaries handing it down. |
 | `test_visit_merge.py` | One visit's same-date, same-provider draft rows merged before review: the candidates, the call, the merge, the setting. |
 | `test_visit_details.py` | What a summary must report: the examination's normal findings, the checklist of what the visit documents, a permanent and stationary report's six statements, the prior history and the studies, the work status, one figure per side - and the two paired places in the audit that would otherwise undo them. |
+| `test_copied_exactly.py` | The four errors that read as faithful: a planned or completed step reported as performed, a normal measurement called reduced, a finding the chart updated in place, and a value, grade or qualifier copied loosely - with the two audit rules that pair with them. |
 | `test_visit_split.py` | A page of several dated visits: the visit marks, the split, one summary per visit stored, resumed, re-drafted and exported. |
 | `test_study_split.py` | A diagnostic report of several studies, of one date or several: the study marks, the split by date and study, each study's own title and audit, stored and listed on the cover page. |
 | `test_window_ownership.py` | Where the seam between two segmentation windows sits on our model: edge, middle, and the realigned re-ask. |

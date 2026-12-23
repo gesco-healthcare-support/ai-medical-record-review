@@ -126,11 +126,28 @@ _FACTUALITY = (
     "- If a detail is absent, OMIT it. Never guess or fill a gap, and never write a point then "
     "say 'not specified'.\n"
     "- Copy dates, percentages, measurements, ratings, and medication names/doses EXACTLY as "
-    "written; do not round, convert, or paraphrase a number.\n"
+    "written; do not round, convert, or paraphrase a number. Copy a grade or a qualifier the same "
+    'way (mild, moderate, trace, "mildly positive", "as current injury" on a diagnosis), and do '
+    "NOT add a unit the document does not give.\n"
+    "- Keep SEVERITY and TIMING apart. Severity is how bad it is (mild, moderate, severe, a "
+    "rating); timing is how often (constant, intermittent, occasional). A document that says one "
+    "of each is reporting both, and neither is intensity stated twice.\n"
+    "- Spell out an abbreviation whose meaning a reader could mistake, and do NOT copy a typing "
+    "error in the document that changes what it says.\n"
     "- Do NOT contradict yourself: every statement must be consistent with the source and with "
     "your other statements.\n"
     "- If the text is illegible, ambiguous, or internally contradictory, omit that point rather "
-    "than resolving it by guessing.\n\n"
+    "than resolving it by guessing.\n"
+    # THE ONE SUMMARY ERROR THE REVIEWER CALLS MOST SERIOUS, 2026-12-22: "the summary states
+    # something that did not happen". Twice in 41 summaries - a patient who ASKED for repeat
+    # injections was reported as having had them, and a request for the RESULTS of an EMG already
+    # done was reported as an order for a new one. Both read as faithful: the words are on the
+    # page, in a different tense or a different section.
+    "- Keep these apart and never report one as another: PERFORMED at this visit, RECOMMENDED, "
+    "REQUESTED, SCHEDULED, and COMPLETED EARLIER. Report a procedure, test or treatment as "
+    "performed only where the document records that it was done AT THIS VISIT. A patient wanting "
+    "one, or agreeing to one, is not one being done. Asking for the RESULTS of a test already "
+    "done is not ordering a new test.\n\n"
 )
 
 # Content scope lives here, once, so a category prompt only has to name its own points.
@@ -289,6 +306,21 @@ _C_VERDICT = (
     "summary empty.\n"
 )
 
+# A FINDING UPDATED IN PLACE, AND A VISIT BY TELEPHONE, 2026-12-22. Eight of 41 summaries reported
+# an earlier visit's findings as this visit's. Two shapes beyond the reprinted entry the date block
+# already rejects: a chart that writes "old --> new" over the previous value, where the summary gave
+# the old value or both; and a telephone or video visit whose note carries the last in-person
+# examination forward, reported as if examined that day. "When a note shows old finding --> new
+# finding, report the new finding"; "Do not report exam findings that the note says are from a prior
+# visit."
+_C_UPDATED_FINDINGS = (
+    "- Where the document updates a finding in place - an arrow, a strike-through, or an old value "
+    'beside a new one ("++ --> +") - report the NEW finding only.\n'
+    "- Where the document is a TELEPHONE or VIDEO visit, say that the examination was limited by "
+    "it and give only what was found that day. Examination findings the note itself attributes to "
+    "an earlier visit are not this visit's, however they are laid out.\n"
+)
+
 _C_EMBEDDED_REVIEW = (
     "- If the document contains a review of earlier medical records inside it, record that the "
     "review is present and take from it only the diagnostic studies it reports. Never summarize "
@@ -296,7 +328,16 @@ _C_EMBEDDED_REVIEW = (
     "elsewhere in the set.\n"
 )
 
-_C_CODES = "- Do NOT write ICD, CPT, or other billing codes, even when the document lists them.\n"
+# Widened 2026-12-22: a WCAB application lists the body parts claimed by the Board's own numeric
+# codes ("842", "870", "999") beside or instead of their names, and a summary copied the numbers.
+# They are not billing codes, so the rule as written did not reach them. "Give application body
+# parts in plain words, without the code numbers."
+_C_CODES = (
+    "- Do NOT write ICD, CPT, or other billing codes, even when the document lists them, and do "
+    "NOT write the numeric code a form gives for a body part, a condition or a claim: name the "
+    "thing in the words the document prints beside the code, and where it prints none, leave the "
+    "item out rather than writing a bare number.\n"
+)
 
 # What a Request for Authorization asks for, category 10 only, under its own heading. A reviewer
 # reported on 2026-12-03 that the request sometimes comes out as a plain sentence after the
@@ -377,10 +418,15 @@ _C_RANGE_OF_MOTION = (
     "restricted, within normal limits). When the document prints a normal value beside the "
     'measurement ("flexion 40/60"), state the comparison from those two numbers. Only when the '
     "document gives neither, compare the measurement against the standard normal range for that "
-    "joint and motion and say whether it is reduced, normal, or increased. Reference ranges for "
-    "joints are the ONE exception to the no-inference rule above, because they are textbook values "
-    "rather than a statement about this patient; keep the measured value exactly as written "
-    "either way, and never replace a number with a word.\n"
+    "joint and motion and say whether it is reduced, normal, or increased, taking the normal value "
+    "from the AMA Guides to the Evaluation of Permanent Impairment, Fifth Edition. Reference "
+    "ranges for joints are the ONE exception to the no-inference rule above, because they are "
+    "textbook values rather than a statement about this patient; keep the measured value exactly "
+    "as written either way, and never replace a number with a word.\n"
+    "- Do NOT call a measurement reduced when it is NOT below normal. A measurement at or above "
+    "the normal value is normal, whatever the neighbouring measurements do, and a document that "
+    "describes a motion as painful without measuring it and without calling it limited gives you "
+    '"painful", not "reduced".\n'
 )
 
 _FORMAT_HEADER = (

@@ -89,7 +89,7 @@ Every category receives the factuality rules (`_FACTUALITY`), the point-scope ru
 the sentence-case rule (`_F_SENTENCE_CASE`). The rest depend on the category sets defined just above
 `build_preamble()`:
 
-| Category | Normal findings (`_C_NORMAL_FINDINGS`) | Verdict (`_C_VERDICT`) | Embedded review (`_C_EMBEDDED_REVIEW`) | Examination blocks | Prior history and studies (`_C_PRIOR_AND_STUDIES`) | Work status (`_C_WORK_STATUS`) | Format |
+| Category | Normal findings (`_C_NORMAL_FINDINGS`, `_C_UPDATED_FINDINGS`) | Verdict (`_C_VERDICT`) | Embedded review (`_C_EMBEDDED_REVIEW`) | Examination blocks | Prior history and studies (`_C_PRIOR_AND_STUDIES`) | Work status (`_C_WORK_STATUS`) | Format |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1, 5, 6 | yes | no | no | yes | no | 1 only | one paragraph |
 | 2 | yes | no | no | yes | yes | yes | one paragraph |
@@ -108,6 +108,26 @@ encounter that documents one.
 
 - **Default is include.** An id the code does not know (an admin can create one at any time) gets
   every block except the deposition format, so a new category is never silently under-instructed.
+- **Copying the visit exactly (2026-12-22).** Four kinds of error in the same changelog that all
+  read as FAITHFUL, because the words are on the page in a different tense, a different section, or
+  an older value the chart struck through. The rule each one answers sits with its kind:
+    - `_FACTUALITY` (every category) keeps PERFORMED at this visit, RECOMMENDED, REQUESTED,
+      SCHEDULED and COMPLETED EARLIER apart. The reviewer calls this the most serious of the lot -
+      "the summary states something that did not happen" - from a patient who ASKED for repeat
+      injections reported as having had them, and a request for the RESULTS of a completed EMG
+      reported as an order for a new one. It also says to copy a grade or a qualifier as written
+      ("mildly positive", "as current injury"), to add no unit the document does not give, to keep
+      SEVERITY apart from TIMING, to spell out an abbreviation a reader could mistake, and not to
+      copy a typing error that changes what the document says.
+    - `_C_RANGE_OF_MOTION` names the AMA Guides, Fifth Edition as the source of the normal value,
+      and forbids calling a measurement reduced when it is not below normal - a motion described as
+      painful, with no measurement and no statement that it is limited, is "painful".
+    - `_C_UPDATED_FINDINGS` (the examination categories) reports the NEW value where the chart
+      updates a finding in place ("++ --> +"), and says a telephone or video visit reports only
+      what was found that day, saying the examination was limited.
+    - `_C_CODES` widens from billing codes to the numeric code a form gives for a body part: a WCAB
+      application lists the parts claimed by the Board's own numbers, which are not billing codes
+      and so were not reached.
 - **What a visit documents (2026-12-22).** The senior reviewer proofread three records on our model
   and corrected 36 of 41 summaries; his changelog ranks what the summaries left out first, at 26 of
   those 41. They were faithful and short. Four blocks answer it, and all four are deliberately
