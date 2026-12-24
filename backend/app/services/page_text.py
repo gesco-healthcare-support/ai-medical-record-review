@@ -38,6 +38,7 @@ from app.config import get_settings
 from app.db import get_sessionmaker
 from app.errors import OcrUnavailableError
 from app.models import Document, PageText
+from app.services import pdf_text_layer
 from app.services.ocr import extract_pages_with_report
 from app.services.page_render import drawn_blank_by_poppler_only
 from app.services.pools import drain_pool
@@ -45,10 +46,13 @@ from app.services.pools import drain_pool
 logger = logging.getLogger(__name__)
 
 ENGINE_TESSERACT = "tesseract"
+# A page no renderer could draw, read from the text the PDF itself carries
+# (`services/pdf_text_layer.py`).
+ENGINE_PDF_TEXT_LAYER = "pdf-text-layer"
 
 
-def _extract(pdf_path, page: int) -> tuple[str, bool]:
-    """OCR exactly one page -> (text, ok).
+def _extract(pdf_path, page: int) -> tuple[str, bool, str]:
+    """Read exactly one page -> (text, ok, engine).
 
     ``ok`` is False only when extraction ITSELF failed. A successful read of a blank page returns
     ("", True), because that page will never yield words however often it is retried, while a failed
@@ -81,8 +85,15 @@ def _extract(pdf_path, page: int) -> tuple[str, bool]:
     except Exception:
         # No page content in the log line: this text is PHI-bearing.
         logger.warning("page OCR failed for page %s", page, exc_info=True)
-        return "", False
-    return (text or ""), page not in report["errored"]
+        return "", False, ENGINE_TESSERACT
+    read, ok = (text or ""), page not in report["errored"]
+    if ok and not read.strip():
+        # Nothing was drawn that Tesseract could read. The PDF may still carry this page's
+        # own text: see `pdf_text_layer`, which judges whether it is worth having.
+        layer = pdf_text_layer.text_for_page(pdf_path, page)
+        if layer:
+            return layer, True, ENGINE_PDF_TEXT_LAYER
+    return read, ok, ENGINE_TESSERACT
 
 
 def _still_reads(session, document_id: str, pdf_path) -> bool:
@@ -100,7 +111,15 @@ def _still_reads(session, document_id: str, pdf_path) -> bool:
     return current is not None and current == str(pdf_path)
 
 
-def _store(session, document_id: str, page: int, text: str, ok: bool = True, pdf_path=None) -> bool:
+def _store(
+    session,
+    document_id: str,
+    page: int,
+    text: str,
+    ok: bool = True,
+    pdf_path=None,
+    engine: str = ENGINE_TESSERACT,
+) -> bool:
     """Insert one page, tolerating a concurrent writer. False when nothing could be stored because
     the record's file is no longer ``pdf_path`` (``_still_reads``; checked only when given).
 
@@ -120,7 +139,7 @@ def _store(session, document_id: str, page: int, text: str, ok: bool = True, pdf
             document_id=document_id,
             page=page,
             text=text,
-            ocr_engine=ENGINE_TESSERACT,
+            ocr_engine=engine,
             extract_ok=ok,
             char_count=len(text),
         )
@@ -140,6 +159,7 @@ def _store(session, document_id: str, page: int, text: str, ok: bool = True, pdf
     )
     if existing is not None and not existing.extract_ok:
         existing.text, existing.extract_ok, existing.char_count = text, True, len(text)
+        existing.ocr_engine = engine
     session.commit()
     return True
 
@@ -159,11 +179,12 @@ def get_page_text(session, document_id: str, page: int, pdf_path=None) -> str:
         return row.text or ""
     if pdf_path is None:
         return ""
-    text, ok = _extract(pdf_path, page)
+    text, ok, engine = _extract(pdf_path, page)
     if row is None:
-        _store(session, document_id, page, text, ok)
+        _store(session, document_id, page, text, ok, engine=engine)
     elif ok:  # a fresh failure leaves the stored failure as it stands
         row.text, row.extract_ok, row.char_count = text, ok, len(text)
+        row.ocr_engine = engine
         session.commit()
     return text
 
@@ -268,10 +289,10 @@ def populate_document(
             ]
             try:
                 for future in drain_pool(futures, get_settings().pool_timeout(int(total_pages))):
-                    page, text, ok = future.result()
+                    page, text, ok, engine = future.result()
                     # None: another pass stored this page while this one ran.
                     if text is not None:
-                        if not _store(session, document_id, page, text, ok, pdf_path=pdf_path):
+                        if not _store(session, document_id, page, text, ok, pdf_path, engine):
                             raise _FileReplaced
                         stored += 1
                     done += 1
@@ -325,7 +346,7 @@ def _reading_order(pages: list[int]) -> list[int]:
 
 
 def _read_unless_stored(document_id: str, pdf_path, page: int):
-    """``(page, text, ok)``, or ``(page, None, False)`` when the page was stored successfully by
+    """``(page, text, ok, engine)``, or ``(page, None, False, "")`` when the page was stored successfully by
     another pass after this one listed it as missing.
 
     Runs on a pool thread, so it asks through its OWN short session, never the caller's (a Session is
@@ -340,7 +361,7 @@ def _read_unless_stored(document_id: str, pdf_path, page: int):
             )
         )
     if already is not None:
-        return page, None, False
+        return page, None, False, ""
     return (page, *_extract(pdf_path, page))
 
 
@@ -356,11 +377,12 @@ def _load_page(session, document_id: str, page: int, row, pdf_path):
     """
     if row is not None and (row.extract_ok or pdf_path is None):
         return (row.text or ""), row.extract_ok
-    text, ok = _extract(pdf_path, page)
+    text, ok, engine = _extract(pdf_path, page)
     if row is None:
-        _store(session, document_id, page, text, ok)
+        _store(session, document_id, page, text, ok, engine=engine)
     else:
         row.text, row.extract_ok, row.char_count = text, ok, len(text)
+        row.ocr_engine = engine
         session.commit()
     return text, ok
 
@@ -416,12 +438,14 @@ def get_row_text_with_report(session, document_id: str, pages, pdf_path=None):
 
 @dataclass
 class BlankPages:
-    """One record's pages stored as read with no text, and which of them a second renderer draws."""
+    """One record's pages stored as read with no text, and which of them are worth reading
+    again."""
 
     document_id: str
     owner_id: int | None
     blank: int
-    drawable: list[int] = field(default_factory=list)
+    # Pages a second renderer draws, or whose text the PDF itself carries.
+    rereadable: list[int] = field(default_factory=list)
     stored: int = 0
     # Why the record was passed over: "file missing" or "file unreadable"; None when it was read.
     skipped: str | None = None
@@ -430,9 +454,10 @@ class BlankPages:
 def reread_blank_pages(
     session, document_ids: Sequence[str] = (), apply: bool = False
 ) -> list[BlankPages]:
-    """Every record with pages stored as read with no text that Poppler draws pure white but MuPDF
-    draws with ink (`page_render.drawn_blank_by_poppler_only`); with `apply`, those pages read
-    again through `_extract` - which now draws them with MuPDF - and their text stored.
+    """Every record with pages stored as read with no text that a second reader can get something
+    from - Poppler draws them pure white but MuPDF draws ink (`page_render.drawn_blank_by_poppler_only`),
+    or no renderer draws them but the PDF carries their text (`pdf_text_layer.has_text`). With
+    `apply`, those pages are read again through `_extract` and what it finds is stored.
 
     A stored page that reads blank is never read again (see `populate_document`), so a record read
     before the redraw existed keeps its blank pages until this runs. Summarize itself re-reads a row
@@ -467,13 +492,17 @@ def reread_blank_pages(
             found.append(record)
             continue
         try:
-            record.drawable = [page for page in pages if drawn_blank_by_poppler_only(path, page)]
+            record.rereadable = [
+                page
+                for page in pages
+                if drawn_blank_by_poppler_only(path, page) or pdf_text_layer.has_text(path, page)
+            ]
         except (PDFPageCountError, PDFSyntaxError):
             record.skipped = "file unreadable"
             found.append(record)
             continue
-        if record.drawable and apply:
-            record.stored = _store_reread(session, document_id, path, record.drawable)
+        if record.rereadable and apply:
+            record.stored = _store_reread(session, document_id, path, record.rereadable)
         found.append(record)
     return found
 
@@ -482,7 +511,7 @@ def _store_reread(session, document_id: str, path, pages: list[int]) -> int:
     """Read `pages` again and store each that now has text; how many were stored."""
     stored = 0
     for page in pages:
-        text, ok = _extract(path, page)
+        text, ok, engine = _extract(path, page)
         if not (ok and text.strip()):
             continue
         if not _still_reads(session, document_id, path):
@@ -496,7 +525,7 @@ def _store_reread(session, document_id: str, path, pages: list[int]) -> int:
                 PageText.extract_ok.is_(True),
                 PageText.char_count == 0,
             )
-            .values(text=text, char_count=len(text))
+            .values(text=text, char_count=len(text), ocr_engine=engine)
         )
         session.commit()
         stored += 1 if isinstance(changed, CursorResult) and changed.rowcount else 0

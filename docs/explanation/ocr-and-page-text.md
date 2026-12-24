@@ -51,6 +51,7 @@ The rules, all in `backend/app/services/ocr.py`:
 | Optional DPI cap | `OCR_MAX_LONG_EDGE_PX` (default 0, which disables it) lowers the DPI of an oversized page so its long edge fits; it never raises the DPI. Page sizes are read once per file and cached. |
 | Render ceiling | Every render, whatever DPI was asked for, stays within `MAX_RENDER_MEGAPIXELS` (150) and a side Tesseract can read (`MAX_RENDER_SIDE_PX`, 32,000; it cannot read an image over 32,767 px on a side). `_rasterize` lowers the DPI of a page that would render past either, through `render_dpi`, and never raises it. See [A page declared too large](#a-page-declared-too-large). |
 | A page Poppler draws white | An image in which every pixel is pure white is drawn again by MuPDF at the same DPI and mode, and MuPDF's drawing replaces it only when it shows ink (`page_render.redraw_blank_pages`). A page Poppler draws with any ink is returned untouched. See [A page Poppler draws white](#a-page-poppler-draws-white). |
+| A page no renderer can read | When the read succeeded and found nothing, the text the PDF itself carries for that page is used, if it reaches 40 characters and reads as text (`pdf_text_layer.text_for_page`). The page records `pdf-text-layer` as its engine. See [A page no renderer can read](#a-page-no-renderer-can-read). |
 | One huge page at a time | A page that renders above `LARGE_RENDER_MEGAPIXELS` (75) is rendered and read while holding a lock (`one_large_page_at_a_time`), so a process reads one such page at a time; every other page reads in parallel as before. |
 | `--dpi` flag | Passed to Tesseract only when a page was rendered below the base DPI. At the base DPI it is omitted. |
 | Empty-page second pass | A page the default layout pass reads as empty is read again as one block of text (`--psm 6`), and that reading is kept only when it holds at least five words of three or more letters (`_FALLBACK_MIN_WORDS`). The default pass finds nothing on some grey, speckled form scans that `--psm 6` reads. A page that produced text is never read twice, and a truly blank page stays blank. |
@@ -116,9 +117,10 @@ Measured read-only on the live box (2026-12-10): of 191,615 stored pages, 782 we
 with no text, and 89 of them, in 4 records, are this case (79 the reported record).
 
 A page stored before the redraw stays stored blank (see
-[When a page is read again](#when-a-page-is-read-again)). Summarize reads such a row again itself,
-so its summary needs no step. The other stages read the store, so the stored text is refreshed once
-with the admin CLI (without `--apply` it only lists, changing nothing):
+[When a page is read again](#when-a-page-is-read-again)), and nothing reads it again on its own:
+`_load_page` serves a row stored with `extract_ok = true` as it stands, so summarizing again refuses
+the row exactly as before. The stored text is refreshed once with the admin CLI (without `--apply`
+it only lists, changing nothing):
 
 ```bash
 docker compose exec api python -m app.cli pages reread-blank
@@ -128,6 +130,36 @@ docker compose exec api python -m app.cli pages reread-blank --apply
 It lists record ids, owners and page counts (never a file name), takes `--document <id or prefix>`
 to limit it, and overwrites only a page still stored as read with no text
 (`page_text.reread_blank_pages`).
+
+### A page no renderer can read
+
+A page both renderers draw white is not always empty. Some scans carry the picture of the paper
+plus the sender's own OCR laid over it in invisible render mode, which is how a scanned PDF becomes
+searchable; when the content stream is malformed the renderer skips the picture and draws white
+while the text-showing operators still parse. The page is blank to every camera and complete to a
+text reader.
+
+Reported 2026-12-23 on our model: a record could not summarize 15 of its 23 documents, pages 91 to
+147, every one of them clinical - progress notes, a physical therapy initial evaluation, final
+reports. The reviewer said the pages look clear in the preview and open blank in the PDF itself.
+
+`backend/app/services/pdf_text_layer.py` answers such a page from the text the PDF carries, and
+only such a page: the read must have SUCCEEDED and found nothing, after Poppler, after the MuPDF
+redraw above and after the black-and-white pass. Reading the layer instead of OCR is a measured
+mistake and is not what this does - see [Rejected optimisations](#rejected-optimisations) - but
+where the drawing yields nothing there is no comparison left to lose, and the row is otherwise
+refused before any model sees it.
+
+The layer is refused unless it carries at least 40 characters and READS as text
+(`summary_checks.page_hard_to_read`, the same judgement the black-and-white pass applies to its own
+read): a sender's OCR layer can be garbage, and a garbled summary is worse than an honest refusal.
+A page answered this way records `pdf-text-layer` in `ocr_engine`.
+
+Measured read-only on the live box (2026-12-24): of 676 pages stored as read with no text across
+139 records, 317 carry 40 or more characters of their own (208 of them over 1,000), 63 carry a
+trace below the floor and 295 carry nothing either. Of 244 rows holding no readable text at all,
+210 would gain some - on that box almost all paperwork the reviewer left out of the review anyway
+(207 of 210 are General), which is why it was never reported there.
 
 ### Errored versus blank
 
@@ -155,7 +187,7 @@ call them.
 | `document_id`, `page` | The key. Unique together (`uq_page_texts_document_page`). |
 | `text` | The OCR text. Record content: never logged. |
 | `extract_ok` | False when extraction errored; true for a successful read, including a blank page. |
-| `ocr_engine` | `tesseract`. Recorded so a different engine can be compared page by page. |
+| `ocr_engine` | `tesseract`, or `pdf-text-layer` for a page answered from the text the PDF carries. Recorded so a different engine can be compared page by page. |
 | `char_count` | Length of `text`. |
 | `created_at` | When the row was first written. |
 
@@ -238,7 +270,7 @@ duplicate check can still tell errored pages from blank ones.
 | Row stored with `extract_ok = false`, and the caller passed the PDF path | OCR'd again. A success overwrites the stored failure; a new failure leaves it as it was. |
 | Row stored with `extract_ok = false`, during any later segment job | Included in the OCR pass again. |
 | Row stored with `extract_ok = true` | Never OCR'd again through the store. Nothing in the app deletes `page_texts` rows except deleting the document, so a change to the OCR settings or engine applies only to pages not yet stored. |
-| Row stored with `extract_ok = true` and no text, which Poppler draws white and MuPDF draws | Read again only by `python -m app.cli pages reread-blank --apply`; see [A page Poppler draws white](#a-page-poppler-draws-white). |
+| Row stored with `extract_ok = true` and no text, which a second reader can get something from - MuPDF draws it, or the PDF carries its text | Read again only by `python -m app.cli pages reread-blank --apply`; see [A page Poppler draws white](#a-page-poppler-draws-white) and [A page no renderer can read](#a-page-no-renderer-can-read). |
 | Two processes store the same page at once | The unique constraint rejects the second insert, which rolls back. If the second writer carried a success and the stored row is a failure, the success replaces it. A failure never overwrites anything. |
 
 ### Reads that bypass the store

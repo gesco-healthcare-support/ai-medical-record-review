@@ -220,18 +220,20 @@ For `needs_attention`, the workbench lists the rows from `attention`; the review
 excludes or re-runs them and summarizes again. Summarization problems in the output itself are
 covered in [How to troubleshoot a summary](troubleshoot-a-summary.md).
 
-When the rows say "No readable text was found" on pages that plainly have text, Poppler may have
-drawn those pages pure white. Since the redraw (`backend/app/services/page_render.py`) Summarize
-reads such rows again itself, so the reviewer summarizes again. Pages stored blank before it stay
-blank for the duplicate check and the other stages until an admin reads them again (without
-`--apply` it only lists):
+When the rows say "No readable text was found" on pages that plainly have text, no renderer could
+draw them: Poppler gives up on some malformed pages (`backend/app/services/page_render.py` draws
+them again with MuPDF), and on some scans neither renderer draws the picture while the PDF still
+carries the page's own text (`backend/app/services/pdf_text_layer.py`). Both reach a page read from
+now on. A page already stored blank stays blank for every stage, summarize included, until an
+admin reads it again (without `--apply` it only lists):
 
 ```bash
 docker compose exec api python -m app.cli pages reread-blank --document <DOCUMENT_ID>
 docker compose exec api python -m app.cli pages reread-blank --document <DOCUMENT_ID> --apply
 ```
 
-See [OCR and page text](../explanation/ocr-and-page-text.md#a-page-poppler-draws-white).
+See [OCR and page text](../explanation/ocr-and-page-text.md#a-page-poppler-draws-white) and
+[A page no renderer can read](../explanation/ocr-and-page-text.md#a-page-no-renderer-can-read).
 
 ## Verify it worked
 
