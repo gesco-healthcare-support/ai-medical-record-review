@@ -346,7 +346,8 @@ def _reading_order(pages: list[int]) -> list[int]:
 
 
 def _read_unless_stored(document_id: str, pdf_path, page: int):
-    """``(page, text, ok, engine)``, or ``(page, None, False, "")`` when the page was stored successfully by
+    """``(page, text, ok, engine)``, or ``(page, None, False, "")`` when the page was stored
+    successfully by
     another pass after this one listed it as missing.
 
     Runs on a pool thread, so it asks through its OWN short session, never the caller's (a Session is
@@ -455,7 +456,8 @@ def reread_blank_pages(
     session, document_ids: Sequence[str] = (), apply: bool = False
 ) -> list[BlankPages]:
     """Every record with pages stored as read with no text that a second reader can get something
-    from - Poppler draws them pure white but MuPDF draws ink (`page_render.drawn_blank_by_poppler_only`),
+    from - Poppler draws them pure white but MuPDF draws ink
+    (`page_render.drawn_blank_by_poppler_only`),
     or no renderer draws them but the PDF carries their text (`pdf_text_layer.has_text`). With
     `apply`, those pages are read again through `_extract` and what it finds is stored.
 
