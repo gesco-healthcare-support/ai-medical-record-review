@@ -67,7 +67,11 @@ def test_a_page_whose_pdf_carries_text_gives_that_text(tmp_path):
 
 
 def test_a_page_carrying_only_a_running_header_is_refused(tmp_path):
-    """GUARD on the floor: a page number is not the document, so the page stays blank."""
+    """GUARD: a page number is not the document, so the page stays blank.
+
+    No separate character floor does this - `page_hard_to_read` wants 60 letters, which a
+    header cannot reach. A floor was tried and removed as code no mutation could kill.
+    """
     assert pdf_text_layer.text_for_page(_pdf(tmp_path, "short"), 1) == ""
 
 
@@ -86,9 +90,16 @@ def test_a_page_with_nothing_on_it_gives_nothing(tmp_path):
 
 
 @pytest.mark.parametrize("page", [0, -1, 2])
-def test_a_page_outside_the_pdf_gives_nothing(tmp_path, page):
-    """GUARD: a page number the file does not hold is answered, not raised."""
-    assert pdf_text_layer.text_for_page(_pdf(tmp_path, "text"), page) == ""
+def test_a_page_outside_the_pdf_gives_nothing_quietly(tmp_path, caplog, page):
+    """GUARD: a page the file does not hold is answered, not raised - and WITHOUT a warning.
+
+    `has_text` is asked about pages freely, so an out-of-range page is an ordinary question, not a
+    fault. Letting the exception handler catch it answers the same "" but logs a warning every
+    time, which is how a log fills with noise nobody can act on.
+    """
+    with caplog.at_level("WARNING", logger=pdf_text_layer.logger.name):
+        assert pdf_text_layer.text_for_page(_pdf(tmp_path, "text"), page) == ""
+    assert caplog.records == []
 
 
 def test_a_file_that_will_not_open_gives_nothing_and_does_not_raise(tmp_path):

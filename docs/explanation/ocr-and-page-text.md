@@ -51,7 +51,7 @@ The rules, all in `backend/app/services/ocr.py`:
 | Optional DPI cap | `OCR_MAX_LONG_EDGE_PX` (default 0, which disables it) lowers the DPI of an oversized page so its long edge fits; it never raises the DPI. Page sizes are read once per file and cached. |
 | Render ceiling | Every render, whatever DPI was asked for, stays within `MAX_RENDER_MEGAPIXELS` (150) and a side Tesseract can read (`MAX_RENDER_SIDE_PX`, 32,000; it cannot read an image over 32,767 px on a side). `_rasterize` lowers the DPI of a page that would render past either, through `render_dpi`, and never raises it. See [A page declared too large](#a-page-declared-too-large). |
 | A page Poppler draws white | An image in which every pixel is pure white is drawn again by MuPDF at the same DPI and mode, and MuPDF's drawing replaces it only when it shows ink (`page_render.redraw_blank_pages`). A page Poppler draws with any ink is returned untouched. See [A page Poppler draws white](#a-page-poppler-draws-white). |
-| A page no renderer can read | When the read succeeded and found nothing, the text the PDF itself carries for that page is used, if it reaches 40 characters and reads as text (`pdf_text_layer.text_for_page`). The page records `pdf-text-layer` as its engine. See [A page no renderer can read](#a-page-no-renderer-can-read). |
+| A page no renderer can read | When the read succeeded and found nothing, the text the PDF itself carries for that page is used, if it reads as text (`pdf_text_layer.text_for_page`). The page records `pdf-text-layer` as its engine. See [A page no renderer can read](#a-page-no-renderer-can-read). |
 | One huge page at a time | A page that renders above `LARGE_RENDER_MEGAPIXELS` (75) is rendered and read while holding a lock (`one_large_page_at_a_time`), so a process reads one such page at a time; every other page reads in parallel as before. |
 | `--dpi` flag | Passed to Tesseract only when a page was rendered below the base DPI. At the base DPI it is omitted. |
 | Empty-page second pass | A page the default layout pass reads as empty is read again as one block of text (`--psm 6`), and that reading is kept only when it holds at least five words of three or more letters (`_FALLBACK_MIN_WORDS`). The default pass finds nothing on some grey, speckled form scans that `--psm 6` reads. A page that produced text is never read twice, and a truly blank page stays blank. |
@@ -150,16 +150,21 @@ mistake and is not what this does - see [Rejected optimisations](#rejected-optim
 where the drawing yields nothing there is no comparison left to lose, and the row is otherwise
 refused before any model sees it.
 
-The layer is refused unless it carries at least 40 characters and READS as text
-(`summary_checks.page_hard_to_read`, the same judgement the black-and-white pass applies to its own
-read): a sender's OCR layer can be garbage, and a garbled summary is worse than an honest refusal.
-A page answered this way records `pdf-text-layer` in `ocr_engine`.
+The layer is refused unless it READS as text (`summary_checks.page_hard_to_read`, the same
+judgement the black-and-white pass applies to its own read): a sender's OCR layer can be
+garbage, and a garbled summary is worse than an honest refusal. That check wants 60 letters and
+half the tokens word-like, so a running header, a stamp or a page number cannot pass it. A page
+answered this way records `pdf-text-layer` in `ocr_engine`.
 
 Measured read-only on the live box (2026-12-24): of 676 pages stored as read with no text across
-139 records, 317 carry 40 or more characters of their own (208 of them over 1,000), 63 carry a
-trace below the floor and 295 carry nothing either. Of 244 rows holding no readable text at all,
-210 would gain some - on that box almost all paperwork the reviewer left out of the review anyway
-(207 of 210 are General), which is why it was never reported there.
+139 records, 317 carry 40 or more characters of their own (208 of them over 1,000, 78 between 200
+and 1,000), 63 carry less than that and 295 carry nothing either. Of 244 rows holding no readable
+text at all, 210 would gain some - on that box almost all paperwork the reviewer left out of the
+review anyway (207 of 210 are General), which is why it was never reported there.
+
+That count used 40 characters as its proxy; the rule that shipped is the stricter readability
+check, so the true figure is lower - at least the 286 pages carrying 200 characters or more, and
+at most 317. Re-measure it with `pdf_text_layer.text_for_page` itself when convenient.
 
 ### Errored versus blank
 

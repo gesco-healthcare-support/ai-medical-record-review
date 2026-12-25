@@ -31,12 +31,15 @@ separator sheets, which this leaves alone. At row level 244 rows hold no readabl
 review anyway (207 of 210 are General), which is why it was never reported there; the reported
 record is one where the same defect fell across a block of clinical pages instead.
 
-THE RULE. The layer is used only for a page a successful read left empty, only when it carries
-enough to be worth having, and only when it READS as text - `summary_checks.page_hard_to_read`, the
-same judgement the black-and-white pass uses to decide whether its own read is trustworthy. A
-sender's OCR layer can be garbage, and a garbled summary is worse than an honest refusal. The page
-records `pdf-text-layer` as its engine, because which engine produced a page is a measured variable
-(`models.PageText`) and a layer read is not a Tesseract read.
+THE RULE. The layer is used only for a page a successful read left empty, and only when it READS
+as text - `summary_checks.page_hard_to_read`, the same judgement the black-and-white pass uses to
+decide whether its own read is trustworthy. That check wants 60 letters and half the tokens
+word-like, so it carries the floor too: a running header, a stamp or a page number cannot pass it.
+An explicit character floor was tried here and removed - a mutation showed it could never reject
+anything the readability check accepts. A sender's OCR layer can be garbage, and a garbled summary
+is worse than an honest refusal. The page records `pdf-text-layer` as its engine, because which
+engine produced a page is a measured variable (`models.PageText`) and a layer read is not a
+Tesseract read.
 """
 
 import logging
@@ -47,14 +50,10 @@ from app.services.summary_checks import page_hard_to_read
 
 logger = logging.getLogger(__name__)
 
-# Below this a layer is a running header, a stamp or a page number rather than the document. The
-# live box's blank pages split cleanly around it: 317 pages at or above, 63 below.
-_MIN_CHARS = 40
-
 
 def text_for_page(pdf_path, page_number: int) -> str:
     """The text the PDF carries for ``page_number`` (1-based), or "" when there is none worth
-    having: too little, not readable as text, or the file will not open.
+    having: it does not read as text, or the file will not open.
 
     Never raises. A page this cannot read is simply a page that stays blank, which is what it
     already was - so a failure here must not turn a readable record into a failed job.
@@ -70,7 +69,7 @@ def text_for_page(pdf_path, page_number: int) -> str:
         # No page content in the log line: this text is PHI-bearing.
         logger.warning("could not read the text layer of page %s", page_number, exc_info=True)
         return ""
-    if len(layer) < _MIN_CHARS or page_hard_to_read(layer):
+    if page_hard_to_read(layer):
         return ""
     return layer
 
