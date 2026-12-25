@@ -474,7 +474,7 @@ row, so it survives reviewer merges and splits. Writer: `backend/app/services/pa
 | `document_id` | String(36) | no | - | FK `documents.id`, indexed. | `f0f4d21dbb53` |
 | `page` | Integer | no | - | Page number in the stored PDF. UNIQUE with `document_id`. When Edit upload (D6f) puts a record's PDF together again, each page's text moves to its new number with its file (`upload_edit.move_page_texts`). | `f0f4d21dbb53` |
 | `text` | Text | no | ORM `''` | Extracted text. PHI. | `f0f4d21dbb53` |
-| `ocr_engine` | String(32) | no | ORM `'tesseract'` | The engine that produced `text`. | `f0f4d21dbb53` |
+| `ocr_engine` | String(32) | no | ORM `'tesseract'` | The engine that produced `text`: `tesseract`, or `pdf-text-layer` for a page no renderer could read, answered from the text the PDF carries. | `f0f4d21dbb53` |
 | `extract_ok` | Boolean | no | ORM `True` | Extraction succeeded. `False` with empty text = the page errored; `True` with empty text = a genuinely blank page. A later successful read replaces a `False` row. | `f0f4d21dbb53` |
 | `char_count` | Integer | no | ORM `0` | Length of `text`. | `f0f4d21dbb53` |
 | `created_at` | DateTime | no | ORM `_utcnow` | Creation time. | `f0f4d21dbb53` |

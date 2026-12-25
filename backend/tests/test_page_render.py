@@ -266,7 +266,9 @@ def _texts(document_id: str) -> dict[int, str]:
 def poppler_draws_white(monkeypatch):
     """Poppler gives up on every page; the re-read's OCR answers with the page's number."""
     monkeypatch.setattr(page_render, "convert_from_path", lambda _p, **_k: [_white("L")])
-    monkeypatch.setattr(pt, "_extract", lambda _path, page: (f"text of page {page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda _path, page: (f"text of page {page}", True, pt.ENGINE_TESSERACT)
+    )
 
 
 def test_a_dry_run_lists_the_pages_and_changes_nothing(tmp_path, poppler_draws_white):
@@ -275,7 +277,7 @@ def test_a_dry_run_lists_the_pages_and_changes_nothing(tmp_path, poppler_draws_w
     document_id = _record(path, {1: "already read", 2: "", 3: ""})
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id])
-    assert (found.blank, found.drawable, found.stored, found.skipped) == (2, [2], 0, None)
+    assert (found.blank, found.rereadable, found.stored, found.skipped) == (2, [2], 0, None)
     assert _texts(document_id) == {1: "already read", 2: "", 3: ""}
 
 
@@ -292,7 +294,7 @@ def test_apply_stores_the_text_of_the_pages_mupdf_draws(tmp_path, poppler_draws_
 
 def test_a_page_that_still_reads_nothing_is_not_stored(tmp_path, poppler_draws_white, monkeypatch):
     """GUARD: only a read that found text replaces the stored blank."""
-    monkeypatch.setattr(pt, "_extract", lambda _path, _page: ("   ", True))
+    monkeypatch.setattr(pt, "_extract", lambda _path, _page: ("   ", True, pt.ENGINE_TESSERACT))
     document_id = _record(_pdf(tmp_path, "broken"), {1: ""})
     with get_sessionmaker()() as session:
         [found] = pt.reread_blank_pages(session, [document_id], apply=True)
@@ -327,7 +329,7 @@ def test_a_page_another_reader_filled_meanwhile_is_left_as_it_is(
             assert row is not None
             row.text, row.char_count = "read meanwhile", len("read meanwhile")
             other.commit()
-        return f"text of page {page}", True
+        return f"text of page {page}", True, pt.ENGINE_TESSERACT
 
     monkeypatch.setattr(pt, "_extract", read_while_another_reader_stores)
     with get_sessionmaker()() as session:

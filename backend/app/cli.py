@@ -112,7 +112,7 @@ def _blank_line(record: page_text.BlankPages, apply: bool) -> str:
     head = f"  {record.document_id[:8]}  owner {record.owner_id}"
     if record.skipped:
         return f"{head}  {record.skipped} - skipped"
-    line = f"{head}  {len(record.drawable)} of {record.blank} blank page(s)"
+    line = f"{head}  {len(record.rereadable)} of {record.blank} blank page(s)"
     return line + (f", {record.stored} now hold text" if apply else "")
 
 
@@ -127,10 +127,10 @@ def _reread_blank(prefixes: list[str], apply: bool) -> int:
         found = page_text.reread_blank_pages(session, ids, apply=apply)
         blank = sum(record.blank for record in found)
         print(f"{blank} page(s) stored as read with no text, on {len(found)} record(s).")
-        readable = sum(bool(record.drawable) for record in found)
+        readable = sum(bool(record.rereadable) for record in found)
         print(f"{readable} record(s) have pages a second renderer reads:")
         for record in found:
-            if record.drawable or record.skipped:
+            if record.rereadable or record.skipped:
                 print(_blank_line(record, apply))
         if not apply:
             print("Dry run: nothing changed. Add --apply to read those pages again.")
