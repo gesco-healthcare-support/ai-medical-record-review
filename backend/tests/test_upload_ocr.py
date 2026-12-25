@@ -96,7 +96,7 @@ def _reading(monkeypatch) -> list[int]:
 
     def extract(_path, page):
         read.append(page)
-        return f"page {page}", True
+        return f"page {page}", True, pt.ENGINE_TESSERACT
 
     monkeypatch.setattr(pt, "_extract", extract)
     return read
@@ -164,7 +164,9 @@ def test_a_refused_queue_does_not_fail_the_upload(monkeypatch, caplog):
 
 
 def test_the_job_fills_the_page_text_store(monkeypatch):
-    monkeypatch.setattr(pt, "_extract", lambda _path, page: (f"page {page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda _path, page: (f"page {page}", True, pt.ENGINE_TESSERACT)
+    )
     doc_id = _doc(pages=4)
     tasks.ocr_uploaded_document(doc_id)
     assert _pages(doc_id) == [1, 2, 3, 4]
@@ -267,7 +269,7 @@ def test_a_round_robin_worker_takes_the_waiting_job_before_the_rest_of_the_readi
             if not pressed:
                 pressed.append(page)
                 lane.enqueue(f"{__name__}.note_what_was_stored", doc_id)
-        return f"page {page}", True
+        return f"page {page}", True, pt.ENGINE_TESSERACT
 
     monkeypatch.setattr(pt, "_extract", extract)
     queues.enqueue_upload_ocr(doc_id, 50)

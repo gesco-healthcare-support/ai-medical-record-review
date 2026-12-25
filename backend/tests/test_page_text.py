@@ -54,7 +54,11 @@ def test_population_stores_every_page_and_is_idempotent(monkeypatch):
     """
     calls = []
     monkeypatch.setattr(
-        pt, "_extract", lambda path, page: (calls.append(page), (f"page {page} text", True))[1]
+        pt,
+        "_extract",
+        lambda path, page: (calls.append(page), (f"page {page} text", True, pt.ENGINE_TESSERACT))[
+            1
+        ],
     )
     doc_id = _doc(pages=4)
 
@@ -69,7 +73,9 @@ def test_population_stores_every_page_and_is_idempotent(monkeypatch):
 
 def test_a_stored_page_is_never_re_extracted(monkeypatch):
     """The whole point: a reader hits the store, not Tesseract."""
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("stored body", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda path, page: ("stored body", True, pt.ENGINE_TESSERACT)
+    )
     doc_id = _doc(pages=1)
     with get_sessionmaker()() as session:
         pt.populate_document(session, doc_id, "/x.pdf", 1)
@@ -85,7 +91,7 @@ def test_a_stored_page_is_never_re_extracted(monkeypatch):
 def test_a_blank_page_is_stored_as_readable_but_empty(monkeypatch):
     """A film or separator sheet reads cleanly and carries no text. It must be recorded as OK, or a
     reviewer is told a page is unreadable when it is simply blank - and retrying it forever is waste."""
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", True))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", True, pt.ENGINE_TESSERACT))
     doc_id = _doc(pages=1)
     with get_sessionmaker()() as session:
         pt.populate_document(session, doc_id, "/x.pdf", 1)
@@ -100,7 +106,7 @@ def test_a_failed_page_is_recorded_as_failed_and_retried_on_read(monkeypatch):
     A cached failure must not become permanent: an errored page is often a transient Tesseract timeout,
     which is exactly why the direct extraction path retries it too.
     """
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", False))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", False, pt.ENGINE_TESSERACT))
     doc_id = _doc(pages=1)
     with get_sessionmaker()() as session:
         pt.populate_document(session, doc_id, "/x.pdf", 1)
@@ -108,7 +114,7 @@ def test_a_failed_page_is_recorded_as_failed_and_retried_on_read(monkeypatch):
         assert row.extract_ok is False
 
     # Later the page reads fine; the stored failure is replaced rather than served from cache.
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("recovered", True))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("recovered", True, pt.ENGINE_TESSERACT))
     with get_sessionmaker()() as session:
         text, report = pt.get_row_text_with_report(session, doc_id, [1], pdf_path="/x.pdf")
         assert text == "recovered"
@@ -133,7 +139,7 @@ def test_a_tesseract_timeout_is_recorded_as_failed_not_blank(monkeypatch):
     monkeypatch.setattr(ocr, "_rasterize", lambda *a, **k: [object()])
     monkeypatch.setattr(ocr, "_configured", True)  # skip _ensure_tesseract's settings read
 
-    text, ok = pt._extract("/nonexistent/synthetic.pdf", 1)
+    text, ok, engine = pt._extract("/nonexistent/synthetic.pdf", 1)
     assert text == ""
     assert ok is False, "a timed-out page must not be indistinguishable from a genuinely blank one"
 
@@ -144,12 +150,12 @@ def test_get_page_text_retries_a_page_stored_as_failed(monkeypatch):
     `get_row_text_with_report` already retries; this is the plain single-page read, which served the
     cached empty string forever instead. A cached failure must not become permanent on ANY read path.
     """
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", False))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", False, pt.ENGINE_TESSERACT))
     doc_id = _doc(pages=1)
     with get_sessionmaker()() as session:
         pt.populate_document(session, doc_id, "/x.pdf", 1)
 
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("recovered", True))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("recovered", True, pt.ENGINE_TESSERACT))
     with get_sessionmaker()() as session:
         assert pt.get_page_text(session, doc_id, 1, pdf_path="/x.pdf") == "recovered"
         row = session.scalar(select(PageText).where(PageText.document_id == doc_id))
@@ -163,12 +169,14 @@ def test_populate_reattempts_a_page_stored_as_failed(monkeypatch):
     `have` counted every stored page regardless of outcome, so one transient timeout removed a page
     from every future population of that document - the failure became permanent by omission.
     """
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", False))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("", False, pt.ENGINE_TESSERACT))
     doc_id = _doc(pages=2)
     with get_sessionmaker()() as session:
         assert pt.populate_document(session, doc_id, "/x.pdf", 2) == 2
 
-    monkeypatch.setattr(pt, "_extract", lambda path, page: (f"body{page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda path, page: (f"body{page}", True, pt.ENGINE_TESSERACT)
+    )
     with get_sessionmaker()() as session:
         assert pt.populate_document(session, doc_id, "/x.pdf", 2) == 2, (
             "failed pages must be retried"
@@ -183,7 +191,11 @@ def test_populate_reattempts_a_page_stored_as_failed(monkeypatch):
 def test_the_row_report_separates_errored_from_blank(monkeypatch):
     """The contract the duplicate check depends on. Collapsing these is how a dedup run that could not
     read a fifth of a document once presented as a clean one."""
-    outcomes = {1: ("real text", True), 2: ("", True), 3: ("", False)}
+    outcomes = {
+        1: ("real text", True, pt.ENGINE_TESSERACT),
+        2: ("", True, pt.ENGINE_TESSERACT),
+        3: ("", False, pt.ENGINE_TESSERACT),
+    }
     monkeypatch.setattr(pt, "_extract", lambda path, page: outcomes[page])
     doc_id = _doc(pages=3)
     with get_sessionmaker()() as session:
@@ -202,7 +214,9 @@ def test_pages_are_joined_in_page_order_with_optional_markers(monkeypatch):
     """Depositions need `Page N:` markers to produce one summary line per page; every other category
     must NOT see them, or the markers reach the model input and the duplicate check's similarity
     scoring gains a shared vocabulary that makes unrelated documents look alike."""
-    monkeypatch.setattr(pt, "_extract", lambda path, page: (f"body{page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda path, page: (f"body{page}", True, pt.ENGINE_TESSERACT)
+    )
     doc_id = _doc(pages=3)
     with get_sessionmaker()() as session:
         pt.populate_document(session, doc_id, "/x.pdf", 3)
@@ -227,7 +241,9 @@ def test_the_row_text_joins_stored_pages_in_ascending_order_with_no_separator(mo
     and the summarize input: a silently reordered or doubled page changes both. The pages are asked
     for out of order deliberately, so ascending output is pinned rather than assumed.
     """
-    monkeypatch.setattr(pt, "_extract", lambda path, page: (f"body{page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda path, page: (f"body{page}", True, pt.ENGINE_TESSERACT)
+    )
     doc_id = _doc(pages=3)
     with get_sessionmaker()() as session:
         pt.populate_document(session, doc_id, "/x.pdf", 3)
@@ -313,7 +329,7 @@ def test_population_uses_the_configured_pool_size(monkeypatch):
             super().__init__(max_workers=max_workers, **kw)
 
     monkeypatch.setattr(pt, "ThreadPoolExecutor", _Spy)
-    monkeypatch.setattr(pt, "_extract", lambda path, page: ("body", True))
+    monkeypatch.setattr(pt, "_extract", lambda path, page: ("body", True, pt.ENGINE_TESSERACT))
     monkeypatch.setattr(pt.get_settings(), "page_text_workers", 5, raising=False)
 
     doc_id = _doc(pages=3)
@@ -332,7 +348,9 @@ def test_population_reports_progress_as_pages_land(monkeypatch):
     reviewer to Force stop, which SIGKILLs the work-horse for what should have been a cooperative
     stop.
     """
-    monkeypatch.setattr(pt, "_extract", lambda path, page: (f"page {page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda path, page: (f"page {page}", True, pt.ENGINE_TESSERACT)
+    )
     doc_id = _doc(pages=5)
     seen = []
 
@@ -400,7 +418,7 @@ def test_a_stop_during_the_ocr_pass_returns_without_draining_the_queue(monkeypat
             # Bounded, so a regression that never reaches shutdown fails slowly instead of hanging.
             # The bound is PER HELD PAGE: at worst ~52 pages / 4 workers x 5s, about 65s.
             stopped.wait(timeout=5)
-        return f"p{page}", True
+        return f"p{page}", True, pt.ENGINE_TESSERACT
 
     class ReleasingPool(pt.ThreadPoolExecutor):
         """The pool `populate_document` builds, releasing the held readers only at shutdown - after
@@ -450,7 +468,9 @@ def test_a_stop_during_the_ocr_pass_returns_without_draining_the_queue(monkeypat
 
 def test_population_without_progress_still_works(monkeypatch):
     """GUARDS the default: `progress` is optional, so every other caller is unaffected."""
-    monkeypatch.setattr(pt, "_extract", lambda path, page: (f"page {page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda path, page: (f"page {page}", True, pt.ENGINE_TESSERACT)
+    )
     doc_id = _doc(pages=3)
     with get_sessionmaker()() as session:
         assert pt.populate_document(session, doc_id, "/x.pdf", 3) == 3
@@ -471,7 +491,10 @@ def test_a_row_read_from_an_empty_store_persists_the_page_that_failed(monkeypatc
     Pinned because the chain is three hops long across three modules and nothing else asserts the
     first one: the other row-report test populates the store up front, so it never exercises a miss.
     """
-    outcomes = {1: ("real text", True), 2: ("", False)}
+    outcomes = {
+        1: ("real text", True, pt.ENGINE_TESSERACT),
+        2: ("", False, pt.ENGINE_TESSERACT),
+    }
     monkeypatch.setattr(pt, "_extract", lambda path, page: outcomes[page])
     doc_id = _doc(pages=2)
 
@@ -530,7 +553,7 @@ def test_a_config_failure_propagates_while_any_other_failure_is_recorded(monkeyp
         raise ValueError("the page object is corrupt")
 
     monkeypatch.setattr(pt, "extract_pages_with_report", corrupt)
-    assert pt._extract("/x.pdf", 3) == ("", False)
+    assert pt._extract("/x.pdf", 3) == ("", False, pt.ENGINE_TESSERACT)
 
 
 def test_a_failed_extraction_never_overwrites_text_already_stored():
@@ -591,7 +614,9 @@ def test_a_first_read_of_a_page_stores_what_it_extracted(monkeypatch):
     same page and only the first of them pays for OCR.
     """
     doc_id = _doc()
-    monkeypatch.setattr(pt, "_extract", lambda _path, page: (f"fresh body {page}", True))
+    monkeypatch.setattr(
+        pt, "_extract", lambda _path, page: (f"fresh body {page}", True, pt.ENGINE_TESSERACT)
+    )
 
     with get_sessionmaker()() as session:
         assert pt.get_page_text(session, doc_id, 1, pdf_path="/x.pdf") == "fresh body 1"
@@ -613,7 +638,7 @@ def test_pages_absent_from_the_store_are_extracted_when_a_pdf_is_available(monke
 
     def fake_extract(_path, page):
         extracted.append(page)
-        return f"extracted {page}", True
+        return f"extracted {page}", True, pt.ENGINE_TESSERACT
 
     monkeypatch.setattr(pt, "_extract", fake_extract)
     with get_sessionmaker()() as session:
@@ -673,7 +698,7 @@ def test_a_fresh_failure_leaves_a_stored_failure_as_it_stands(monkeypatch):
     doc_id = _doc()
     with get_sessionmaker()() as session:
         pt._store(session, doc_id, 4, "partial text", ok=False)
-    monkeypatch.setattr(pt, "_extract", lambda _path, _page: ("", False))
+    monkeypatch.setattr(pt, "_extract", lambda _path, _page: ("", False, pt.ENGINE_TESSERACT))
 
     with get_sessionmaker()() as session:
         assert pt.get_page_text(session, doc_id, 4, pdf_path="/x.pdf") == ""
@@ -729,7 +754,7 @@ def test_a_page_another_pass_stored_meanwhile_is_not_read_again(monkeypatch):
                 for p in range(1, 7):
                     if p != page:
                         pt._store(other, doc_id, p, f"page {p} from the other pass", ok=True)
-        return f"page {page} text", True
+        return f"page {page} text", True, pt.ENGINE_TESSERACT
 
     monkeypatch.setattr(pt, "_extract", read_and_let_the_other_pass_finish)
     with get_sessionmaker()() as session:
@@ -762,7 +787,7 @@ def test_two_passes_over_one_record_at_once_read_each_page_about_once(monkeypatc
         with lock:
             reads.append(page)
         time.sleep(0.04)
-        return f"page {page} text", True
+        return f"page {page} text", True, pt.ENGINE_TESSERACT
 
     monkeypatch.setattr(pt, "_extract", slow_read)
     errors = []
