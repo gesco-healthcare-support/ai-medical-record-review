@@ -373,7 +373,7 @@ def test_a_reading_pass_stops_when_the_file_changes_under_it(monkeypatch):
 
     def extract(pdf_path, page):
         read.append(page)
-        return f"page {page}", True
+        return f"page {page}", True, page_text.ENGINE_TESSERACT
 
     monkeypatch.setattr(page_text, "_extract", extract)
 
@@ -389,7 +389,11 @@ def test_a_reading_pass_stops_when_the_file_changes_under_it(monkeypatch):
 def test_a_reading_of_the_records_own_file_stores_every_page(monkeypatch):
     """GUARD: with the file unchanged every page is stored, as before."""
     doc_id = _plain_document(3)
-    monkeypatch.setattr(page_text, "_extract", lambda pdf_path, page: (f"page {page}", True))
+    monkeypatch.setattr(
+        page_text,
+        "_extract",
+        lambda pdf_path, page: (f"page {page}", True, page_text.ENGINE_TESSERACT),
+    )
 
     with get_sessionmaker()() as session:
         stored = page_text.populate_document(
