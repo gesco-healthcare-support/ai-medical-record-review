@@ -261,7 +261,9 @@ front of the combined pages.
 ### Bodies
 
 - Ordinary sentence case, with acronyms kept in capitals (an allowlist, plus any token with a digit
-  or no vowel); organisation names and towns in title case (`house_style.py`).
+  or no vowel, and a compound whose sides both qualify); organisation names and towns in title case
+  (`house_style.py`). The allowlist is drawn from the records: a token the pages print in capitals
+  and essentially never in lower case is an abbreviation, not a shouted word.
 - One paragraph, except depositions, which are grouped by transcript pages.
 - Only point labels are bold in the model's output, written `**Label**:`, and every label is in
   title case (`**History of Present Illness**:`, `house_style.title_case_labels()`), stored
