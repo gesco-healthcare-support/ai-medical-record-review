@@ -4370,6 +4370,11 @@ def test_a_credential_closing_the_name_turns_it_first_name_first(title, expected
         "CITY CLINIC, WESTSIDE. PROGRESS NOTE",
         # GUARD. A suffix is not a credential.
         "WALKER, OWEN A. JR. CITY CLINIC",
+        # GUARD. Not a credential in the first slot either: a facility with a site reads the
+        # same way round as the two-credential shape.
+        "WALKER CLINIC, OWEN JAMES, M.D.",
+        # GUARD. A suffix is not a given name, so there is nothing to put in front.
+        "WALKER, JR MD. CITY CLINIC",
     ],
 )
 def test_a_credential_closing_the_name_leaves_other_titles_alone(title):
