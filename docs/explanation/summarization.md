@@ -571,7 +571,15 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   them is not one, so `STEVEN DOE`, `UNITED HEALTH` and `STE. MARIE` stay (until 2026-11-23 the
   first name of every author called Steve, Steven, Stephen or Stella was taken out as a suite, on
   both models and in titles a reviewer typed). Its `tidy_author_and_facility()` step
-  turns a `SURNAME, GIVEN NAMES, CREDENTIAL` author into `GIVEN NAMES SURNAME, CREDENTIAL`, and cuts a
+  turns a `SURNAME, GIVEN NAMES, CREDENTIAL` author into `GIVEN NAMES SURNAME, CREDENTIAL`. Three
+  shapes of the same mistake are read: that one, `SURNAME CREDENTIAL, GIVEN` (a hospital system's
+  signature), and - since 2026-12-28 - `SURNAME, GIVEN CREDENTIAL` with one comma, and the same
+  opening carrying a credential in BOTH places, which is reduced to one
+  (`_credential_closes_the_name()`). What makes the last two safe to turn round is the credential:
+  nobody writes `<GIVEN>, <SURNAME> M.D.`, so a comma in front of a name a credential closes is the
+  surname-first comma. Without one the title is left alone, because `SMITH, JOHN` is also how a
+  records list writes a name. A replay over every stored title changed 46; of the 11 a reviewer had
+  retyped, all 11 came closer to the reviewer's own and none went further. It also cuts a
   listed health system (`_HEALTH_SYSTEMS`, today Kaiser Permanente and Concentra) down to its name,
   dropping the branch, department or place after it, and drops a facility that is only the author's
   own name with credential and corporate words (`_without_own_practice()`, as in

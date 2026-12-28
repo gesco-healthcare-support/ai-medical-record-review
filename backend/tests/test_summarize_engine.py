@@ -4322,6 +4322,61 @@ def test_a_credential_after_the_surname_rule_leaves_other_titles_alone(title):
     assert se.tidy_title(title) == title
 
 
+# --- a credential closing the name, and a credential in both places -----------------------------
+# A reviewer, 2026-12-28, on two titles from one record: "<SURNAME>, <GIVEN> MD. <FACILITY>" and
+# "<SURNAME> MD, <GIVEN> <MIDDLE>, M.D." - "Write names first-last with one credential." Neither
+# reached the shapes above: the first has one comma, the second a credential in both places and a
+# middle NAME where only an initial was allowed. All names here are invented.
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # the reported shapes
+        ("WALKER, TIMOTHY MD. CITY HOSPITAL", "TIMOTHY WALKER, MD. CITY HOSPITAL"),
+        ("WALKER MD, OWEN JAMES, M.D.", "OWEN JAMES WALKER, M.D."),
+        # a middle initial, with and without its period
+        ("WALKER, MARIA L. PT. CITY THERAPY", "MARIA L. WALKER, PT. CITY THERAPY"),
+        ("WALKER MD, LINH T., M.D.", "LINH T. WALKER, M.D."),
+        # the credential already spelled with periods, and a particled surname
+        ("DE LA CRUZ, MARIA PA-C. CITY CLINIC", "MARIA DE LA CRUZ, PA-C. CITY CLINIC"),
+        # the author alone, and the rest of the title carried through untouched
+        ("WALKER, ANNA RN", "ANNA WALKER, RN"),
+        (
+            "WALKER, OWEN MD. CITY CLINIC, WESTSIDE. PROGRESS NOTE",
+            "OWEN WALKER, MD. CITY CLINIC, WESTSIDE. PROGRESS NOTE",
+        ),
+    ],
+)
+def test_a_credential_closing_the_name_turns_it_first_name_first(title, expected):
+    """DEMONSTRATES: a credential marks the end of the name, so the comma before it is the
+    surname-first comma."""
+    assert se.tidy_title(title) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # GUARD. No credential, so the comma proves nothing: "WALKER, OWEN" could be two people,
+        # and "SMITH, JOHN" is how a records list writes one.
+        "WALKER, OWEN. PROGRESS NOTE",
+        "WALKER, OWEN JAMES. CITY HOSPITAL. NOTE",
+        # GUARD. Already first-name-first: a whole name is not a surname.
+        "ANNA WALKER, M.D. CITY CLINIC",
+        "ANNA WALKER MD, OWEN JAMES, M.D.",
+        # GUARD. A town and its state read as "<something>, <two letters>." and must not move.
+        "SAN DIEGO, CA. CITY CLINIC",
+        # GUARD. A facility with a site, which is the commonest second comma in a title.
+        "CITY CLINIC, WESTSIDE. PROGRESS NOTE",
+        # GUARD. A suffix is not a credential.
+        "WALKER, OWEN A. JR. CITY CLINIC",
+    ],
+)
+def test_a_credential_closing_the_name_leaves_other_titles_alone(title):
+    """GUARD: every title here came out of `tidy_title` unchanged before the rule existed."""
+    assert se.tidy_title(title) == title
+
+
 # --- a surname-first author the RECORD proves is written first name first ------------------------
 # The senior reviewer, 2026-11-10: "occasionally the names would be Last Name, First Name instead of
 # First Name, Last Name". All names here are invented.
