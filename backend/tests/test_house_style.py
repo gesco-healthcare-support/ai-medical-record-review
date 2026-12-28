@@ -120,6 +120,9 @@ def test_an_acronym_keeps_its_capitals(given, expected):
         ),
         # A compound whose halves are an allowlisted acronym and a single letter.
         ("Labs: U/L ratio normal, PT/INR stable.", "Labs: U/L ratio normal, PT/INR stable."),
+        # Inside a RUN, where the lone-short-token rule cannot reach it: the single letter
+        # is what carries "U/L", since "U" is a vowel and "L" alone is not the token.
+        ("U/L RATIO WAS NORMAL.", "U/L ratio was normal."),
         # Abbreviations the live records print in capitals and never in lower case.
         ("AAROM OF THE SHOULDER was limited.", "AAROM of the shoulder was limited."),
         ("ORDERED DME FOR HOME USE.", "Ordered DME for home use."),
