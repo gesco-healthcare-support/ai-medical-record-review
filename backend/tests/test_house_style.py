@@ -103,6 +103,56 @@ def test_an_acronym_keeps_its_capitals(given, expected):
     assert recase(given) == expected
 
 
+# A reviewer, 2026-12-28, on one spine record's summaries: "Medical abbreviations were lowercased
+# or treated as words ("tlif", "Cnii-xii", "Perrla, eomi", "Silt") ... Keep medical abbreviations in
+# capitals, or spell them out." Each of these reproduced on the deployed pass.
+@pytest.mark.parametrize(
+    "given,expected",
+    [
+        # The reported sentences, in the shape they reached him.
+        (
+            "CN II-XII intact. PERRLA and EOMI. SILT in all dermatomes.",
+            "CN II-XII intact. PERRLA and EOMI. SILT in all dermatomes.",
+        ),
+        (
+            "Status post L4-5 TLIF with instrumentation.",
+            "Status post L4-5 TLIF with instrumentation.",
+        ),
+        # A compound whose halves are an allowlisted acronym and a single letter.
+        ("Labs: U/L ratio normal, PT/INR stable.", "Labs: U/L ratio normal, PT/INR stable."),
+        # Inside a RUN, where the lone-short-token rule cannot reach it: the single letter
+        # is what carries "U/L", since "U" is a vowel and "L" alone is not the token.
+        ("U/L RATIO WAS NORMAL.", "U/L ratio was normal."),
+        # Abbreviations the live records print in capitals and never in lower case.
+        ("AAROM OF THE SHOULDER was limited.", "AAROM of the shoulder was limited."),
+        ("ORDERED DME FOR HOME USE.", "Ordered DME for home use."),
+        ("PICC LINE PLACED without complication.", "PICC line placed without complication."),
+    ],
+)
+def test_a_medical_abbreviation_keeps_its_capitals(given, expected):
+    assert recase(given) == expected
+
+
+def test_a_slash_compound_still_answers_for_the_whole_token():
+    # GUARD. "MG" is a unit, and a slash compound is DEFINITIVE, so the unit keeps recasing even
+    # though "DL" on its own would qualify.
+    assert recase("TAKES 10 MG/DL DAILY.") == "Takes 10 mg/dl daily."
+
+
+def test_a_hyphen_compound_may_only_add():
+    # GUARD. "ST" is a short word, so it cannot qualify; letting the hyphen compound ANSWER would
+    # lowercase an ECG finding the no-vowel test already keeps.
+    assert recase("ST-T WAVE CHANGES were noted.") == "ST-T wave changes were noted."
+
+
+def test_an_ordinary_word_printed_in_capitals_is_still_recased():
+    # The rule that reads the live records could have been "keep anything the record prints only in
+    # capitals". Measured, that would have kept LEG, FOOT, HAND, HEART and NOTES, because a form
+    # heading prints them and the prose never does. Only abbreviations are allowlisted.
+    assert recase("PAIN IN THE LEG AND FOOT.") == "Pain in the leg and foot."
+    assert recase("REVIEWED THE PROGRESS NOTES.") == "Reviewed the progress notes."
+
+
 def test_the_number_in_a_measurement_is_never_touched():
     # The whole point of the ROM rule is that the value is copied exactly; the transform must not be
     # the thing that changes it.
