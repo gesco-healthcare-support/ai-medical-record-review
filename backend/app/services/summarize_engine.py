@@ -2725,8 +2725,66 @@ _CREDENTIAL_AFTER_SURNAME = re.compile(
     re.S | re.I,
 )
 _RESIDENT = frozenset({"RES", "RESIDENT"})
+# TWO MORE SHAPES OF THE SAME MISTAKE, both reported by a reviewer on 2026-12-28, both from one
+# record: "YEUNG, TIMOTHY MD. <FACILITY>" and "YE MD, DONALD YANDONG, M.D." - "Write names
+# first-last with one credential, and spell the same provider the same way on every document."
+#
+# Neither reached the two shapes above. The first has ONE comma, so `_SURNAME_FIRST` (which needs
+# two) never saw it, and the credential sits after the GIVEN name rather than after the surname.
+# The second has the credential in BOTH places and a middle NAME where the shape above allows only
+# an initial, so its tail was not the end of an element.
+#
+# A credential is what makes each safe to turn round: nobody writes "<GIVEN>, <SURNAME> M.D.", so
+# a comma in front of a name that a credential closes is the surname-first comma.
+#
+# Measured read-only over all 27,576 stored titles (2026-12-28): 9 titles match the first shape and
+# 6 the second. Of the 15, four had been retyped by a reviewer, and the rewrite moves all four
+# CLOSER to what they typed, none further.
+_CREDENTIAL_CLOSES_THE_NAME = re.compile(
+    r"(?P<surname>[^,.]{1,60}), (?P<given>[A-Z][A-Z'\-]{1,24}(?: [A-Z][A-Z'\-]{0,24}\.?)?)"
+    r" (?P<credential>[A-Z.\-]{2,12}?)(?:\.(?P<rest>(?: .*)?)|$)",
+    re.S,
+)
+_CREDENTIAL_TWICE = re.compile(
+    r"(?P<surname>[^,.]{1,60}) (?P<first>[^ ,]{1,12}), (?P<given>[A-Z][A-Z'\-]{1,24}"
+    r"(?: [A-Z][A-Z'\-]{0,24}\.?)?), (?P<second>[A-Z.\-]{2,12}\.?)(?P<rest>(?: .*)?)$",
+    re.S,
+)
 # What may follow the author element: the next element, the end, or the stored decoration.
 _ELEMENT_END = re.compile(r"(?:\.(?: |$)| \[| \(|$)", re.S)
+
+
+def _a_credential(word: str) -> bool:
+    """Is this token a credential, with or without its periods and trailing comma?"""
+    bare = word.rstrip(",.")
+    return bool(bare.upper() in _RESIDENT or _CREDENTIAL.fullmatch(bare + "."))
+
+
+def _given_name_first(surname: str, given: str, credential: str, rest: str) -> str | None:
+    """``GIVEN SURNAME, CREDENTIAL`` when the two halves really are a surname and given names."""
+    if not (_is_surname(surname) and _is_given_names(given)):
+        return None
+    return f"{given} {surname}, {credential}{rest or ''}"
+
+
+def _credential_closes_the_name(title: str) -> str:
+    """``title`` with a ``SURNAME, GIVEN CREDENTIAL.`` opening turned round, or the same opening
+    carrying a credential in BOTH places reduced to one. Anything else is returned unchanged."""
+    match = _CREDENTIAL_TWICE.fullmatch(title)
+    if match and _a_credential(match["first"]) and _a_credential(match["second"]):
+        turned = _given_name_first(match["surname"], match["given"], match["second"], match["rest"])
+        if turned:
+            return turned
+    match = _CREDENTIAL_CLOSES_THE_NAME.fullmatch(title)
+    if match and _a_credential(match["credential"]):
+        # The period that closed the credential is kept; an author element that ENDS on its
+        # credential never had one.
+        rest = match["rest"]
+        closed = match["credential"] + ("." if rest is not None else "")
+        turned = _given_name_first(match["surname"], match["given"], closed, rest or "")
+        if turned:
+            return turned
+    return title
 
 
 def _credential_after_surname(title: str) -> str:
@@ -2734,7 +2792,7 @@ def _credential_after_surname(title: str) -> str:
     CREDENTIAL`` - see the note above. Anything else is returned unchanged."""
     match = _CREDENTIAL_AFTER_SURNAME.fullmatch(title)
     if not match:
-        return title
+        return _credential_closes_the_name(title)
     surname, credential, given, middle, dot, rest = match.group(
         "surname", "credential", "given", "middle", "dot", "rest"
     )
@@ -2743,7 +2801,7 @@ def _credential_after_surname(title: str) -> str:
     # A middle initial's period can also be the one that ends the element ("THOMAS J. <FACILITY>").
     ends = _ELEMENT_END.match(rest) or (dot and rest.startswith(" "))
     if not (is_credential and ends and _is_surname(surname) and _is_given_names(given)):
-        return title
+        return _credential_closes_the_name(title)
     name = f"{given} {middle}{dot or ''} {surname}" if middle else f"{given} {surname}"
     if dot and rest.startswith(" ") and not credential.endswith("."):
         credential += "."
