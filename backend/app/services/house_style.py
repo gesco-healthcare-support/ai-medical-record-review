@@ -207,6 +207,56 @@ _ACRONYMS = frozenset(
         "RN",
         "LVN",
         "LCSW",
+        # Added 2026-12-28 from the live records, after a reviewer reported "tlif", "Cnii-xii",
+        # "Perrla, eomi" and "Silt" in one spine record's summaries. Found by asking the pages
+        # rather than guessing: a token the records print in CAPITALS and essentially never in
+        # lower case (at most one record in twenty) is an abbreviation, not a shouted word. 97
+        # such tokens came out lower case in about 300 of the box's summaries. Kept here are the
+        # ones that are clinical abbreviations and seen in two or more summaries; left out are
+        # brand names (a drug reads "Prevacid", not "PREVACID"), ordinary words a lab report
+        # happens to print in capitals (GLOBULIN, GENOTYPE, CANDIDA), and "SUBSEQ", which wants
+        # expanding rather than capitalising.
+        "AAROM",
+        "APB",
+        "BIRADS",
+        "COAG",
+        "DME",
+        "EDC",
+        "EIP",
+        "EOMI",
+        "EPL",
+        "FDI",
+        "GLU",
+        "IASTM",
+        "IFC",
+        "INR",
+        "IOP",
+        "ITB",
+        "LAQ",
+        "PCOS",
+        "PERRL",
+        "PERRLA",
+        "PICC",
+        "POC",
+        "RNA",
+        "SAQ",
+        "SARS",
+        "SDI",
+        "SILT",
+        "STEMI",
+        "TFES",
+        "TLIF",
+        "TPO",
+        "VMO",
+        # Cranial nerves are written as a roman numeral range, "CN II-XII". I, II, III, IV, V and
+        # X are a single letter, a repeated one or already here; these are the rest. Kept short on
+        # purpose: a wider roman-numeral test would read LID, MIX and DIM as numbers.
+        "VI",
+        "VII",
+        "VIII",
+        "IX",
+        "XI",
+        "XII",
     }
 )
 
@@ -308,19 +358,33 @@ _LONE_MIN_LETTERS = 4
 _SENTENCE_START = re.compile(r"(?:^|[.!?:;]|\*\*)\s*$")
 
 
+def _part_of_a_compound(piece: str) -> bool:
+    """Does one side of a compound keep its capitals? A single letter does: it is an initial or a
+    unit ("U/L", "W/C"), never a word, and it is only ever asked inside a compound."""
+    return len(piece) == 1 or _is_acronym(piece)
+
+
 def _is_acronym(word: str) -> bool:
     """True for a token that keeps its capitals: an allowlisted acronym or state code, a token
     carrying a digit or no vowel, or a compound whose parts all qualify.
 
     The compound case matters: "EMG/NCS" is not in the list itself, and lowercasing half of it would
     read as a typo in a medico-legal document.
+
+    A slash or ampersand compound ANSWERS for the whole token, so "MG/DL" stays lower case on the
+    strength of its "MG". A HYPHEN one can only add: "ST-T" keeps its capitals through the no-vowel
+    test below, and would lose them if "ST" (a short word) were allowed to answer for it. The
+    hyphen case is what reads a cranial nerve range, "CN II-XII".
     """
     bare = word.rstrip(".,")
     if word in _ACRONYMS or bare in _ACRONYMS or bare in _STATE_CODES:
         return True
     pieces = [p for p in re.split(r"[/&]", bare) if p]
     if len(pieces) > 1:
-        return all(_is_acronym(p) for p in pieces)
+        return all(_part_of_a_compound(p) for p in pieces)
+    hyphenated = [p for p in bare.split("-") if p]
+    if len(hyphenated) > 1 and all(_part_of_a_compound(p) for p in hyphenated):
+        return True
     if any(ch.isdigit() for ch in bare):
         return True
     letters = re.sub(r"[^A-Z]", "", bare)

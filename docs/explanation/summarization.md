@@ -829,8 +829,11 @@ raw body before the audit (so the audit reads what a reader will see) and on any
   state code ("San Diego, CA"); a lone capitalised word of four or more letters becomes title case.
   An acronym keeps its capitals wherever it stands: an allowlisted one (`_ACRONYMS`), a state code
   (`_STATE_CODES`), or any token carrying a digit ("L4-L5", "COVID-19") or no vowel ("PTSD", "LLC"),
-  except titles and units such as "Dr." and "mg" (`_SHORT_WORDS`). It is never applied to a title,
-  which is ALL CAPS by design.
+  except titles and units such as "Dr." and "mg" (`_SHORT_WORDS`). A compound qualifies when each
+  side does, counting a single letter ("U/L", "PT/INR"); a slash or ampersand compound answers for
+  the whole token, so "MG/DL" still recases, while a hyphenated one can only add, which is what
+  keeps a cranial nerve range ("CN II-XII") and leaves "ST-T" to the no-vowel test. It is never
+  applied to a title, which is ALL CAPS by design.
 - `title_case_labels()`: every point label - a bold span marked as one by its colon, `**X**:` or
   `**X:**` - in title case: each word written in lower case gets a capital, except the joining
   words ("of", "and", "the" ...) inside it, so `**History of present illness**:` becomes
