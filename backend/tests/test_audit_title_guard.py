@@ -161,7 +161,7 @@ def test_a_real_correction_is_still_stored(monkeypatch):
         (
             "JANE ROE, MD.",
             "Infectious Disease Progress Note",
-            "JANE ROE, MD. INFECTIOUS DISEASE PROGRESS NOTE",
+            "JANE ROE, M.D. INFECTIOUS DISEASE PROGRESS NOTE",
         ),
         ("JANE ROE, M.D.", "Progress Notes 08/07/2022", "JANE ROE, M.D. PROGRESS NOTES"),
     ],
@@ -174,9 +174,11 @@ def test_a_generated_title_is_repaired_from_the_row_title(generated, row_title, 
 @pytest.mark.parametrize(
     ("generated", "row_title"),
     [
-        # a row title that names no document leaves the author as it is
-        ("JANE ROE, MD", "-"),
-        ("JANE ROE, MD", "Jane Roe"),
+        # a row title that names no document leaves the author as it is. Written PA-C because
+        # a house credential is respelled by `with_credentials_spelled` (2026-12-29), which is a
+        # change of its own and would make this guard test two things at once.
+        ("JANE ROE, PA-C", "-"),
+        ("JANE ROE, PA-C", "Jane Roe"),
         # a title that names its document already, a deposition's included
         ("JANE ROE, M.D. ACME CLINIC. PROGRESS NOTE", "Progress Note"),
         ("DEPOSITION OF JANE ROE, M.D.", "Deposition Transcript"),

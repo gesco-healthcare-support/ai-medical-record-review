@@ -4304,7 +4304,6 @@ def test_a_credential_after_the_surname_is_turned_first_name_first(title, expect
         # a second credential or a degree after the comma, not a given name
         "WALKER PT, OCS. CITY THERAPY. PT NOTE",
         "WALKER PT, MSPT. CITY THERAPY. PT NOTE",
-        "WALKER DO, MD. CITY CLINIC.",
         "WALKER PT, CHT. CITY THERAPY.",
         # not a credential before the comma
         "WALKER CLINIC, OWEN. NOTE",
@@ -4320,6 +4319,15 @@ def test_a_credential_after_the_surname_is_turned_first_name_first(title, expect
 def test_a_credential_after_the_surname_rule_leaves_other_titles_alone(title):
     """GUARD: every title here came out of `tidy_title` unchanged before the rule existed."""
     assert se.tidy_title(title) == title
+
+
+def test_two_credentials_are_not_a_surname_and_a_given_name():
+    """GUARD: "WALKER DO, MD." is a surname with two credentials, not a name to turn round.
+
+    It sits apart from the list above because the house spelling now rewrites its credential
+    (2026-12-29), so `tidy_title` no longer returns it untouched - but the AUTHOR is unchanged,
+    which is what this rule is about."""
+    assert se.tidy_title("WALKER DO, MD. CITY CLINIC.") == "WALKER DO, M.D. CITY CLINIC."
 
 
 # --- a credential closing the name, and a credential in both places -----------------------------
