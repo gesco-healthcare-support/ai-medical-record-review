@@ -104,8 +104,9 @@ export const PdfViewer = forwardRef<PdfViewerHandle, { documentId: string; filen
     const rotateBy = useCallback((delta: number) => {
       const app = viewerApp();
       const viewer = app?.pdfViewer;
-      if (!app || !viewer?.pagesCount) return; // still booting: nothing to turn
+      if (!app || !viewer) return; // still booting
       const page = app.page || 1;
+      // No view means the document is not open yet, or pdf.js has not built that page: nothing to turn.
       const view = viewer.getPageView?.(page - 1);
       if (!view) return;
       view.update({ rotation: ((((view.rotation ?? 0) + delta) % 360) + 360) % 360 });
