@@ -422,3 +422,33 @@ def test_the_agency_is_dropped_through_tidy_title():
         "JANE SMITH, M.D. STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION. "
         "PRIMARY TREATING PHYSICIAN'S PROGRESS REPORT"
     ).startswith("JANE SMITH, M.D. PRIMARY TREATING")
+
+
+def test_a_facility_whose_name_begins_with_the_agency_is_kept():
+    """GUARD: a listed name may only be followed by ANOTHER agency name, never by real words."""
+    assert (
+        se.without_agencies(
+            "JANE SMITH, M.D. STATE OF CALIFORNIA REHABILITATION CENTER. PROGRESS REPORT"
+        )
+        == "JANE SMITH, M.D. STATE OF CALIFORNIA REHABILITATION CENTER. PROGRESS REPORT"
+    )
+    # ...but two agency names written as one still go.
+    assert (
+        se.without_agencies(
+            "JANE SMITH, M.D. STATE OF CALIFORNIA DEPARTMENT OF INDUSTRIAL RELATIONS. PROGRESS REPORT"
+        )
+        == "JANE SMITH, M.D. PROGRESS REPORT"
+    )
+
+
+def test_the_agency_in_the_first_or_last_slot_is_left_alone():
+    """GUARD: dropping either would take the author or the document type with it.
+
+    The model does sometimes put the letterhead where the type goes, and a title that loses its
+    last element says nothing at all about what the document is."""
+    author = "STATE OF CALIFORNIA. VALLEY CLINIC. PROGRESS REPORT"
+    assert se.without_agencies(author) == author
+    last = "JANE SMITH, M.D. VALLEY CLINIC. STATE OF CALIFORNIA"
+    assert se.without_agencies(last) == last
+    # A line with nothing but a document type is not two elements to rejoin.
+    assert se.without_agencies("PROGRESS REPORT") == "PROGRESS REPORT"

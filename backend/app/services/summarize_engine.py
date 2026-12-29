@@ -4193,20 +4193,20 @@ _AGENCIES = (
     "WORKERS' COMPENSATION APPEALS BOARD",
     "DEPARTMENT OF INDUSTRIAL RELATIONS",
 )
-_AGENCY_JOINS = re.compile(r"^(?:AND|OF|THE|[-,/])$")
 
 
 def _is_agency(piece: str) -> bool:
-    """Is this comma piece nothing but the name of the agency that prints the form?"""
+    """Is this comma piece nothing but the name of the agency that prints the form?
+
+    "STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION" is one agency written as two, so a
+    listed name may be followed by another; anything else after it makes the element a real
+    facility whose name happens to start that way, and it is kept."""
     rest = piece.upper().strip(" .,")
     for name in _AGENCIES:
         if rest == name:
             return True
-        if rest.startswith(name + " "):
-            tail = rest[len(name) :].strip()
-            # "STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION" is one agency, not two.
-            if _is_agency(tail) or all(_AGENCY_JOINS.match(w) for w in tail.split()):
-                return True
+        if rest.startswith(name + " ") and _is_agency(rest[len(name) :]):
+            return True
     return False
 
 
