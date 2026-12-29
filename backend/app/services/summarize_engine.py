@@ -4168,16 +4168,98 @@ def without_places(line: str) -> str:
     return line if out == stripped else lead + out + trail
 
 
+# THE AGENCY THAT PRINTS THE FORM IS NOT THE FACILITY, 2026-12-24. A reviewer, on a PR-2: "STATE OF
+# CALIFORNIA DIVISION OF WORKERS' COMPENSATION was used as the facility ... The agency name printed
+# on a state form is not the facility." California prints its own name across the top of every DWC
+# form - the PR-2, the RFA, the 5021 - so the letterhead TITLE_PROMPT sends the model to is the
+# state's, not the clinic's, and the clinic's own name is often further down the page or absent.
+#
+# Measured over every stored summary title on the live box, 2026-12-29: 183 name an agency in a
+# facility slot. Of the 59 a reviewer retyped, 42 took the agency out and 17 kept it, and the split
+# by category says why the two differ - a progress report removes it 15 to 2, a legal filing 23 to
+# 8, while a Request for Authorization KEEPS it 5 to 3, because there the form IS the DWC's and its
+# name belongs to the document. The last element is the document type and is never touched here
+# (`without_places` draws the same line), so "REQUEST FOR AUTHORIZATION" and "DWC FORM RFA" are
+# safe; only an element that is NOTHING BUT the agency goes.
+#
+# An insurer was measured beside it and NOT taken out: 76 titles name one, and of the 12 retyped
+# the reviewer kept it 12 times. They sit in categories 15 and 10, where the insurer or its
+# administrator IS who issued the document.
+_AGENCIES = (
+    "STATE OF CALIFORNIA",
+    "DIVISION OF WORKERS COMPENSATION",
+    "DIVISION OF WORKERS' COMPENSATION",
+    "WORKERS COMPENSATION APPEALS BOARD",
+    "WORKERS' COMPENSATION APPEALS BOARD",
+    "DEPARTMENT OF INDUSTRIAL RELATIONS",
+)
+
+
+def _is_agency(piece: str) -> bool:
+    """Is this comma piece nothing but the name of the agency that prints the form?
+
+    "STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION" is one agency written as two, so a
+    listed name may be followed by another; anything else after it makes the element a real
+    facility whose name happens to start that way, and it is kept."""
+    rest = piece.upper().strip(" .,")
+    for name in _AGENCIES:
+        if rest == name:
+            return True
+        if rest.startswith(name + " ") and _is_agency(rest[len(name) :]):
+            return True
+    return False
+
+
+def _without_agency_in(element: str) -> str:
+    """An element without its agency comma pieces ("" when it is nothing else)."""
+    return ", ".join(p for p in element.split(", ") if not _is_agency(p))
+
+
+# ...and the exception the same measurement found. On a document the agency itself ISSUES or
+# RECEIVES - an Application for Adjudication, a Declaration of Readiness, an award or an order, a
+# Request for Authorization on the DWC's own form - the agency is not stray letterhead, it is who
+# the document is for, and a reviewer keeps it. Before this list the rule moved category 7 and 10
+# titles the wrong way 9 times; those are the only categories it ever harmed. The document type is
+# the last element, so the test costs nothing extra.
+_AGENCY_DOCUMENTS = re.compile(
+    r"\b(?:application\s+for\s+adjudication|declaration\s+of\s+readiness|request\s+for\s+"
+    r"authorization|minutes\s+of\s+hearing|notice\s+of\s+hearing|findings\s+and\s+award|"
+    r"compromise\s+and\s+release|stipulat\w+\s+with\s+request|petition|\blien\b|"
+    r"\baward\b|\bappeal\b|\border\b)\b",
+    re.I,
+)
+
+
+def without_agencies(line: str) -> str:
+    """A header line without a facility element that only names the agency printing the form.
+
+    The author (the first element) and the document type (the last) are left alone, exactly as
+    `without_places` leaves them, and a document the agency itself issues or receives keeps it -
+    see the note above."""
+    stripped = (line or "").strip()
+    if not stripped:
+        return line
+    lead, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+    end = "." if stripped.endswith(".") else ""
+    elements = title_elements(stripped.rstrip(" ."))
+    if len(elements) < 3 or _AGENCY_DOCUMENTS.search(elements[-1]):
+        return line
+    kept = [k for k in (_without_agency_in(e) for e in elements[1:-1]) if k]
+    out = ". ".join([elements[0], *kept, elements[-1]]) + end
+    return line if out == stripped else lead + out + trail
+
+
 def tidy_title(title: str) -> str:
     """The deterministic clean-up every generated and every delivered title goes through: no
     license number (`without_license_numbers`), no date (`without_dates`), no bar
     (`without_bars`), no credential running into the next element (`with_credential_closed`),
-    no spaced dash (`without_dashes`), no address (`without_address`), the author
+    no spaced dash (`without_dashes`), no address (`without_address`), no agency
+    standing where the facility goes (`without_agencies`), the author
     first-name-first, a health system's name only, and one name for a PR-2
     (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
     core = with_credential_ended(with_credential_closed(without_bars(core)))
-    core = without_places(without_colons(core))
+    core = without_agencies(without_places(without_colons(core)))
     core = without_qualifications(core)
     core = without_address(without_dashes(core))
     return tidy_report_type(tidy_author_and_facility(head + core + tail))

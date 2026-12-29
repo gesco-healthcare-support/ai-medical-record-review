@@ -549,7 +549,21 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   its own (`ARROWHEAD ORTHOPAEDICS`), a department (`PHYSICAL MEDICINE AND REHABILITATION`) and
   a second credential (`FAAOS`, `D.P.T.`, `QME` - reviewers keep them, DPT 67 times against
   single figures dropped) are all left alone, and so is the same log's fourth point, the author
-  named twice: on its own it moved 5 retyped titles closer and 8 further.
+  named twice: on its own it moved 5 retyped titles closer and 8 further. Its
+  `without_agencies()` step drops a facility element that is nothing but the agency printing
+  the form - California prints `STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION` across
+  the top of every DWC form, so the letterhead the title call is sent to is the state's rather
+  than the clinic's. A reviewer, 2026-12-24: "The agency name printed on a state form is not
+  the facility". A document the agency itself ISSUES or RECEIVES keeps it (an Application for
+  Adjudication, a Declaration of Readiness, a Request for Authorization, an award or an order):
+  there the agency is who the document is for, and without that exception the rule moved
+  category 7 and 10 titles the wrong way nine times. A facility that merely reads like the
+  agency (`CALIFORNIA ORTHOPEDIC CLINIC`, `STATE STREET MEDICAL GROUP`) is kept, because the
+  element has to be nothing but the agency. Over the live box's 27,681 stored titles 59 change,
+  45 of them category 1, and of the 12 a reviewer had retyped all 12 read closer to what they
+  typed and none further. An INSURER was measured beside it and deliberately NOT dropped: 76
+  titles name one and the 12 a reviewer retyped kept it every time, because on the utilization
+  reviews and authorizations where they appear the insurer is who issued the document.
   one inside a facility's name (`ENCINO ORTHOPEDIC INSTITUTE`). The senior reviewer's error log,
   2026-12-17: "periods separate the author, the provider and the title, not commas or colons",
   and "Never include city names in the title unless they are part of a full facility name". A
