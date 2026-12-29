@@ -509,6 +509,7 @@ _FOLLOWUP_TOKEN = re.compile(_FOLLOWUP_TOKEN_SOURCE)
 # of defect instead of re-synchronising the copy a third time.
 _TREATING_VISIT_TOKENS = (
     r"\bpr-?2\b|progress report|progress note|office visit|work status|\bactivity status\b"
+    r"|\bdisability status\b"
 )
 _TREATING_VISIT_WITHOUT_FOLLOWUP = re.compile(_TREATING_VISIT_TOKENS)
 _FOLLOWUP_YIELDS_TO = frozenset({"3", "8", "9", "14"})  # imaging, operative, deposition, lab
@@ -987,6 +988,26 @@ _RULES: tuple[tuple[re.Pattern, str], ...] = tuple(
         #
         # So this recovers 17 pages and makes the other 72 rows deterministic, which is the point -
         # the same form was being answered four ways.
+        #
+        # `disability status` added 2026-12-29, from the senior reviewer's 22-24 December logs: a
+        # treating physician's disability status slip filed 100 with Summarize off, while the same
+        # form from the same doctor two months later was filed 1. "The same form gets the same
+        # category each time."
+        #
+        # NO rule answered it, so the cascade did, and gave three answers across 177 rows:
+        #
+        #     category 1 ..... 85 rows      category 100 ... 71 rows      category 2 ... 19 rows
+        #
+        # Where it chose 100 the reviewer KEPT 100 forty-eight times and moved it to 1 nine times,
+        # which read as a reason not to touch this. Asked directly, the reviewer gave the reason
+        # those forty-eight look that way: "Yes these should generally be category 1, I think we
+        # sometimes miss them, or on occasion they are blank so we remove them. Let's keep it as
+        # category 1 by default though." A miss and a blank form are not a decision to file it 100,
+        # and a blank form is a page question (is it filled in?) rather than a title one - see the
+        # same log's request that a blank form not be treated as a report.
+        #
+        # So this ticks about 48 rows the reviewers currently leave out, knowingly, to make the
+        # same form answer the same way every time.
         #
         # `activity status` added 2026-08-28, reported by Adam after testing a 207-page record.
         # `work status` is a literal token, and Concentra's form is titled "Work Activity Status

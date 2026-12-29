@@ -102,7 +102,7 @@ comment in the code records why it sits where it does. In order:
 | 19 | A complex evaluation, whoever wrote it: not a re-evaluation, follow-up, evaluator's report or complex regional pain syndrome | 2 |
 | 20 | A treating doctor's initial evaluation, report, consultation or examination that names an orthopedic surgeon, a surgeon, surgical, spine or a physician; not a re-evaluation, follow-up, progress report, supplemental, evaluator's report or therapist's | 2 |
 | 21 | PR-4, permanent and stationary, P&S, MMI, doctor's first report, initial consultation | 2 |
-| 22 | PR-2, progress report or note, office visit, work status, activity status, follow-up | 1 |
+| 22 | PR-2, progress report or note, office visit, work status, activity status, disability status, follow-up | 1 |
 | 23 | A primary treating physician's (or PTP's) report with an RFA: the PTP named, a word naming the report (re-evaluation, evaluation, report, progress, follow-up, visit, exam), and RFA or request for authorization; not an initial report | 1 |
 | 24 | The same, for the primary treating physician's initial report | 2 |
 | 25 | Prescriptions, and named orders (lab, imaging, radiology, x-ray, MRI, CT, EKG/ECG, EMG, NCS). Left out since 2026-11-05 ("usually included in the progress/visit notes"; 10 until then), except a title that also says RFA or request for authorization, which stays 10 | 100 (RFA-worded: 10) |
@@ -445,9 +445,22 @@ category-1 reason is the token "progress note" (`bare_progress_note()`) does not
   rule was right on 6 of 10 such rows (the other 4 were therapy reports filed 5), while a title
   naming the primary treating physician was 1 on 42 of 42 rows on the read-only copy of the live
   box, so that one keeps the rule.
-- "PR-2", "office visit", "work status" and "activity status" keep the rule. So does any title
+- "PR-2", "office visit", "work status", "activity status" and "disability status" keep the
+  rule. So does any title
   another rule answers on its own word: rule 5's therapy words, the return-to-work voucher, the
   emergency-department visit, History & Physical.
+
+`disability status` was added 2026-12-29, from the senior reviewer's 22-24 December logs: a
+treating physician's disability status slip filed 100 with Summarize off, while the same form from
+the same doctor two months later was filed 1 - "The same form gets the same category each time."
+No rule answered it, so the cascade re-decided all 177 occurrences on the live box and gave three
+answers: 85 rows category 1, 71 category 100, 19 category 2. Where it chose 100 the reviewer KEPT
+100 forty-eight times and moved it to 1 nine times; asked directly, he gave the reason those
+forty-eight look that way - "Yes these should generally be category 1, I think we sometimes miss
+them, or on occasion they are blank so we remove them. Let's keep it as category 1 by default
+though." So the rule knowingly ticks about 48 rows the reviewers currently leave out, to make the
+same form answer the same way every time. A blank form is a separate question and a page one
+rather than a title one.
 
 Why: on the 27-record exam of 2026-10-06, rule 1 answered 84 bare "Progress Note" rows on our
 trained model and 28 of them were chiropractic, physical-therapy or acupuncture notes the reviewer
