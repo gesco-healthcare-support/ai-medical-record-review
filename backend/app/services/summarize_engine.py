@@ -4000,6 +4000,47 @@ def with_credential_ended(line: str) -> str:
     return f"{name}, {closed} {after}"
 
 
+# ONE SPELLING FOR A CREDENTIAL, 2026-12-29. The senior reviewer's logs of 22, 23 and 24 December
+# report the same author's credential written three ways across one record - "NP." and "PT." where
+# he writes N.P. and P.T., and one therapist given "P.T." on two notes and "D.P.T." on the rest.
+# Asked whether this was worth a standing rule, he answered: "I think it looks better to be
+# consistent, either with periods or without. It can be a hassle to change it every time manually,
+# so we usually don't bother, but I say we keep the periods."
+#
+# That last clause settles a measurement that had refused this once before. `with_credential_closed`
+# deliberately did NOT respell a credential that already closed its element, because a replay over
+# the live box moved 129 retyped titles away from what the reviewer typed and only 42 closer - read
+# then as "reviewers keep the model's spelling". His answer says what those 129 actually are: not a
+# preference, a thing nobody bothers to retype. The house spelling is the one he writes.
+#
+# Only the author's OWN credential, and only the fifteen in `_HOUSE_CREDENTIALS`, which are the
+# ones with a settled dotted form. A credential reviewers write plain (PA-C, FNP-C, OTD) keeps its
+# spelling, a second credential or degree after the first is not the author's, and a reviewer's own
+# typed title is never rewritten at all.
+def with_credentials_spelled(line: str) -> str:
+    """A header line whose author's credential is written the house way, periods and all.
+
+    Returns ``line`` itself unless the author carries one of the house credentials; a credential
+    already written that way rebuilds to the same string, so there is no early-out for it."""
+    name, sep, rest = (line or "").partition(", ")
+    if not sep or not _AUTHOR_NAME.fullmatch(name.strip().upper()):
+        return line
+    if _PRACTICE_KIND.search(name.strip()) or _DISCIPLINE.search(name):
+        return line  # a facility before the comma, not a person
+    token = _CREDENTIAL_TOKEN.match(rest)
+    if token is None:
+        return line
+    house = _HOUSE_CREDENTIALS.get(token.group(1).replace(".", ""))
+    if house is None:
+        return line
+    after = rest[token.end() :]
+    # A credential that runs straight into the next element is `with_credential_closed`'s case: it
+    # has to decide whether what follows is an element at all, and this would prejudge it.
+    if not token.group(2) and after.startswith(" ") and after.strip():
+        return line
+    return f"{name}, {house}{after}"
+
+
 # A BOARD CERTIFICATION, A SPECIALTY AND A ROLE ARE NOT A FACILITY AND NOT A CREDENTIAL.
 #
 # The senior reviewer's error log, 2026-12-17, on one orthopedic surgeon's fifteen reports in one
@@ -4259,6 +4300,7 @@ def tidy_title(title: str) -> str:
     (`tidy_report_type`). Safe on a stored title: its decoration is kept where it was."""
     head, core, tail = split_decoration(without_dates(without_license_numbers(title or "")))
     core = with_credential_ended(with_credential_closed(without_bars(core)))
+    core = with_credentials_spelled(core)
     core = without_agencies(without_places(without_colons(core)))
     core = without_qualifications(core)
     core = without_address(without_dashes(core))
