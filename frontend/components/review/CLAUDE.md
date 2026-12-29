@@ -42,9 +42,14 @@ The workbench. Read `docs/explanation/frontend-workbench.md` before changing sta
 - pdf.js is vendored in `frontend/public/pdfjs/` (not an npm dependency). The iframe must stay
   same-origin: page sync and `jumpTo` read `PDFViewerApplication` inside it.
 - Hide pdf.js controls only with inline `display: none !important` on the element; an injected
-  stylesheet loses to pdf.js's own rules. Only the markup editors are hidden.
-- After upgrading pdf.js, check `#editorModeButtons`, `#editorModeSeparator`, `pdfViewer.pagesCount`,
-  `page` and the `pagechanging` / `pagesloaded` events still exist.
+  stylesheet loses to pdf.js's own rules. Hidden: the markup editors, and pdf.js's own rotate pair.
+- The header's rotate buttons turn ONE page (`getPageView(n - 1).update({ rotation })`). Never reach
+  for `pdfViewer.pagesRotation`: it turns the whole document AND writes every page's rotation, which
+  wipes the per-page turns. No record on the live box is wholly sideways, so there is nothing for a
+  document-wide turn to do.
+- After upgrading pdf.js, check `#editorModeButtons`, `#editorModeSeparator`, `#pageRotateCw`,
+  `#pageRotateCcw`, `pdfViewer.pagesCount`, `getPageView`, `pdfViewer.update`, `PDFPageView.update`'s
+  `rotation` argument, `page` and the `pagechanging` / `pagesloaded` events still exist.
 
 ## Tests
 
