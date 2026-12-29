@@ -349,3 +349,76 @@ def test_a_reviewers_own_title_keeps_its_date_and_license():
     assert se.presentable_title(typed, reviewer_edited=True) == typed
     summary = Summary(title="X", edited_title=typed, verified_title=None, row_category="5")
     assert documents._tab_title(summary) == typed
+
+
+# THE AGENCY THAT PRINTS THE FORM IS NOT THE FACILITY (2026-12-24 reviewer log). California prints
+# its own name across the top of every DWC form, so the letterhead TITLE_PROMPT sends the model to
+# is the state's rather than the clinic's. Measured over the live box's 27,681 stored titles: 59
+# change, and of the 12 a reviewer had retyped, 12 read closer to what they typed and none further.
+def test_an_agency_standing_where_the_facility_goes_is_dropped():
+    """DEMONSTRATES: a facility element that is nothing but the agency printing the form goes."""
+    assert (
+        se.without_agencies(
+            "JANE SMITH, M.D. STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION."
+            " PROGRESS REPORT"
+        )
+        == "JANE SMITH, M.D. PROGRESS REPORT"
+    )
+    assert (
+        se.without_agencies(
+            "JANE SMITH, M.D. DEPARTMENT OF INDUSTRIAL RELATIONS. VALLEY CLINIC. PROGRESS REPORT"
+        )
+        == "JANE SMITH, M.D. VALLEY CLINIC. PROGRESS REPORT"
+    )
+    # ...and as one comma piece inside the facility element.
+    assert (
+        se.without_agencies("JANE SMITH, M.D. STATE OF CALIFORNIA, VALLEY CLINIC. PROGRESS REPORT")
+        == "JANE SMITH, M.D. VALLEY CLINIC. PROGRESS REPORT"
+    )
+
+
+def test_a_real_facility_that_merely_reads_like_the_agency_is_kept():
+    """GUARD: the element has to be nothing BUT the agency."""
+    for title in (
+        "JANE SMITH, M.D. CALIFORNIA ORTHOPEDIC CLINIC. PROGRESS REPORT",
+        "JANE SMITH, M.D. STATE STREET MEDICAL GROUP. PROGRESS REPORT",
+        "JANE SMITH, M.D. CALIFORNIA DIVISION OF SPORTS MEDICINE. PROGRESS REPORT",
+        "JANE SMITH, M.D. VALLEY CLINIC. PROGRESS REPORT",
+    ):
+        assert se.without_agencies(title) == title
+
+
+def test_a_document_the_agency_issues_or_receives_keeps_it():
+    """GUARD: on these the agency is who the document is for, and a reviewer keeps it.
+
+    Before this exception the rule moved category 7 and 10 titles the wrong way nine times."""
+    for title in (
+        "JANE SMITH, M.D. WORKERS' COMPENSATION APPEALS BOARD."
+        " APPLICATION FOR ADJUDICATION OF CLAIM",
+        "JANE SMITH, M.D. STATE OF CALIFORNIA. DECLARATION OF READINESS TO PROCEED",
+        "JANE SMITH, M.D. STATE OF CALIFORNIA. REQUEST FOR AUTHORIZATION",
+        "JANE SMITH, M.D. STATE OF CALIFORNIA. FINDINGS AND AWARD",
+    ):
+        assert se.without_agencies(title) == title
+
+
+def test_the_author_and_the_document_type_are_never_touched():
+    """GUARD: only the middle elements are facility slots, the same line `without_places` draws."""
+    # Two elements: the agency sits where the AUTHOR goes, and we cannot tell it is not one.
+    assert se.without_agencies("STATE OF CALIFORNIA. PROGRESS REPORT") == (
+        "STATE OF CALIFORNIA. PROGRESS REPORT"
+    )
+    # The last element is the document type by TITLE_PROMPT's contract.
+    assert se.without_agencies("JANE SMITH, M.D. VALLEY CLINIC. DWC FORM RFA") == (
+        "JANE SMITH, M.D. VALLEY CLINIC. DWC FORM RFA"
+    )
+    assert se.without_agencies("") == ""
+    assert se.without_agencies("   ") == "   "
+
+
+def test_the_agency_is_dropped_through_tidy_title():
+    """DEMONSTRATES: it runs on every generated and delivered title, so stored titles read right."""
+    assert se.tidy_title(
+        "JANE SMITH, M.D. STATE OF CALIFORNIA DIVISION OF WORKERS' COMPENSATION. "
+        "PRIMARY TREATING PHYSICIAN'S PROGRESS REPORT"
+    ).startswith("JANE SMITH, M.D. PRIMARY TREATING")
