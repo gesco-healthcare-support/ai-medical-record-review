@@ -25,7 +25,7 @@ def test_the_reported_title_with_bars_reads_with_periods():
     """DEMONSTRATES the first card: bars between the elements become the format's periods (and the
     clinic's site after its dash goes, as for any facility)."""
     assert se.tidy_title("JANE ROE, LAC | CMC - NORTH SITE | TREATMENT PROGRESSION") == (
-        "JANE ROE, LAC. CMC. TREATMENT PROGRESSION"
+        "JANE ROE, L.AC. CMC. TREATMENT PROGRESSION"
     )
 
 
@@ -101,7 +101,8 @@ def test_a_credential_written_plain_keeps_its_spelling_and_gets_the_period(line,
 @pytest.mark.parametrize(
     "line",
     [
-        # already closed: reviewers keep the model's spelling, so it is not respelled
+        # already closed: THIS function leaves it, and `with_credentials_spelled` writes the
+        # house spelling afterwards (2026-12-29) - the two are tested apart on purpose
         "JANE ROE, MD. VALLEY CLINIC. NOTE",
         "JANE ROE, PT. VALLEY CLINIC. NOTE",
         "JANE ROE, LAC. VALLEY CLINIC. NOTE",
@@ -142,7 +143,7 @@ _STORED = "[ManualCheck] JANE ROE, LAC | ACUPUNCTURE NOTE (Pages 7-8)"
 
 def test_the_decoration_of_a_stored_title_is_kept():
     """GUARD: the clean-up works on the core between the decorations."""
-    assert se.tidy_title(_STORED) == "[ManualCheck] JANE ROE, LAC. ACUPUNCTURE NOTE (Pages 7-8)"
+    assert se.tidy_title(_STORED) == ("[ManualCheck] JANE ROE, L.AC. ACUPUNCTURE NOTE (Pages 7-8)")
 
 
 def test_the_summaries_tab_reads_an_audited_title_clean():
@@ -158,14 +159,14 @@ def test_the_summaries_tab_reads_an_audited_title_clean():
 
 def test_the_export_reads_a_stored_title_clean():
     """DEMONSTRATES the export half."""
-    assert se.presentable_title(_STORED, category="5") == "JANE ROE, LAC. ACUPUNCTURE NOTE"
+    assert se.presentable_title(_STORED, category="5") == "JANE ROE, L.AC. ACUPUNCTURE NOTE"
 
 
 def test_a_generated_title_is_stored_clean():
     """DEMONSTRATES the generation half: `_usable_title` runs the same clean-up, the audit's
     corrected title included."""
     assert se._usable_title("Jane Roe, LAc | Acupuncture Note.", "ROW") == (
-        "JANE ROE, LAC. ACUPUNCTURE NOTE."
+        "JANE ROE, L.AC. ACUPUNCTURE NOTE."
     )
     assert se._usable_title("JANE ROE, LAC THERAPY NOTES", "ROW", source="audit") == (
         "JANE ROE, L.AC. THERAPY NOTES"

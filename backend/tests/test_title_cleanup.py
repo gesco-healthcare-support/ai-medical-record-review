@@ -452,3 +452,77 @@ def test_the_agency_in_the_first_or_last_slot_is_left_alone():
     assert se.without_agencies(last) == last
     # A line with nothing but a document type is not two elements to rejoin.
     assert se.without_agencies("PROGRESS REPORT") == "PROGRESS REPORT"
+
+
+# ONE SPELLING FOR A CREDENTIAL (the senior reviewer, 2026-12-29). "I think it looks better to be
+# consistent, either with periods or without. It can be a hassle to change it every time manually,
+# so we usually don't bother, but I say we keep the periods." The second clause is what settles the
+# measurement: in the titles reviewers TYPE the house spelling wins 3,161 to 232 (M.D. 1,674 to 24,
+# P.T. 294 to 56), while titles they merely retyped keep whatever the model wrote.
+def test_an_author_credential_is_written_the_house_way():
+    """DEMONSTRATES: the fifteen house credentials get their periods, closed or not."""
+    assert se.with_credentials_spelled("JANE SMITH, PT. VALLEY CLINIC. PROGRESS NOTE") == (
+        "JANE SMITH, P.T. VALLEY CLINIC. PROGRESS NOTE"
+    )
+    assert se.with_credentials_spelled("JANE SMITH, DPT. VALLEY CLINIC. THERAPY NOTE") == (
+        "JANE SMITH, D.P.T. VALLEY CLINIC. THERAPY NOTE"
+    )
+    assert se.with_credentials_spelled("JANE SMITH, NP. VALLEY CLINIC. PROGRESS NOTE") == (
+        "JANE SMITH, N.P. VALLEY CLINIC. PROGRESS NOTE"
+    )
+    # ...and with nothing after it at all.
+    assert se.with_credentials_spelled("JANE SMITH, PT") == "JANE SMITH, P.T."
+
+
+def test_a_credential_already_written_the_house_way_is_untouched():
+    """GUARD: no churn on the titles that are already right."""
+    for title in (
+        "JANE SMITH, M.D. VALLEY CLINIC. PROGRESS NOTE",
+        "JANE SMITH, L.AC. VALLEY CLINIC. ACUPUNCTURE NOTE",
+        "JANE SMITH, PSY.D. VALLEY CLINIC. REPORT",
+    ):
+        assert se.with_credentials_spelled(title) == title
+
+
+def test_a_credential_reviewers_write_plain_keeps_its_spelling():
+    """GUARD: only the fifteen with a settled dotted form are respelled."""
+    for title in (
+        "JANE SMITH, PA-C. VALLEY CLINIC. PROGRESS NOTE",
+        "JANE SMITH, OTD. VALLEY CLINIC. THERAPY NOTE",
+        "JANE SMITH, FNP-C. VALLEY CLINIC. PROGRESS NOTE",
+    ):
+        assert se.with_credentials_spelled(title) == title
+
+
+def test_it_leaves_a_run_on_to_the_rule_that_owns_it():
+    """GUARD: `with_credential_closed` has to decide whether what follows is an element at all.
+
+    Respelling first would prejudge that, so a credential with no period and a word after it is
+    left alone here - and the two together still produce the house spelling."""
+    assert se.with_credentials_spelled("JANE SMITH, MD VALLEY CLINIC. PROGRESS NOTE") == (
+        "JANE SMITH, MD VALLEY CLINIC. PROGRESS NOTE"
+    )
+    assert se.tidy_title("JANE SMITH, MD VALLEY CLINIC. PROGRESS NOTE").startswith(
+        "JANE SMITH, M.D. VALLEY CLINIC"
+    )
+    # A second credential after the first is not the author's own, and is left as written.
+    assert se.with_credentials_spelled("JANE SMITH, MD QME. VALLEY CLINIC. REPORT") == (
+        "JANE SMITH, MD QME. VALLEY CLINIC. REPORT"
+    )
+
+
+def test_a_facility_before_the_comma_is_not_given_a_credential():
+    """GUARD: the same test `with_credential_closed` makes - a practice is not a person."""
+    for title in (
+        "VALLEY CLINIC, PT. PROGRESS NOTE",
+        "PHYSICAL THERAPY ASSOCIATES, PT. THERAPY NOTE",
+        "",
+    ):
+        assert se.with_credentials_spelled(title) == title
+
+
+def test_the_house_spelling_reaches_a_stored_title():
+    """DEMONSTRATES: it runs in tidy_title, so the Summaries tab and the export read right."""
+    assert se.tidy_title("JANE SMITH, PT. VALLEY CLINIC. THERAPY NOTE").startswith(
+        "JANE SMITH, P.T."
+    )

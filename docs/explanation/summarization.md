@@ -529,10 +529,22 @@ does not enforce `maxLength`. `_usable_title()` is the enforcement:
   type (M.D. 1,442 against MD 23 on the live box); PA-C, FNP-C and the like keep their spelling
   and only get the period. Both came from the audit's corrected titles (the senior reviewer,
   2026-12-16, on our model; on the live box 3 titles with a bar and 90 run-ons, 87 of them
-  the audit's). A credential that already closes its element is not respelled: reviewers keep
-  `PT.` as written (a replay that respelled them moved 129 retyped titles further from the
-  reviewer's and 42 closer), and a second credential after the first (`MD QME`, `OTD OTR/L`)
-  is left alone. Its `without_colons()` step makes a colon between elements the period and its
+  the audit's). Its `with_credentials_spelled()` step then writes the author's own credential
+  the house way whether or not it already closes - `PT.` reads `P.T.`, `NP.` reads `N.P.` - on
+  the senior reviewer's instruction of 2026-12-29, after his 22-24 December logs reported one
+  therapist given `P.T.` on two notes and `D.P.T.` on the rest: "I think it looks better to be
+  consistent, either with periods or without. It can be a hassle to change it every time
+  manually, so we usually don't bother, but I say we keep the periods." That last clause settles
+  a measurement that had refused this once: a replay moves 1,000 titles, and of the 198 a
+  reviewer had retyped it reads 58 closer to theirs and 140 further. The 140 are not a
+  preference. In the titles reviewers TYPE the house spelling wins 3,161 to 232 - `M.D.` 1,674
+  against 24, `P.T.` 294 against 56, `L.AC.` 232 against 42 - and every one of the fifteen goes
+  the same way; what they do not do is retype a credential the model wrote plain. Only the
+  author's own credential and only those fifteen: one reviewers write plain (`PA-C`, `FNP-C`,
+  `OTD`) keeps its spelling, a run-on is left to `with_credential_closed()`, which owns the
+  question of whether what follows is an element at all, and a second credential after the first
+  (`MD QME`, `OTD OTR/L`) is left alone. Its `without_colons()` step makes a colon between
+  elements the period and its
   `with_credential_ended()` step makes the comma after an author's credential its period in a
   line written all in commas (`<NAME>, ATTORNEY, <FIRM>: <TYPE>` reads `<NAME>, ATTORNEY.
   <FIRM>. <TYPE>`); its `without_places()` step drops a city that stands on its own - as an

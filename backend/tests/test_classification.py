@@ -3806,7 +3806,9 @@ def test_an_explanation_of_benefits_is_paperwork(title, before):
         ("Occupational Medicine Consultation", None),
         # Neither is a status report that is not about an occupational injury.
         ("Work Status Report", "1"),
-        ("Disability Status Report", None),
+        # Answered 1 by the treating-visit rule since 2026-12-29, not by this one - which is
+        # what this case is here to show.
+        ("Disability Status Report", "1"),
         # Billing paperwork that already had a rule keeps it.
         ("Invoice", "100"),
         ("Billing Statement", "100"),
@@ -3821,3 +3823,75 @@ def test_an_explanation_of_benefits_is_paperwork(title, before):
 def test_the_december_22_rules_leave_other_titles_alone(title, expected):
     """GUARD: every title here answered exactly this before the rules existed."""
     assert classification.match_rules(title) == expected
+
+
+# A TREATING DOCTOR'S DISABILITY STATUS SLIP (the senior reviewer's 22-24 December logs, 2026):
+# the same form from the same doctor filed 100 with Summarize off in August and 1 in October.
+# "Disability and work status slips from the treating physician are category 1 and are
+# summarized. The same form gets the same category each time."
+#
+# It had NO rule, so the cascade re-decided all 177 occurrences on the live box and gave three
+# answers: 85 rows category 1, 71 category 100, 19 category 2. Where it chose 100 the reviewer
+# KEPT 100 forty-eight times and moved it to 1 nine times, which read as a reason to leave this
+# alone. Asked directly, 2026-12-29, the reviewer gave the reason those forty-eight look that
+# way: "Yes these should generally be category 1, I think we sometimes miss them, or on occasion
+# they are blank so we remove them. Let's keep it as category 1 by default though."
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Disability Status",
+        "Disability Status Report",
+        "Disability Status Slip",
+        "DISABILITY STATUS REPORT",
+        "Primary Treating Physician's Disability Status Report",
+    ],
+)
+def test_a_disability_status_slip_is_a_treating_report(title):
+    assert classification.match_rules(title) == "1"
+
+
+# The same precedence `work status` and `activity status` already have: a title that names a more
+# specific document keeps it, so a slip attached to an evaluation cannot re-file the evaluation.
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("QME Report - Disability Status", "13"),
+        ("Permanent and Stationary Report with Disability Status", "2"),
+        ("Doctor's First Report with Disability Status", "2"),
+    ],
+)
+def test_a_more_specific_document_still_wins_over_the_slip(title, expected):
+    assert classification.match_rules(title) == expected
+
+
+# GUARD: `disability status` carries EXACTLY the precedence its two siblings carry, no more. The
+# imaging, operative and deposition rules sit below the treating-visit rule and do not outrank
+# any of the three status tokens - `_FOLLOWUP_YIELDS_TO` is the follow-up token's rule alone.
+# Pinned as a pair so the three can never drift apart silently.
+@pytest.mark.parametrize(
+    "document",
+    ["MRI of the Lumbar Spine", "Operative Report", "Deposition of the Applicant"],
+)
+def test_the_slip_carries_the_same_precedence_as_work_status(document):
+    assert classification.match_rules(
+        f"{document} - Disability Status"
+    ) == classification.match_rules(f"{document} - Work Status")
+
+
+# GUARD: the token is the phrase, not either word on its own. "Disability" appears in plenty of
+# titles that are not a status slip, and a bare "status" in more.
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Application for Disability Benefits",
+        "Permanent Disability Rating",
+        "Status Report",
+        "Disability Evaluation Unit Letter",
+        # Both words, but not the phrase: a payer's payment record and the state rating
+        # bureau's, neither of them a treating doctor's slip.
+        "Disability Benefits Payment Status",
+        "Disability Evaluation Unit Rating Status",
+    ],
+)
+def test_a_bare_disability_or_status_word_is_not_claimed(title):
+    assert classification.match_rules(title) != "1"
