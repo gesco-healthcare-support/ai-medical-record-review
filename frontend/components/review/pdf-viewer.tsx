@@ -1,25 +1,50 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { RotateCcw, RotateCw } from "lucide-react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 export type PdfViewerHandle = { jumpTo: (page: number) => void };
 
+type PdfPageView = {
+  rotation?: number;
+  update: (args: { rotation?: number }) => void;
+};
+
 type PdfViewerApp = {
   page: number;
-  pdfViewer?: { pagesCount: number };
+  pdfViewer?: {
+    pagesCount: number;
+    getPageView?: (index: number) => PdfPageView | undefined;
+    update?: () => void;
+  };
   eventBus?: { on: (name: string, cb: () => void) => void };
 };
 
 // Keep the pdf.js viewer's genuinely useful tools (zoom, find, print, download, page nav, sidebar) -
 // reviewers rely on them while reading records. Hide ONLY the PDF markup EDITORS (Highlight / Text /
-// Draw / Add images), which annotate the source PDF and have no place in review. pdf.js styles these
-// with a higher-specificity rule, so an injected stylesheet loses; setting display:none INLINE (with
-// !important) on each element wins. Applied on load + a few polls (pdf.js renders its UI async).
-const MARKUP_SELECTORS = ["#editorModeButtons", "#editorModeSeparator"];
+// Draw / Add images), which annotate the source PDF and have no place in review, and pdf.js's OWN
+// rotate buttons, which turn the WHOLE document: no record on the box is wholly sideways (0 of 1,177
+// on 2026-12-29), so a document-wide turn rights one page and lays the other hundred on their side.
+// Worse, pdf.js applies it by writing every page's rotation, which would wipe the per-page turns the
+// header buttons below make. One control, one meaning: the header turns the page being read.
+// pdf.js styles these with a higher-specificity rule, so an injected stylesheet loses; setting
+// display:none INLINE (with !important) on each element wins. Applied on load + a few polls (pdf.js
+// renders its UI async).
+const HIDDEN_SELECTORS = [
+  "#editorModeButtons",
+  "#editorModeSeparator",
+  "#pageRotateCw",
+  "#pageRotateCcw",
+];
 
-function trimMarkupTools(doc: Document) {
-  for (const sel of MARKUP_SELECTORS) {
+function hideViewerTools(doc: Document) {
+  for (const sel of HIDDEN_SELECTORS) {
     (doc.querySelector(sel) as HTMLElement | null)?.style.setProperty("display", "none", "important");
+  }
+  // The rotate pair leaves a separator behind it with nothing above it; take that too.
+  const after = doc.querySelector("#pageRotateCcw")?.nextElementSibling;
+  if (after?.classList.contains("horizontalToolbarSeparator")) {
+    (after as HTMLElement).style.setProperty("display", "none", "important");
   }
 }
 
@@ -33,7 +58,7 @@ function viewerSrc(file: string, page: number): string {
  * only the pages show in a dark well under a slim "Page N of M" header. Row-click navigation calls
  * the viewer's programmatic page API (Chrome's native viewer ignores #page after first load).
  * Same-origin: the viewer fetches /api/documents/{id}/pdf with the session cookie, and lets us
- * inject the chrome-hiding CSS + read the current page for the header.
+ * inject the chrome-hiding CSS, read the current page for the header, and turn a sideways page.
  */
 export const PdfViewer = forwardRef<PdfViewerHandle, { documentId: string; filename?: string }>(
   function PdfViewer({ documentId, filename }, ref) {
@@ -53,10 +78,10 @@ export const PdfViewer = forwardRef<PdfViewerHandle, { documentId: string; filen
       }
     }
 
-    // Trim the markup editors + start tracking the current page once the viewer boots.
+    // Trim the hidden tools + start tracking the current page once the viewer boots.
     function onLoad() {
       const doc = frameRef.current?.contentDocument;
-      if (doc) trimMarkupTools(doc);
+      if (doc) hideViewerTools(doc);
       const app = viewerApp();
       const sync = () => {
         const a = viewerApp();
@@ -68,6 +93,26 @@ export const PdfViewer = forwardRef<PdfViewerHandle, { documentId: string; filen
       app?.eventBus?.on("pagesloaded", sync);
       sync();
     }
+
+    /**
+     * Turn the page being read by `delta` degrees, that page alone. pdf.js keeps the turn on the
+     * page's own view object, which outlives scrolling, and a zoom pass carries no rotation of its
+     * own, so the page stays turned until the reader turns it back or opens another record. The
+     * turn adds to whatever rotation the PDF itself declares for the page, so a page the scanner
+     * already marked keeps reading the right way up.
+     */
+    const rotateBy = useCallback((delta: number) => {
+      const app = viewerApp();
+      const viewer = app?.pdfViewer;
+      if (!app || !viewer?.pagesCount) return; // still booting: nothing to turn
+      const page = app.page || 1;
+      const view = viewer.getPageView?.(page - 1);
+      if (!view) return;
+      view.update({ rotation: ((((view.rotation ?? 0) + delta) % 360) + 360) % 360 });
+      viewer.update?.();
+      // Turning changes the page's height, so the reader would otherwise drift onto its neighbour.
+      app.page = page;
+    }, []);
 
     useImperativeHandle(
       ref,
@@ -92,11 +137,11 @@ export const PdfViewer = forwardRef<PdfViewerHandle, { documentId: string; filen
     );
 
     // Fallback poll: some pdf.js builds fire events before our listener attaches on first load;
-    // also re-trim the markup editors in case the viewer re-rendered them after our onLoad pass.
+    // also re-hide the trimmed tools in case the viewer re-rendered them after our onLoad pass.
     useEffect(() => {
       const id = setInterval(() => {
         const doc = frameRef.current?.contentDocument;
-        if (doc) trimMarkupTools(doc);
+        if (doc) hideViewerTools(doc);
         const a = viewerApp();
         if (a?.pdfViewer?.pagesCount) {
           setPageInfo((prev) => {
@@ -115,6 +160,26 @@ export const PdfViewer = forwardRef<PdfViewerHandle, { documentId: string; filen
           <span className="pdf-pane-page">
             Page {pageInfo.page}
             {pageInfo.total ? ` of ${pageInfo.total}` : ""}
+          </span>
+          <span className="pdf-pane-tools">
+            <button
+              type="button"
+              className="pdf-pane-rotate"
+              title="Turn this page to the left"
+              aria-label="Turn this page to the left"
+              onClick={() => rotateBy(-90)}
+            >
+              <RotateCcw aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="pdf-pane-rotate"
+              title="Turn this page to the right"
+              aria-label="Turn this page to the right"
+              onClick={() => rotateBy(90)}
+            >
+              <RotateCw aria-hidden="true" />
+            </button>
           </span>
         </div>
         <iframe id="pdfFrame" ref={frameRef} title="PDF viewer" src={viewerSrc(file, 1)} onLoad={onLoad} />

@@ -171,7 +171,7 @@ it. State modifiers (for example `active`, `selected`) are listed with the famil
 | Report header | `rc-headerbar`, `rc-hb-fields`, `rc-hb-field`, `rc-hb-firm`, `rc-hb-actions` | `HeaderBar` |
 | Summaries | `sum-column`, `sum-header`, `sum-countline`, `summary-list`, `summary-card` (with `excluded`, `editing`, `selected`), `summary-head`, `sum-heading`, `card-actions`, `exclude-toggle`, `meta`, `body`, `meta-jump`, `sum-meta-row`, `sum-category`, `sum-category-label`, `verify-issues`, `vi-type`, `vi-detail`, `sum-title`, `sum-date`, `sum-text`, `edit-actions`, `summary-empty`, `empty-title` | `SummariesView`, and `DuplicatesView` for the column and cards |
 | Duplicates | `dupe-similarity`, `dupe-copies`, `dupe-copy` (with `primary`, `selected`), `dupe-copy-main`, `dupe-copy-title`, `dupe-copy-actions` | `DuplicatesView` |
-| PDF pane | `pdf-pane`, `pdf-pane-head`, `pdf-pane-name`, `pdf-pane-page` (all in `globals.css`) | `PdfViewer` |
+| PDF pane | `pdf-pane`, `pdf-pane-head`, `pdf-pane-name`, `pdf-pane-page`, `pdf-pane-tools`, `pdf-pane-rotate` (all in `globals.css`) | `PdfViewer` |
 | Bundles | `bnd-main`, `bnd-column`, `bnd-head`, `bnd-heading`, `bnd-lead`, `bnd-selectcell`, `bnd-breadcrumb`, `bnd-crumb-name`, `bnd-crumb-sep`, `bnd-linkbtn`, `bnd-grid`, `bnd-card-head`, `bnd-empty`, `bnd-empty-title`, `bnd-result` (with `ok`, `err`), `bundle-card`, `bundle-fields`, `bundle-buttons` | `BundlePageClient` |
 | Bundles, earlier layout | `bundle-actions-inner`, `bundle-lead`, `bundle-upload` | none |
 | Admin | `admin-desc`, `admin-examples`, `admin-inactive` | `AdminView` |
