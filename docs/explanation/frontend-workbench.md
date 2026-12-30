@@ -660,9 +660,21 @@ The bundle pages (`/diagnostics`, `/depositions`) use the same two functions.
   page count and current page for the "Page N of M" header, and the `pagechanging` and `pagesloaded`
   events. `jumpTo(page)` sets `PDFViewerApplication.page` when the viewer is live. Before that, it
   reloads the iframe at `#page=N`, unless that page was already the last one requested.
-- Only the pdf.js markup editors are hidden (`#editorModeButtons`, `#editorModeSeparator`), by setting
-  `display: none !important` inline on each element; pdf.js's own higher-specificity rule beats an
-  injected stylesheet. Zoom, find, print, download, page navigation and the sidebar stay.
+- Hidden pdf.js controls: the markup editors (`#editorModeButtons`, `#editorModeSeparator`) and the
+  document-wide rotate pair (`#pageRotateCw`, `#pageRotateCcw`, and the separator after the pair),
+  by setting `display: none !important` inline on each element; pdf.js's own higher-specificity rule
+  beats an injected stylesheet. Zoom, find, print, download, page navigation and the sidebar stay.
+- The header turns the page being read, that page alone: `PDFViewerApplication.pdfViewer
+  .getPageView(page - 1).update({ rotation })`, then `pdfViewer.update()` to redraw and
+  `PDFViewerApplication.page = page` to hold the reader on the page, whose height has just changed.
+  The angle is kept between 0 and 270 and ADDS to the one already on the page, which in turn adds to
+  whatever `/Rotate` the PDF declares, so a page the scanner already marked still reads the right way
+  up. pdf.js keeps the angle on the page's own view object, so it outlives scrolling, and a zoom pass
+  carries no rotation of its own, so it outlives zooming; opening another record clears it.
+  pdf.js's own rotate is hidden rather than reused because it turns the WHOLE document, by writing a
+  rotation onto every page - which would both lay the rest of the record on its side and wipe the
+  per-page turns. On the live box no record is wholly sideways (0 of 1,177 on 2026-12-29); 98 hold a
+  sideways page or two, a median of 0.8% of their pages, and 42 of those hold exactly one.
 - A 1 s interval re-applies the trim and re-reads the page info for the life of the component, because
   some pdf.js builds fire their events before the listener attaches.
 - Each tab renders its own `PdfViewer`, and tab bodies are conditional, so switching tabs unmounts one
@@ -718,8 +730,10 @@ The bundle pages (`/diagnostics`, `/depositions`) use the same two functions.
   emphasis pattern (`backend/app/services/reporting.py` `INLINE_EMPHASIS_RE`, no `s` flag), and bundle
   matching (`backend/app/services/bundles.py` `matched_rows()`).
 - Keep the PDF viewer on the same origin; page sync and `jumpTo` read into the frame.
-- Upgrading pdf.js means replacing `frontend/public/pdfjs/`, then checking that the two editor
-  selectors and the `PDFViewerApplication` members used by `PdfViewer` still exist.
+- Upgrading pdf.js means replacing `frontend/public/pdfjs/`, then checking that the four hidden
+  selectors, the separator after `#pageRotateCcw`, and the `PDFViewerApplication` members used by
+  `PdfViewer` (`page`, `pdfViewer.pagesCount`, `getPageView`, `update`, and `PDFPageView.update`'s
+  `rotation` argument) still exist.
 - Fetch files only through `downloadFile()`, never a bespoke `fetch`.
 - The workbench confirms with `window.confirm`; the My documents page uses the Radix `ConfirmDialog`.
 

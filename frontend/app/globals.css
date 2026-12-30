@@ -160,6 +160,8 @@ button.ev-step {
 }
 .pdf-pane-name {
   color: var(--gray-600);
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -169,6 +171,29 @@ button.ev-step {
   white-space: nowrap;
   flex: none;
 }
+.pdf-pane-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+/* Turn the page being read: pages come in sideways now and then, and pdf.js's own rotate turns the
+   whole document, so it is hidden (pdf-viewer.tsx) and these take its place. */
+.pdf-pane-rotate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--gray-500);
+  cursor: pointer;
+}
+.pdf-pane-rotate:hover { background: var(--navy-50); color: var(--navy-600); }
+.pdf-pane-rotate svg { width: 15px; height: 15px; }
 .pdf-pane #pdfFrame {
   flex: 1;
   width: 100%;

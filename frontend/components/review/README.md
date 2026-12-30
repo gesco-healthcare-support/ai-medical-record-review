@@ -15,7 +15,7 @@ row rules live in `frontend/lib/review-rows.ts`.
 | `duplicates-view.tsx` | `DuplicatesView`: duplicate clusters beside the PDF with keep, remove-one and dismiss actions, and the stale, never-checked, failed and unreadable banners |
 | `summaries-view.tsx` | `SummariesView` and `displayTitle()`: summary cards (edit, re-draft, in export, category), chips, the collapsed check findings, the search box and order choice (`SummaryFinder`), paging, and the Export button |
 | `export-dialog.tsx` | `ExportDialog`: Word, memo, linked PDF and zip exports, handed to the browser and watched |
-| `pdf-viewer.tsx` | `PdfViewer`: the vendored pdf.js viewer in a same-origin iframe, with a `jumpTo(page)` handle and a "Page N of M" header |
+| `pdf-viewer.tsx` | `PdfViewer`: the vendored pdf.js viewer in a same-origin iframe, with a `jumpTo(page)` handle, a "Page N of M" header and buttons that turn the page being read |
 | `split-pane.tsx` | `SplitPane`: a resizable two-pane layout whose left width persists in `localStorage` |
 | `markdown-text.tsx` | `MarkdownText`: renders `**bold**`, `*italic*` and `_italic_` from summaries |
 | `start-panel.tsx` | `StartPanel`: "Ready to identify documents" |
